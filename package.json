@@ -1,0 +1,26 @@
+{
+  "name": "bingtuan-river-lake-chief-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --configLoader runner --port 3003 --host 0.0.0.0 --strictPort",
+    "build": "vue-tsc --noEmit && vite build --configLoader runner",
+    "typecheck": "vue-tsc --noEmit",
+    "preview": "vite preview --port 3003"
+  },
+  "dependencies": {
+    "echarts": "^5.6.0",
+    "pinia": "^3.0.3",
+    "tdesign-icons-vue-next": "^0.4.12",
+    "tdesign-vue-next": "^1.20.7",
+    "vue": "^3.5.42",
+    "vue-router": "^4.5.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.1",
+    "typescript": "~5.8.3",
+    "vite": "^6.2.3",
+    "vue-tsc": "^2.2.12"
+  }
+}

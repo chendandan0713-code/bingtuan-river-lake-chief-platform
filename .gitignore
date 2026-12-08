@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite-cache/
+.edge-*/
+.codex-*.png
+preview-*.png
+screenshot-*.png
+*.log
+$null
+.DS_Store
+

@@ -1,0 +1,105 @@
+:root {
+  color: #111d24;
+  background: #f5faff;
+  font-family:
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans SC",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --water-primary: #00677d;
+  --water-primary-hover: #075a6c;
+  --water-primary-soft: #e9f5ff;
+  --water-ink: #111d24;
+  --water-muted: #3e484c;
+  --water-line: #bdc8cd;
+  --water-line-soft: #d9e4e9;
+  --water-surface: #ffffff;
+  --water-canvas: #f5faff;
+  --water-good: #28a4c2;
+  --water-green: #2a9b65;
+  --water-warn: #b87d14;
+  --water-danger: #ba1a1a;
+  --td-brand-color: #00677d;
+  --td-brand-color-hover: #075a6c;
+  --td-brand-color-active: #004d5e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  overflow: hidden;
+  color: var(--water-ink);
+  background: var(--water-canvas);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+svg {
+  display: block;
+}
+
+::selection {
+  color: #fff;
+  background: var(--water-primary);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgba(73, 99, 112, 0.34);
+  background-clip: padding-box;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
