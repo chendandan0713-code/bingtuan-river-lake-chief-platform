@@ -1,18 +1,36 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
-  AddIcon,
-  ExportIcon,
+  ChevronRightIcon,
   SearchIcon,
-  UserListIcon,
 } from 'tdesign-icons-vue-next'
-import { chiefEntries, type ChiefEntry } from '@/data/platform'
+import {
+  chiefEntries,
+  chiefLevels,
+  chiefTypes,
+  lakeEntries,
+  riverEntries,
+  type ChiefEntry,
+  type ChiefType,
+  type WaterEntry,
+} from '@/data/platform'
+import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
+import {
+  emptyAdministrativeDivisionFilter,
+  formatAdministrativeDivision,
+  matchesAdministrativeDivision,
+  type AdministrativeDivisionFilter as AdministrativeDivisionFilterValue,
+} from '@/utils/administrativeDivision'
 
 const chiefs = ref<ChiefEntry[]>([...chiefEntries])
 const searchText = ref('')
 const levelFilter = ref('全部级别')
-const dialogVisible = ref(false)
-const toastText = ref('')
+const typeFilter = ref<ChiefType | ''>('')
+const administrativeFilter = ref<AdministrativeDivisionFilterValue>(
+  emptyAdministrativeDivisionFilter(),
+)
+const detailChief = ref<ChiefEntry | null>(null)
+const administrativeRegions = computed(() => chiefs.value.map((chief) => chief.region))
 
 const filteredChiefs = computed(() => {
   const keyword = searchText.value.trim().toLowerCase()
@@ -20,234 +38,325 @@ const filteredChiefs = computed(() => {
     const matchText =
       !keyword ||
       chief.name.toLowerCase().includes(keyword) ||
-      chief.organization.toLowerCase().includes(keyword) ||
-      chief.responsibility.toLowerCase().includes(keyword)
+      chief.level.toLowerCase().includes(keyword) ||
+      chief.type.toLowerCase().includes(keyword) ||
+      chief.code.toLowerCase().includes(keyword) ||
+      chief.managedSections.toLowerCase().includes(keyword) ||
+      chief.region.toLowerCase().includes(keyword)
     const matchLevel = levelFilter.value === '全部级别' || chief.level === levelFilter.value
-    return matchText && matchLevel
+    const matchType = !typeFilter.value || chief.type === typeFilter.value
+    const matchAdministrative = matchesAdministrativeDivision(
+      chief.region,
+      administrativeFilter.value,
+    )
+    return matchText && matchLevel && matchType && matchAdministrative
   })
 })
 
-const form = reactive({
-  name: '',
-  position: '团级河湖长',
-  organization: '',
-  responsibility: '',
-  phone: '',
+const levelStats = computed(() =>
+  chiefLevels.map((level) => ({
+    label: level,
+    count: chiefs.value.filter((chief) => chief.level === level).length,
+  })),
+)
+
+const typeStats = computed(() =>
+  chiefTypes.map((type) => ({
+    label: type,
+    count: chiefs.value.filter((chief) => chief.type === type).length,
+  })),
+)
+
+const shortRegion = (region: string) => region.match(/第[一二三四五六七八九十]+师/)?.[0] ?? region
+
+const regionStats = computed(() => {
+  const counts = new Map<string, number>()
+  chiefs.value.forEach((chief) => {
+    const region = shortRegion(chief.region)
+    counts.set(region, (counts.get(region) ?? 0) + 1)
+  })
+  return [...counts.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, 'zh-CN'))
 })
 
-const showToast = (text: string) => {
-  toastText.value = text
-  window.setTimeout(() => {
-    toastText.value = ''
-  }, 2500)
-}
+const levelColors = [
+  'rgba(47, 138, 245, 0.78)',
+  'rgba(105, 177, 255, 0.76)',
+  'rgba(82, 196, 26, 0.7)',
+  'rgba(250, 173, 20, 0.72)',
+]
+const typeBarColors = [...levelColors]
+const regionBarColors = [
+  'rgba(47, 138, 245, 0.72)',
+  'rgba(250, 173, 20, 0.68)',
+  'rgba(82, 196, 26, 0.66)',
+  'rgba(139, 124, 246, 0.68)',
+  'rgba(53, 194, 193, 0.68)',
+]
+const levelTotal = computed(() => levelStats.value.reduce((sum, item) => sum + item.count, 0))
+const typeBarMax = computed(() => Math.max(1, ...typeStats.value.map((item) => item.count)))
+const regionBarMax = computed(() => Math.max(1, ...regionStats.value.map((item) => item.count)))
 
-const saveChief = () => {
-  if (!form.name.trim() || !form.organization.trim()) {
-    showToast('请填写河湖长姓名和所属单位')
-    return
-  }
-  const level: ChiefEntry['level'] = form.position.includes('兵团')
-    ? '兵团级'
-    : form.position.includes('师')
-      ? '师级'
-      : '团级'
-  chiefs.value.unshift({
-    id: `chief-${Date.now()}`,
-    name: form.name.trim(),
-    position: form.position,
-    organization: form.organization.trim(),
-    level,
-    responsibility: form.responsibility.trim() || '责任河湖待明确',
-    phone: form.phone.trim() || '待补充',
-    objects: '河湖 0 / 河段 0',
-    patrolRate: '—',
-    lastPatrol: '尚未上报',
+const levelDonutBackground = computed(() => {
+  if (!levelTotal.value) return 'conic-gradient(#e7eff1 0deg 360deg)'
+  let offset = 0
+  const segments = levelStats.value.map((item, index) => {
+    const start = offset
+    offset += (item.count / levelTotal.value) * 360
+    return `${levelColors[index]} ${start}deg ${offset}deg`
   })
-  dialogVisible.value = false
-  showToast('河湖长信息登记成功')
+  return `conic-gradient(${segments.join(', ')})`
+})
+
+const chartBarHeight = (count: number, max: number) => `${(count / max) * 100}%`
+
+const openChiefDetail = (chief: ChiefEntry) => {
+  detailChief.value = chief
 }
 
-const exportChiefs = () => {
-  const headers = ['姓名', '职务', '所属单位', '级别', '责任河湖', '联系电话', '责任对象', '巡河完成率', '最近巡河']
-  const rows = filteredChiefs.value.map((chief) => [
-    chief.name,
-    chief.position,
-    chief.organization,
-    chief.level,
-    chief.responsibility,
-    chief.phone,
-    chief.objects,
-    chief.patrolRate,
-    chief.lastPatrol,
-  ])
-  const csv = [headers, ...rows]
-    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
-    .join('\r\n')
-  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = '河湖长名录_BT-2026.12.csv'
-  link.click()
-  URL.revokeObjectURL(url)
-  showToast('河湖长名录已导出')
-}
+const allWaterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries]
+
+const managedWaterEntries = (chief: ChiefEntry) =>
+  chief.managedWaterIds
+    .map((id) => allWaterEntries.find((entry) => entry.id === id))
+    .filter((entry): entry is WaterEntry => Boolean(entry))
 </script>
 
 <template>
   <section class="chief-page">
-    <div class="chief-toolbar">
-      <span class="eyebrow">基础信息 / 河湖长名录</span>
-      <div class="toolbar-actions">
-        <button type="button" class="secondary-action" @click="exportChiefs">
-          <ExportIcon />
-          导出名录表
-        </button>
-        <button type="button" class="primary-action" @click="dialogVisible = true">
-          <AddIcon />
-          登记河湖长
-        </button>
-      </div>
-    </div>
+    <div class="chief-layout">
+      <AdministrativeDivisionTree
+        v-model="administrativeFilter"
+        class="chief-division-tree"
+        :regions="administrativeRegions"
+      />
 
-    <div class="chief-metrics">
-      <article>
-        <span class="metric-icon"><UserListIcon /></span>
-        <div class="metric-copy"><small>河湖长总数</small><strong>286</strong><em>名</em></div>
-        <b>较上月 +6</b>
-      </article>
-      <article>
-        <span class="metric-icon">兵</span>
-        <div class="metric-copy"><small>兵团级河湖长</small><strong>12</strong><em>名</em></div>
-        <b>覆盖重点河湖</b>
-      </article>
-      <article>
-        <span class="metric-icon">师</span>
-        <div class="metric-copy"><small>师级河湖长</small><strong>68</strong><em>名</em></div>
-        <b>14 个师全覆盖</b>
-      </article>
-      <article>
-        <span class="metric-icon">巡</span>
-        <div class="metric-copy"><small>本月巡河完成率</small><strong>94.6</strong><em>%</em></div>
-        <b>同比 +2.1%</b>
-      </article>
-    </div>
+      <div class="chief-content">
+        <div class="chief-metrics">
+          <article class="metric-card chart-metric">
+            <header class="metric-chart-head">
+              <div>
+                <small>按级别统计</small>
+                <span>{{ levelStats.length }} 个级别</span>
+              </div>
+              <strong>{{ levelTotal }}<em>名</em></strong>
+            </header>
+            <div class="donut-layout">
+              <div
+                class="metric-donut"
+                role="img"
+                :aria-label="levelStats.map((item) => `${item.label}${item.count}名`).join('，')"
+                :style="{ background: levelDonutBackground }"
+              >
+                <div class="metric-donut-center">
+                  <strong>{{ levelTotal }}</strong>
+                  <span>名河湖长</span>
+                </div>
+              </div>
+              <div class="donut-legend">
+                <div v-for="(item, index) in levelStats" :key="item.label" class="donut-legend-item">
+                  <i :style="{ backgroundColor: levelColors[index] }"></i>
+                  <span>{{ item.label }}</span>
+                  <b>{{ item.count }}</b>
+                </div>
+              </div>
+            </div>
+          </article>
 
-    <div class="chief-card">
-      <div class="chief-card-toolbar">
-        <div class="card-title">
-          <span class="title-mark">名</span>
-          <div>
-            <strong>责任河湖长清单</strong>
-            <small>按责任层级与行政区划统一管理</small>
+          <article class="metric-card chart-metric">
+            <header class="metric-chart-head">
+              <div>
+                <small>按类型统计</small>
+                <span>{{ typeStats.length }} 种类型</span>
+              </div>
+              <strong>{{ chiefs.length }}<em>名</em></strong>
+            </header>
+            <div
+              class="metric-bar-chart"
+              role="img"
+              :aria-label="typeStats.map((item) => `${item.label}${item.count}名`).join('，')"
+            >
+              <div class="metric-bar-lines" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="metric-bar-series">
+                <div v-for="(item, index) in typeStats" :key="item.label" class="metric-bar-item">
+                  <div class="metric-bar-track">
+                    <span
+                      class="metric-bar-fill"
+                      :style="{
+                        height: chartBarHeight(item.count, typeBarMax),
+                        background: typeBarColors[index],
+                      }"
+                    >
+                      <b>{{ item.count }}</b>
+                    </span>
+                  </div>
+                  <small :title="item.label">{{ item.label }}</small>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="metric-card chart-metric">
+            <header class="metric-chart-head">
+              <div>
+                <small>按地区统计</small>
+                <span>{{ regionStats.length }} 个地区</span>
+              </div>
+              <strong>{{ chiefs.length }}<em>名</em></strong>
+            </header>
+            <div
+              class="metric-bar-chart"
+              role="img"
+              :aria-label="regionStats.map((item) => `${item.label}${item.count}名`).join('，')"
+            >
+              <div class="metric-bar-lines" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="metric-bar-series region-series">
+                <div v-for="(item, index) in regionStats" :key="item.label" class="metric-bar-item">
+                  <div class="metric-bar-track">
+                    <span
+                      class="metric-bar-fill"
+                      :style="{
+                        height: chartBarHeight(item.count, regionBarMax),
+                        background: regionBarColors[index % regionBarColors.length],
+                      }"
+                    >
+                      <b>{{ item.count }}</b>
+                    </span>
+                  </div>
+                  <small :title="item.label">{{ item.label }}</small>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="chief-card">
+          <div class="chief-card-toolbar">
+            <div class="filter-actions">
+              <label class="directory-search">
+                <SearchIcon />
+                <input v-model="searchText" type="search" placeholder="搜索姓名、类型、编码或地区..." aria-label="搜索河湖长" />
+              </label>
+              <select v-model="levelFilter" aria-label="按河湖长级别筛选">
+                <option>全部级别</option>
+                <option v-for="level in chiefLevels" :key="level">{{ level }}</option>
+              </select>
+              <select v-model="typeFilter" aria-label="按类型筛选">
+                <option value="">全部类型</option>
+                <option v-for="type in chiefTypes" :key="type" :value="type">{{ type }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="chief-table">
+              <thead>
+                <tr>
+                  <th class="chief-index">序号</th>
+                  <th>姓名</th>
+                  <th>级别</th>
+                  <th>类型</th>
+                  <th>河长编码</th>
+                  <th>所管辖河段/湖片</th>
+                  <th>行政区划</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(chief, index) in filteredChiefs" :key="chief.id">
+                  <td class="chief-index">{{ String(index + 1).padStart(2, '0') }}</td>
+                  <td>
+                    <button type="button" class="chief-name-button" @click="openChiefDetail(chief)">
+                      {{ chief.name }}
+                    </button>
+                  </td>
+                  <td><span class="level-tag" :class="`level-${chief.level}`">{{ chief.level }}</span></td>
+                  <td>{{ chief.type }}</td>
+                  <td class="mono">{{ chief.code }}</td>
+                  <td>
+                    <button type="button" class="managed-section-link" @click="openChiefDetail(chief)">
+                      <span>{{ chief.managedSections }}</span>
+                      <ChevronRightIcon />
+                    </button>
+                  </td>
+                  <td>{{ formatAdministrativeDivision(chief.region) }}</td>
+                </tr>
+                <tr v-if="!filteredChiefs.length">
+                  <td colspan="7" class="empty-table">未找到匹配的河湖长</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-footer">
+            <span>责任体系：兵 / 师 / 团 / 连四级联动</span>
+            <span>当前显示 {{ filteredChiefs.length }} 名河湖长</span>
           </div>
         </div>
-        <div class="filter-actions">
-          <label class="directory-search">
-            <SearchIcon />
-            <input v-model="searchText" type="search" placeholder="搜索河湖长、单位或责任河湖..." aria-label="搜索河湖长" />
-          </label>
-          <select v-model="levelFilter" aria-label="按河湖长级别筛选">
-            <option>全部级别</option>
-            <option>兵团级</option>
-            <option>师级</option>
-            <option>团级</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="table-scroll">
-        <table class="chief-table">
-          <thead>
-            <tr>
-              <th>河湖长</th>
-              <th>职务</th>
-              <th>所属单位</th>
-              <th>责任河湖</th>
-              <th>责任对象</th>
-              <th>联系电话</th>
-              <th>巡河完成率</th>
-              <th>最近巡河</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="chief in filteredChiefs" :key="chief.id">
-              <td>
-                <span class="chief-avatar">{{ chief.name.slice(0, 1) }}</span>
-                <span class="chief-name">
-                  <strong>{{ chief.name }}</strong>
-                  <small>{{ chief.level }}</small>
-                </span>
-              </td>
-              <td>{{ chief.position }}</td>
-              <td>{{ chief.organization }}</td>
-              <td>{{ chief.responsibility }}</td>
-              <td>{{ chief.objects }}</td>
-              <td class="mono">{{ chief.phone }}</td>
-              <td>
-                <span class="rate-cell">
-                  <i :style="{ width: chief.patrolRate === '—' ? '0%' : chief.patrolRate }"></i>
-                  <b>{{ chief.patrolRate }}</b>
-                </span>
-              </td>
-              <td>{{ chief.lastPatrol }}</td>
-            </tr>
-            <tr v-if="!filteredChiefs.length">
-              <td colspan="8" class="empty-table">未找到匹配的河湖长</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="table-footer">
-        <span>责任体系：兵 / 师 / 团 / 连四级联动</span>
-        <span>当前显示 {{ filteredChiefs.length }} 名河湖长</span>
       </div>
     </div>
 
-    <div v-if="dialogVisible" class="dialog-backdrop" @click.self="dialogVisible = false">
-      <div class="register-dialog" role="dialog" aria-modal="true" aria-label="登记河湖长">
+    <div v-if="detailChief" class="dialog-backdrop" @click.self="detailChief = null">
+      <div class="chief-detail-dialog" role="dialog" aria-modal="true" aria-label="河湖长信息">
         <div class="dialog-head">
           <div>
-            <span>责任体系维护</span>
-            <h2>登记河湖长</h2>
+            <span>河湖长档案</span>
+            <h2>{{ detailChief.name }}</h2>
           </div>
-          <button type="button" aria-label="关闭" @click="dialogVisible = false">×</button>
+          <button type="button" aria-label="关闭" @click="detailChief = null">×</button>
         </div>
-        <div class="dialog-form">
-          <label>
-            <span>姓名 <b>*</b></span>
-            <input v-model="form.name" placeholder="请输入河湖长姓名" />
-          </label>
-          <label>
-            <span>职务</span>
-            <select v-model="form.position">
-              <option>兵团级河湖长</option>
-              <option>师级河湖长</option>
-              <option>团级河湖长</option>
-            </select>
-          </label>
-          <label class="full-field">
-            <span>所属单位 <b>*</b></span>
-            <input v-model="form.organization" placeholder="请输入所属单位或河长制办公室" />
-          </label>
-          <label class="full-field">
-            <span>责任河湖</span>
-            <input v-model="form.responsibility" placeholder="请输入责任河湖、河段或片区" />
-          </label>
-          <label>
-            <span>联系电话</span>
-            <input v-model="form.phone" placeholder="请输入联系电话" />
-          </label>
-        </div>
+        <dl class="chief-detail-grid">
+          <div>
+            <dt>河（湖）长名称</dt>
+            <dd>{{ detailChief.name }}</dd>
+          </div>
+          <div>
+            <dt>河长编码</dt>
+            <dd class="mono">{{ detailChief.code }}</dd>
+          </div>
+          <div>
+            <dt>级别</dt>
+            <dd>{{ detailChief.level }}</dd>
+          </div>
+          <div>
+            <dt>类型</dt>
+            <dd>{{ detailChief.type }}</dd>
+          </div>
+          <div class="wide">
+            <dt>行政区划</dt>
+            <dd>{{ formatAdministrativeDivision(detailChief.region) }}</dd>
+          </div>
+          <div class="wide managed-water-field">
+            <dt>所管辖河段/湖片</dt>
+            <dd class="managed-water-detail">
+              <span>{{ detailChief.managedSections }}</span>
+              <div class="managed-water-table-wrap">
+                <table class="managed-water-table">
+                  <thead>
+                    <tr>
+                      <th>河（湖）名称</th>
+                      <th>河（湖）编码</th>
+                      <th>行政区划</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="water in managedWaterEntries(detailChief)" :key="water.id">
+                      <td>{{ water.name }}</td>
+                      <td class="mono">{{ water.code }}</td>
+                      <td>{{ water.division }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </dd>
+          </div>
+        </dl>
         <div class="dialog-foot">
-          <button type="button" class="secondary-action" @click="dialogVisible = false">取消</button>
-          <button type="button" class="primary-action" @click="saveChief">保存河湖长信息</button>
+          <button type="button" class="secondary-action" @click="detailChief = null">关闭</button>
         </div>
       </div>
     </div>
 
-    <div v-if="toastText" class="toast-message">{{ toastText }}</div>
   </section>
 </template>
 
@@ -263,29 +372,32 @@ const exportChiefs = () => {
   background-size: 22px 22px;
 }
 
-.chief-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 15px;
+.chief-layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
 }
 
-.eyebrow {
-  display: block;
-  color: var(--water-primary);
-  font-size: 10px;
-  font-weight: 600;
+.chief-content {
+  min-width: 0;
 }
 
-.toolbar-actions,
+.chief-division-tree {
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 128px);
+  min-height: 520px;
+  max-height: 900px;
+}
+
 .filter-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.primary-action,
 .secondary-action {
   display: inline-flex;
   align-items: center;
@@ -296,16 +408,6 @@ const exportChiefs = () => {
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
-}
-
-.primary-action {
-  border: 1px solid var(--water-primary);
-  color: #fff;
-  background: var(--water-primary);
-}
-
-.primary-action:hover {
-  background: var(--water-primary-hover);
 }
 
 .secondary-action {
@@ -321,70 +423,228 @@ const exportChiefs = () => {
 
 .chief-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 10px;
   margin-bottom: 12px;
 }
 
 .chief-metrics article {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  min-height: 196px;
   min-width: 0;
   padding: 12px;
+  overflow: hidden;
+  flex-direction: column;
   border: 1px solid var(--water-line);
   border-radius: 4px;
   background: #fff;
 }
 
-.metric-icon {
-  display: grid;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--water-primary);
-  background: #eef7ff;
-  font-family: "STKaiti", "KaiTi", serif;
-  font-size: 17px;
-  font-weight: 700;
+.metric-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #dcecf1;
 }
 
-.metric-copy {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  align-items: baseline;
-  justify-content: start;
-  gap: 0 4px;
-  flex: 1;
+.metric-chart-head > div {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.metric-copy small {
-  grid-column: 1 / -1;
-  color: #73838a;
-  font-size: 9px;
+.metric-chart-head small {
+  color: #29454e;
+  font-size: 11px;
+  font-weight: 650;
 }
 
-.metric-copy strong {
-  color: #17343c;
+.metric-chart-head span {
+  color: #76878e;
+  font-size: 8px;
+}
+
+.metric-chart-head > strong {
+  flex: 0 0 auto;
+  color: var(--water-primary);
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 20px;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1;
 }
 
-.metric-copy em {
-  color: #52646b;
-  font-size: 9px;
+.metric-chart-head em {
+  margin-left: 2px;
+  color: #61757d;
+  font-family: inherit;
+  font-size: 8px;
   font-style: normal;
 }
 
-.chief-metrics article > b {
-  align-self: flex-end;
-  color: var(--water-green);
+.donut-layout {
+  display: grid;
+  grid-template-columns: minmax(64px, 0.85fr) minmax(68px, 1fr);
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding-top: 8px;
+}
+
+.metric-donut {
+  position: relative;
+  display: grid;
+  width: min(82px, 100%);
+  aspect-ratio: 1;
+  place-items: center;
+  justify-self: center;
+  border-radius: 50%;
+  box-shadow: 0 7px 18px rgba(0, 103, 125, 0.12);
+}
+
+.metric-donut::after {
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  content: "";
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e1eef1;
+}
+
+.metric-donut-center {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  color: #6a7e85;
+  line-height: 1;
+}
+
+.metric-donut-center strong {
+  color: #14323a;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 17px;
+}
+
+.metric-donut-center span {
+  margin-top: 3px;
   font-size: 8px;
-  font-weight: 500;
+}
+
+.donut-legend {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.donut-legend-item {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  color: #536a72;
+  font-size: 8px;
+}
+
+.donut-legend-item i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.donut-legend-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.donut-legend-item b {
+  color: #173941;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 8px;
+}
+
+.metric-bar-chart {
+  position: relative;
+  flex: 1;
+  min-height: 118px;
+  margin-top: 9px;
+  padding: 16px 2px 0;
+  border-bottom: 1px solid #c8dce1;
+}
+
+.metric-bar-lines {
+  position: absolute;
+  inset: 18px 0 28px;
+  display: flex;
+  justify-content: space-between;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.metric-bar-lines span {
+  width: 100%;
+  border-top: 1px dashed #dbe8ec;
+}
+
+.metric-bar-series {
+  position: absolute;
+  inset: 18px 2px 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 4px;
+}
+
+.metric-bar-item {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr) 27px;
+}
+
+.metric-bar-track {
+  display: flex;
+  min-height: 0;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.metric-bar-fill {
+  position: relative;
+  display: block;
+  width: min(30px, 68%);
+  min-height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #42a3b5 0%, var(--water-primary) 100%);
+  box-shadow: 0 4px 9px rgba(0, 103, 125, 0.13);
+}
+
+.metric-bar-fill b {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  color: var(--water-primary);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 9px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+.metric-bar-item > small {
+  align-self: end;
+  min-width: 0;
+  overflow: hidden;
+  color: #577078;
+  font-size: 8px;
+  line-height: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -399,56 +659,23 @@ const exportChiefs = () => {
 .chief-card-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--water-line-soft);
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.title-mark {
-  display: grid;
-  width: 29px;
-  height: 29px;
-  place-items: center;
-  border-radius: 4px;
-  color: #fff;
-  background: var(--water-primary);
-  font-size: 12px;
-}
-
-.card-title > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.card-title strong {
-  color: #24363d;
-  font-size: 11px;
-}
-
-.card-title small {
-  color: #819096;
-  font-size: 8px;
 }
 
 .directory-search {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 260px;
-  height: 33px;
+  width: 250px;
+  height: 34px;
   padding: 0 9px;
   border: 1px solid var(--water-line);
   border-radius: 4px;
   color: #697981;
-  background: #f3f9fd;
+  background: #f4f5f6;
 }
 
 .directory-search:focus-within,
@@ -468,125 +695,177 @@ const exportChiefs = () => {
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .filter-actions select {
-  height: 33px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 9px;
   border: 1px solid var(--water-line);
   border-radius: 4px;
   outline: none;
   color: #33444b;
-  background: #f3f9fd;
-  font-size: 10px;
+  background: #f4f5f6;
+  font-size: 14px;
 }
 
 .table-scroll {
+  min-height: 360px;
   overflow-x: auto;
 }
 
 .chief-table {
   width: 100%;
-  min-width: 1030px;
+  min-width: 880px;
   border-collapse: collapse;
+  table-layout: fixed;
 }
 
 .chief-table th {
-  height: 40px;
-  padding: 0 12px;
+  height: 52px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--water-line);
   color: #53636a;
-  background: #eef7ff;
-  font-size: 10px;
+  background: #f0f2f4;
+  font-size: 14px;
   font-weight: 600;
   text-align: left;
-  white-space: nowrap;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .chief-table td {
   height: 58px;
-  padding: 8px 12px;
+  padding: 7px 8px;
   border-bottom: 1px solid #dce7ec;
-  color: #32434a;
-  font-size: 10px;
+  color: #2e3f46;
+  background: #fff;
+  font-size: 14px;
   vertical-align: middle;
 }
 
 .chief-table tr:hover td {
-  background: #f8fcfe;
+  background: #f7f8f9;
 }
 
-.chief-table td:first-child {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 130px;
+.chief-table th:nth-child(1) {
+  width: 60px;
 }
 
-.chief-avatar {
-  display: grid;
-  flex: 0 0 31px;
-  width: 31px;
-  height: 31px;
-  place-items: center;
-  border-radius: 50%;
+.chief-table th:nth-child(2) {
+  width: 110px;
+}
+
+.chief-table th:nth-child(3) {
+  width: 75px;
+}
+
+.chief-table th:nth-child(4) {
+  width: 75px;
+}
+
+.chief-table th:nth-child(5) {
+  width: 120px;
+}
+
+.chief-table th:nth-child(6) {
+  width: 250px;
+}
+
+.chief-table th:nth-child(7) {
+  width: 190px;
+}
+
+.chief-index {
+  color: #83949a !important;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px !important;
+  text-align: center !important;
+}
+
+.chief-name-button {
+  padding: 0;
+  border: 0;
+  color: #1f5967;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chief-name-button:hover {
   color: var(--water-primary);
-  background: #e9f5ff;
-  font-size: 11px;
-  font-weight: 700;
+  text-decoration: underline;
 }
 
-.chief-name {
+.managed-section-link {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 3px;
+  color: #334a52;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
 }
 
-.chief-name strong {
-  color: #1f353d;
-  font-size: 11px;
+.managed-section-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.chief-name small {
-  color: #87949a;
-  font-size: 8px;
+.managed-section-link svg {
+  flex: 0 0 13px;
+  color: var(--water-primary);
+  font-size: 13px;
+}
+
+.managed-section-link:hover {
+  color: var(--water-primary);
+  background: #eef8fa;
 }
 
 .mono {
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
-.rate-cell {
-  display: flex;
+.level-tag {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 105px;
+  justify-content: center;
+  min-width: 60px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.rate-cell::before {
-  position: absolute;
-  width: 67px;
-  height: 5px;
-  border-radius: 5px;
-  content: "";
-  background: #eaf1f3;
-}
-
-.rate-cell i {
-  z-index: 1;
-  height: 5px;
-  border-radius: 5px;
+.level-兵团级 {
+  color: #fff;
   background: var(--water-primary);
 }
 
-.rate-cell b {
-  z-index: 1;
-  margin-left: 4px;
-  color: var(--water-primary);
-  font-family: "Cascadia Mono", monospace;
-  font-size: 9px;
+.level-师级 {
+  color: #27679a;
+  background: #e8f2fb;
+}
+
+.level-团级 {
+  color: #936514;
+  background: #fbf1dc;
+}
+
+.level-连级 {
+  color: #347453;
+  background: #e8f5ee;
 }
 
 .empty-table {
@@ -602,8 +881,8 @@ const exportChiefs = () => {
   padding: 10px 14px;
   border-top: 1px solid var(--water-line-soft);
   color: #7b898f;
-  background: #f8fbfd;
-  font-size: 9px;
+  background: #f7f8f9;
+  font-size: 11px;
 }
 
 .dialog-backdrop {
@@ -616,13 +895,118 @@ const exportChiefs = () => {
   background: rgba(14, 32, 38, 0.42);
 }
 
-.register-dialog {
+.chief-detail-dialog {
   width: min(560px, 100%);
   overflow: hidden;
   border: 1px solid var(--water-line);
   border-radius: 6px;
   background: #fff;
   box-shadow: 0 22px 60px rgba(9, 33, 42, 0.24);
+}
+
+.chief-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin: 0;
+  padding: 18px;
+}
+
+.chief-detail-grid > div {
+  display: flex;
+  min-height: 58px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 11px;
+  border: 1px solid #d7e4e7;
+  border-radius: 4px;
+  background: #f8fbfc;
+}
+
+.chief-detail-grid > div.wide {
+  grid-column: 1 / -1;
+}
+
+.chief-detail-grid dt {
+  color: #809096;
+  font-size: 9px;
+}
+
+.chief-detail-grid dd {
+  margin: 0;
+  color: #2d444c;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.managed-water-field {
+  justify-content: flex-start !important;
+}
+
+.managed-water-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.managed-water-detail > span {
+  color: #536a72;
+  font-weight: 500;
+}
+
+.managed-water-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #d7e4e7;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.managed-water-table {
+  width: 100%;
+  min-width: 460px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.managed-water-table th,
+.managed-water-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #e0eaed;
+  color: #3f555d;
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.managed-water-table th {
+  color: #6c7f86;
+  background: #f4f8f9;
+  font-weight: 650;
+}
+
+.managed-water-table th:nth-child(1) {
+  width: 30%;
+}
+
+.managed-water-table th:nth-child(2) {
+  width: 35%;
+}
+
+.managed-water-table th:nth-child(3) {
+  width: 35%;
+}
+
+.managed-water-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.managed-water-table .mono {
+  font-size: 10px;
+  white-space: normal;
+  word-break: break-all;
 }
 
 .dialog-head {
@@ -655,51 +1039,6 @@ const exportChiefs = () => {
   font-size: 18px;
 }
 
-.dialog-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  padding: 18px;
-}
-
-.dialog-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dialog-form label span {
-  color: #52636b;
-  font-size: 10px;
-}
-
-.dialog-form label b {
-  color: var(--water-danger);
-}
-
-.dialog-form input,
-.dialog-form select {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--water-line);
-  border-radius: 4px;
-  outline: none;
-  color: #26373e;
-  background: #f7fbfd;
-  font-size: 11px;
-}
-
-.dialog-form input:focus,
-.dialog-form select:focus {
-  border-color: var(--water-primary);
-  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
-}
-
-.full-field {
-  grid-column: 1 / -1;
-}
-
 .dialog-foot {
   display: flex;
   justify-content: flex-end;
@@ -707,21 +1046,6 @@ const exportChiefs = () => {
   padding: 12px 18px 16px;
   border-top: 1px solid var(--water-line-soft);
   background: #f8fbfd;
-}
-
-.toast-message {
-  position: fixed;
-  top: 78px;
-  left: 50%;
-  z-index: 100;
-  padding: 9px 15px;
-  border: 1px solid #b7d7d4;
-  border-radius: 4px;
-  color: #175c54;
-  background: #e9f7f4;
-  box-shadow: 0 8px 24px rgba(20, 68, 60, 0.13);
-  font-size: 11px;
-  transform: translateX(-50%);
 }
 
 @media (max-width: 1100px) {
@@ -735,7 +1059,16 @@ const exportChiefs = () => {
     padding: 14px;
   }
 
-  .chief-toolbar,
+  .chief-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .chief-division-tree {
+    position: static;
+    height: min(520px, 62vh);
+    min-height: 390px;
+  }
+
   .chief-card-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -756,19 +1089,18 @@ const exportChiefs = () => {
     grid-template-columns: 1fr;
   }
 
-  .toolbar-actions,
   .filter-actions {
     width: 100%;
     flex-direction: column;
     align-items: stretch;
   }
 
-  .toolbar-actions button {
-    flex: 1;
+  .chief-detail-grid {
+    grid-template-columns: 1fr;
   }
 
-  .dialog-form {
-    grid-template-columns: 1fr;
+  .chief-detail-grid > div.wide {
+    grid-column: auto;
   }
 
   .full-field {

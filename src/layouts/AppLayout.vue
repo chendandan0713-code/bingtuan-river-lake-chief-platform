@@ -2,30 +2,30 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
+  ApplicationIcon,
   Building1Icon,
   ChevronDownIcon,
   ChevronLeftIcon,
+  ChevronRightIcon,
   MapInformationIcon,
   MenuFoldIcon,
   MenuUnfoldIcon,
+  SystemSettingIcon,
+  TaskLocationIcon,
 } from 'tdesign-icons-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 const menuOpen = ref(false)
 const baseExpanded = ref(true)
+const patrolExpanded = ref(true)
 const userMenuOpen = ref(false)
 
 const isOverview = computed(() => route.name === 'overview')
 const isDirectory = computed(() => route.name === 'river-lake-directory')
 const isChiefDirectory = computed(() => route.name === 'chief-directory')
-
-const todayLabel = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  timeZone: 'Asia/Shanghai',
-}).format(new Date())
+const isRiverProject = computed(() => route.name === 'river-project')
+const isPatrolTask = computed(() => route.name === 'patrol-task')
 
 const navigate = (path: string) => {
   userMenuOpen.value = false
@@ -79,19 +79,10 @@ onBeforeUnmount(() => {
 
         <div class="brand-copy">
           <strong>新疆生产建设兵团河湖长制综合管理信息平台</strong>
-          <span>XINJIANG PRODUCTION AND CONSTRUCTION CORPS · RIVER LAKE CHIEF</span>
         </div>
-
-        <span class="context-badge">GIS 水网监测</span>
       </div>
 
       <div class="topbar-right">
-        <div class="system-date">
-          <span class="online-dot"></span>
-          <span>{{ todayLabel }}</span>
-          <span class="system-state">系统运行正常</span>
-        </div>
-
         <div class="user-wrap">
           <button
             type="button"
@@ -113,6 +104,16 @@ onBeforeUnmount(() => {
               <strong>陈志远</strong>
               <span>兵团级河湖长 · 在线</span>
             </div>
+            <button
+              type="button"
+              role="menuitem"
+              class="admin-entry"
+              @click="navigate('/admin/system/users')"
+            >
+              <SystemSettingIcon />
+              <span>管理后台</span>
+              <ChevronRightIcon class="admin-entry-arrow" />
+            </button>
             <button type="button" role="menuitem">个人中心</button>
             <button type="button" role="menuitem" class="danger">退出登录</button>
           </div>
@@ -174,6 +175,41 @@ onBeforeUnmount(() => {
                 <span>河湖长名录</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              class="nav-item"
+              :class="{ active: isRiverProject }"
+              :aria-current="isRiverProject ? 'page' : undefined"
+              @click="navigate('/projects/river-crossing')"
+            >
+              <ApplicationIcon />
+              <span>涉河项目</span>
+            </button>
+
+            <button
+              type="button"
+              class="nav-item nav-parent"
+              :class="{ active: isPatrolTask }"
+              :aria-expanded="patrolExpanded"
+              @click="patrolExpanded = !patrolExpanded"
+            >
+              <TaskLocationIcon />
+              <span>巡河巡湖</span>
+              <ChevronDownIcon class="nav-chevron" :class="{ open: patrolExpanded }" />
+            </button>
+
+            <div v-show="patrolExpanded" class="sub-nav">
+              <button
+                type="button"
+                class="sub-nav-item"
+                :class="{ active: isPatrolTask }"
+                @click="navigate('/patrol/tasks')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）任务</span>
+              </button>
+            </div>
           </nav>
 
         </div>
@@ -187,10 +223,14 @@ onBeforeUnmount(() => {
     <footer class="status-strip">
       <div>
         <span v-if="isOverview">中心坐标：E 86°04'52" · N 43°52'18"</span>
+        <span v-else-if="isPatrolTask">任务同步：移动端 / PC 端实时同步　任务留痕：下发 / 执行 / 上报</span>
+        <span v-else-if="isRiverProject">项目监管：许可申请 / 批复结论 / 建设状态全流程留痕</span>
         <span v-else>名录版本：BT-2026.12　行政区划标准：兵 / 师 / 团 / 连四级编码</span>
       </div>
       <div>
         <span v-if="isOverview">坐标系：CGCS2000 / 高斯-克吕格</span>
+        <span v-else-if="isPatrolTask">数据更新时间：2026-12-09 14:20</span>
+        <span v-else-if="isRiverProject">台账更新时间：2026-12-09 16:40</span>
         <span v-else>数据更新时间：2026-12-08 14:20</span>
       </div>
     </footer>
@@ -263,7 +303,6 @@ onBeforeUnmount(() => {
 .brand-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
@@ -277,55 +316,11 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.brand-copy span {
-  overflow: hidden;
-  color: #7b898f;
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  line-height: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.context-badge {
-  flex: 0 0 auto;
-  margin-left: 3px;
-  padding: 4px 9px;
-  border: 1px solid var(--water-line);
-  border-radius: 4px;
-  color: var(--water-primary);
-  background: #eef6fa;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .topbar-right {
   display: flex;
   align-items: center;
   gap: 16px;
   min-width: 0;
-}
-
-.system-date {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #52636b;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.online-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--water-green);
-  box-shadow: 0 0 0 3px rgba(42, 155, 101, 0.12);
-}
-
-.system-state {
-  color: #839097;
 }
 
 .user-wrap {
@@ -389,7 +384,7 @@ onBeforeUnmount(() => {
   right: 0;
   display: flex;
   flex-direction: column;
-  width: 176px;
+  width: 196px;
   padding: 5px;
   border: 1px solid var(--water-line);
   border-radius: 6px;
@@ -427,6 +422,28 @@ onBeforeUnmount(() => {
 
 .user-menu button:hover {
   background: var(--water-primary-soft);
+}
+
+.user-menu button.admin-entry {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  margin: 4px 0 3px;
+  border-bottom: 1px solid var(--water-line-soft);
+  border-radius: 4px 4px 0 0;
+  color: var(--water-primary);
+  font-weight: 650;
+}
+
+.user-menu button.admin-entry > svg:first-child {
+  font-size: 16px;
+}
+
+.admin-entry-arrow {
+  font-size: 13px;
+  opacity: 0.72;
 }
 
 .user-menu button.danger {
@@ -627,10 +644,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1180px) {
-  .system-date {
-    display: none;
-  }
-
   .brand-copy strong {
     max-width: 480px;
     font-size: 14px;
@@ -642,8 +655,6 @@ onBeforeUnmount(() => {
     grid-template-rows: 56px minmax(0, 1fr) 28px;
   }
 
-  .brand-copy span,
-  .context-badge,
   .user-copy {
     display: none;
   }

@@ -2,10 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CloseIcon,
   ExportIcon,
-  LocationIcon,
   SearchIcon,
 } from 'tdesign-icons-vue-next'
 import {
@@ -14,9 +15,19 @@ import {
   reservoirDivisions,
   reservoirEntries,
   riverEntries,
+  type LakeSection,
   type ReservoirStatEntry,
+  type RiverSection,
   type WaterEntry,
 } from '@/data/platform'
+import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
+import {
+  emptyAdministrativeDivisionFilter,
+  formatAdministrativeDivision,
+  matchesAdministrativeDivision,
+  parseAdministrativeDivision,
+  type AdministrativeDivisionFilter as AdministrativeDivisionFilterValue,
+} from '@/utils/administrativeDivision'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +35,11 @@ const rivers = ref<WaterEntry[]>([...riverEntries])
 const lakes = ref<WaterEntry[]>([...lakeEntries])
 const searchText = ref('')
 const levelFilter = ref('全部管理级别')
+const expandedRiverIds = ref<string[]>([])
+const expandedLakeIds = ref<string[]>([])
+const administrativeFilter = ref<AdministrativeDivisionFilterValue>(
+  emptyAdministrativeDivisionFilter(),
+)
 
 const riverStats = [
   { level: '兵团级', rivers: 0, sections: 9 },
@@ -38,59 +54,169 @@ const lakeStats = {
   dominantLevel: '连级',
 }
 
-const reservoirLevels: ReservoirStatEntry['managementLevel'][] = ['师级', '团级', '连级']
-const reservoirTypes: ReservoirStatEntry['type'][] = ['大型水库', '中型水库', '小型水库']
-const reservoirTypeFilter = ref('全部类型')
-const reservoirDivisionFilter = ref('全部行政区划')
-const floodControlFilter = ref('全部防洪任务')
-const toastText = ref('')
+const reservoirTypes: ReservoirStatEntry['topography'][] = ['山区', '平原']
+const reservoirBarColors = [
+  'rgba(47, 138, 245, 0.76)',
+  'rgba(82, 196, 26, 0.68)',
+  'rgba(250, 173, 20, 0.7)',
+  'rgba(139, 124, 246, 0.68)',
+  'rgba(53, 194, 193, 0.68)',
+]
+type ReservoirStatDimension = 'type' | 'division'
+interface ReservoirStatBucket {
+  key: string
+  label: string
+  count: number
+}
 
-const currentTab = computed<'river' | 'lake'>(() => (route.query.tab === 'lake' ? 'lake' : 'river'))
-const currentEntries = computed(() => (currentTab.value === 'river' ? rivers.value : lakes.value))
+const reservoirStatDimension = ref<ReservoirStatDimension>('type')
+type FloodControlFilter = '有防洪任务' | '无防洪任务'
+const floodControlFilter = ref<FloodControlFilter>('有防洪任务')
+const toastText = ref('')
+const previewImage = ref<{ src: string; title: string } | null>(null)
+
+type DirectoryTab = 'river' | 'lake' | 'reservoir'
+
+const currentTab = computed<DirectoryTab>(() => {
+  if (route.query.tab === 'lake') return 'lake'
+  if (route.query.tab === 'reservoir') return 'reservoir'
+  return 'river'
+})
+const currentEntries = computed<WaterEntry[]>(() =>
+  currentTab.value === 'river' ? rivers.value : lakes.value,
+)
+const currentAdministrativeRegions = computed(() =>
+  (currentTab.value === 'reservoir' ? reservoirEntries : currentEntries.value).map(
+    (entry) => entry.division,
+  ),
+)
 const currentPage = ref(1)
 const pageSize = 5
 
 const filteredEntries = computed(() => {
   const keyword = searchText.value.trim().toLowerCase()
   return currentEntries.value.filter((entry) => {
-    const matchSection =
-      entry.profile?.sections.some(
-        (section) =>
-          section.name.toLowerCase().includes(keyword) ||
-          section.sectionCode.toLowerCase().includes(keyword),
-      ) ??
-      entry.sectionName?.toLowerCase().includes(keyword) ??
-      false
+    const riverSections = entry.profile?.sections ?? []
+    const lakeSections = entry.lakeSections ?? []
+    const searchValues =
+      entry.type === '河流'
+        ? [
+            entry.name,
+            entry.code,
+            ...riverSections.flatMap((section) => [section.name, section.sectionCode]),
+          ]
+        : [
+            entry.name,
+            entry.code,
+            entry.sectionName ?? '',
+            entry.sectionCode,
+            ...lakeSections.flatMap((section) => [section.name, section.sectionCode]),
+            entry.division,
+            entry.chief,
+          ]
     const matchText =
       !keyword ||
-      entry.name.toLowerCase().includes(keyword) ||
-      entry.code.toLowerCase().includes(keyword) ||
-      entry.division.toLowerCase().includes(keyword) ||
-      entry.chief.toLowerCase().includes(keyword) ||
-      matchSection
+      searchValues.some((value) => value.toLowerCase().includes(keyword))
     const matchLevel =
-      levelFilter.value === '全部管理级别' || entry.managementLevel === levelFilter.value
-    return matchText && matchLevel
+      levelFilter.value === '全部管理级别' ||
+      entry.managementLevel === levelFilter.value ||
+      (entry.type === '河流' &&
+        riverSections.some((section) => section.managementLevel === levelFilter.value)) ||
+      (entry.type === '湖泊' &&
+        lakeSections.some((section) => section.managementLevel === levelFilter.value))
+    const matchAdministrative = matchesAdministrativeDivision(
+      entry.division,
+      administrativeFilter.value,
+    )
+    return matchText && matchLevel && matchAdministrative
   })
 })
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredEntries.value.length / pageSize)))
+const filteredReservoirDirectoryEntries = computed(() => {
+  const keyword = searchText.value.trim().toLowerCase()
+  return reservoirEntries.filter((entry) => {
+    const matchText =
+      !keyword ||
+      [
+        entry.name,
+        entry.registrationNo,
+        entry.type,
+        entry.capacity,
+        entry.division,
+        entry.waterSupplySource,
+        entry.linkedReservoir,
+        entry.monitoring.waterLevel,
+        entry.monitoring.storage,
+        entry.monitoring.inflow,
+        entry.monitoring.outflow,
+        entry.topography,
+      ].some((value) => value.toLowerCase().includes(keyword))
+    const matchLevel =
+      levelFilter.value === '全部管理级别' || entry.managementLevel === levelFilter.value
+    const matchAdministrative = matchesAdministrativeDivision(
+      entry.division,
+      administrativeFilter.value,
+    )
+    return matchText && matchLevel && matchAdministrative
+  })
+})
+
+const activeFilteredCount = computed(() =>
+  currentTab.value === 'reservoir'
+    ? filteredReservoirDirectoryEntries.value.length
+    : filteredEntries.value.length,
+)
+const totalPages = computed(() => Math.max(1, Math.ceil(activeFilteredCount.value / pageSize)))
 const paginatedEntries = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return filteredEntries.value.slice(start, start + pageSize)
 })
-const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, index) => index + 1))
-
+const paginatedReservoirEntries = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return filteredReservoirDirectoryEntries.value.slice(start, start + pageSize)
+})
+const pageNumbers = computed(() => {
+  const visibleCount = Math.min(5, totalPages.value)
+  const centeredStart = currentPage.value - Math.floor(visibleCount / 2)
+  const start = Math.max(1, Math.min(centeredStart, totalPages.value - visibleCount + 1))
+  return Array.from({ length: visibleCount }, (_, index) => start + index)
+})
+const searchPlaceholder = computed(() =>
+  currentTab.value === 'reservoir'
+    ? '搜索水库名称、登记号、类型或行政区划...'
+    : currentTab.value === 'river'
+      ? '搜索河流名称、河流编码、河段名称或编码...'
+      : '搜索湖泊名称、编号、湖片名称或编码...',
+)
 watch(
   () => route.query.tab,
   () => {
     searchText.value = ''
     levelFilter.value = '全部管理级别'
+    administrativeFilter.value = emptyAdministrativeDivisionFilter()
+    floodControlFilter.value = '有防洪任务'
   },
 )
 
 watch([searchText, levelFilter, currentTab], () => {
   currentPage.value = 1
+  expandedRiverIds.value = []
+  expandedLakeIds.value = []
+})
+
+watch(
+  administrativeFilter,
+  () => {
+    currentPage.value = 1
+    expandedRiverIds.value = []
+    expandedLakeIds.value = []
+  },
+  { deep: true },
+)
+
+watch(currentPage, () => {
+  expandedRiverIds.value = []
+  expandedLakeIds.value = []
 })
 
 watch(totalPages, (pages) => {
@@ -99,54 +225,149 @@ watch(totalPages, (pages) => {
 
 const filteredReservoirs = computed(() =>
   reservoirEntries.filter((entry) => {
-    const matchType = reservoirTypeFilter.value === '全部类型' || entry.type === reservoirTypeFilter.value
-    const matchDivision =
-      reservoirDivisionFilter.value === '全部行政区划' ||
-      entry.division === reservoirDivisionFilter.value
     const matchFloodControl =
-      floodControlFilter.value === '全部防洪任务' ||
-      (floodControlFilter.value === '具备防洪任务' ? entry.floodControlTask : !entry.floodControlTask)
-    return matchType && matchDivision && matchFloodControl
+      floodControlFilter.value === '有防洪任务'
+        ? entry.floodControlTask
+        : !entry.floodControlTask
+    const matchAdministrative = matchesAdministrativeDivision(
+      entry.division,
+      administrativeFilter.value,
+    )
+    return matchFloodControl && matchAdministrative
   }),
 )
 
-const reservoirLevelStats = computed(() =>
-  reservoirLevels.map((level) => ({
-    level,
-    count: filteredReservoirs.value.filter((entry) => entry.managementLevel === level).length,
+const reservoirTypeStats = computed<ReservoirStatBucket[]>(() =>
+  reservoirTypes.map((type) => ({
+    key: type,
+    label: type,
+    count: filteredReservoirs.value.filter((entry) => entry.topography === type).length,
   })),
 )
 
-const reservoirScaleMax = computed(() => {
-  const maxCount = Math.max(...reservoirLevelStats.value.map((item) => item.count), 0)
-  return Math.max(20, Math.ceil(maxCount / 20) * 20)
-})
-
-const reservoirScaleTicks = computed(() =>
-  Array.from({ length: 7 }, (_, index) =>
-    Math.round(reservoirScaleMax.value - (reservoirScaleMax.value / 6) * index),
-  ),
-)
-
-const hasReservoirFilters = computed(
-  () =>
-    reservoirTypeFilter.value !== '全部类型' ||
-    reservoirDivisionFilter.value !== '全部行政区划' ||
-    floodControlFilter.value !== '全部防洪任务',
-)
-
-const resetReservoirFilters = () => {
-  reservoirTypeFilter.value = '全部类型'
-  reservoirDivisionFilter.value = '全部行政区划'
-  floodControlFilter.value = '全部防洪任务'
+const countReservoirGroups = (values: string[]) => {
+  const counts = new Map<string, number>()
+  values.forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1))
+  return [...counts.entries()]
+    .sort(([left], [right]) => left.localeCompare(right, 'zh-CN', { numeric: true }))
+    .map(([label, count]) => ({ label, count }))
 }
 
-const barHeight = (count: number) => `${(count / reservoirScaleMax.value) * 100}%`
+const reservoirAdministrativeStats = computed<ReservoirStatBucket[]>(() => {
+  const entries = filteredReservoirs.value
+  const filter = administrativeFilter.value
 
-const setTab = (tab: 'river' | 'lake') => {
+  if (!filter.division) {
+    const divisionCounts = new Map(
+      countReservoirGroups(
+        entries.map((entry) => parseAdministrativeDivision(entry.division).division),
+      ).map((item) => [item.label, item.count]),
+    )
+    return [
+      { key: 'corps', label: '兵团', count: entries.length },
+      ...reservoirDivisions.map((division) => ({
+        key: `division:${division}`,
+        label: division,
+        count: divisionCounts.get(division) ?? 0,
+      })),
+    ]
+  }
+
+  if (!filter.regiment) {
+    const regiments = countReservoirGroups(
+      entries.map((entry) => parseAdministrativeDivision(entry.division).regiment).filter(Boolean),
+    )
+    return [
+      { key: `division:${filter.division}`, label: filter.division, count: entries.length },
+      ...regiments.map((item) => ({
+        key: `regiment:${item.label}`,
+        label: item.label,
+        count: item.count,
+      })),
+    ]
+  }
+
+  if (!filter.company) {
+    const companies = countReservoirGroups(
+      entries.map((entry) => parseAdministrativeDivision(entry.division).company).filter(Boolean),
+    )
+    return [
+      { key: `regiment:${filter.regiment}`, label: filter.regiment, count: entries.length },
+      ...companies.map((item) => ({
+        key: `company:${item.label}`,
+        label: item.label,
+        count: item.count,
+      })),
+    ]
+  }
+
+  return [{ key: `company:${filter.company}`, label: filter.company, count: entries.length }]
+})
+
+const activeReservoirStats = computed(() =>
+  reservoirStatDimension.value === 'type'
+    ? reservoirTypeStats.value
+    : reservoirAdministrativeStats.value,
+)
+
+const reservoirScale = computed(() => {
+  const maxCount = Math.max(...activeReservoirStats.value.map((item) => item.count), 0)
+  const roughStep = Math.max(1, maxCount / 6)
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep))
+  const normalizedStep = roughStep / magnitude
+  const niceMultiplier =
+    normalizedStep <= 1
+      ? 1
+      : normalizedStep <= 2
+        ? 2
+        : normalizedStep <= 2.5
+          ? 2.5
+          : normalizedStep <= 5
+            ? 5
+            : 10
+  const step = niceMultiplier * magnitude
+  const max = Math.max(step, Math.ceil(maxCount / step) * step)
+  return {
+    max,
+    lineCount: Math.max(1, Math.round(max / step)),
+  }
+})
+
+const reservoirScaleMax = computed(() => reservoirScale.value.max)
+const reservoirScaleTicks = computed(() =>
+  Array.from({ length: reservoirScale.value.lineCount + 1 }, (_, index) =>
+    Math.round(
+      reservoirScaleMax.value -
+        (reservoirScaleMax.value / reservoirScale.value.lineCount) * index,
+    ),
+  ),
+)
+const reservoirScaleLines = computed(() => reservoirScale.value.lineCount)
+
+const reservoirChartMinWidth = computed(() =>
+  Math.max(210, activeReservoirStats.value.length * 50 + 24),
+)
+
+const reservoirDimensionSubtitle = computed(() =>
+  reservoirStatDimension.value === 'type'
+    ? `${reservoirTypes.length} 种类型 · ${filteredReservoirs.value.length} 座水库`
+    : `${administrativeFilter.value.division || '兵团'}当前层级及下一级 · ${activeReservoirStats.value.length} 项`,
+)
+
+const barHeight = (count: number) => `${(count / reservoirScaleMax.value) * 100}%`
+const reservoirBarColor = (index: number) =>
+  reservoirBarColors[index % reservoirBarColors.length]
+
+const rowNumber = (index: number) =>
+  String((currentPage.value - 1) * pageSize + index + 1).padStart(2, '0')
+
+const childRowNumber = (entryIndex: number, childIndex: number) =>
+  `${rowNumber(entryIndex)}.${childIndex + 1}`
+
+const setTab = (tab: DirectoryTab) => {
   router.replace({
     path: '/base/river-lake',
-    query: tab === 'lake' ? { tab: 'lake' } : {},
+    query: tab === 'river' ? {} : { tab },
   })
 }
 
@@ -157,42 +378,170 @@ const showToast = (text: string) => {
   }, 2400)
 }
 
-const formatRiverDivision = (division: string) => `兵团 / ${division}`
+const openImagePreview = (entry: WaterEntry) => {
+  if (!entry.image) return
+  previewImage.value = {
+    src: entry.image,
+    title: `${entry.name}实景图片`,
+  }
+}
+
 const formatLakeArea = (area: string) => area.replace(/^水域\s*/, '')
 
+const formatAdministrativeDivisionLeaf = (value: string) => {
+  const parsed = parseAdministrativeDivision(value)
+  return parsed.company || parsed.regiment || parsed.division || value
+}
+
+const getRiverSections = (entry: WaterEntry): RiverSection[] =>
+  entry.profile?.sections ?? []
+
+const getVisibleRiverSections = (entry: WaterEntry) => {
+  const sections = getRiverSections(entry)
+  if (levelFilter.value === '全部管理级别') return sections
+  return sections.filter((section) => section.managementLevel === levelFilter.value)
+}
+
+const getLakeSections = (entry: WaterEntry): LakeSection[] => entry.lakeSections ?? []
+
+const getVisibleLakeSections = (entry: WaterEntry) => {
+  const sections = getLakeSections(entry)
+  if (levelFilter.value === '全部管理级别') return sections
+  return sections.filter((section) => section.managementLevel === levelFilter.value)
+}
+
+const isRiverExpanded = (riverId: string) => expandedRiverIds.value.includes(riverId)
+
+const toggleRiverSections = (riverId: string) => {
+  expandedRiverIds.value = isRiverExpanded(riverId)
+    ? expandedRiverIds.value.filter((id) => id !== riverId)
+    : [...expandedRiverIds.value, riverId]
+}
+
+const isLakeExpanded = (lakeId: string) => expandedLakeIds.value.includes(lakeId)
+
+const toggleLakeSections = (lakeId: string) => {
+  expandedLakeIds.value = isLakeExpanded(lakeId)
+    ? expandedLakeIds.value.filter((id) => id !== lakeId)
+    : [...expandedLakeIds.value, lakeId]
+}
+
 const exportDirectory = () => {
-  const headers =
-    currentTab.value === 'river'
-      ? ['河流名称', '河流编号', '河段编码', '长度', '行政区划', '河流图片', '最高管理级别']
-      : ['湖泊名称', '湖泊编号', '湖片名称', '湖泊面积', '行政区划', '湖泊图片', '最高管理级别']
-  const rows = filteredEntries.value.map((entry) =>
-    currentTab.value === 'river'
-      ? [
-          entry.name,
-          entry.code,
-          entry.sectionCode,
-          entry.length,
-          formatRiverDivision(entry.division),
-          entry.imageName,
-          entry.managementLevel,
+  let headers: string[]
+  let rows: string[][]
+  let fileName: string
+
+  if (currentTab.value === 'river') {
+    headers = [
+      '河流名称',
+      '河流编码',
+      '河段名称',
+      '河段编码',
+      '管理级别',
+      '河流（段）长',
+      '行政区划',
+      '图片',
+    ]
+    rows = filteredEntries.value.flatMap((entry) => {
+      const sections = getVisibleRiverSections(entry)
+      if (!sections.length) {
+        return [
+          [
+            entry.name,
+            entry.code,
+            '',
+            '',
+            entry.managementLevel,
+            entry.profile?.totalLength ?? entry.length,
+            formatAdministrativeDivision(entry.division),
+            entry.imageName,
+          ],
         ]
-      : [
-          entry.name,
-          entry.code,
-          entry.sectionName ?? '',
-          formatLakeArea(entry.length),
-          entry.division,
-          entry.imageName,
-          entry.managementLevel,
-        ],
-  )
+      }
+      return sections.map((section) => [
+        entry.name,
+        entry.code,
+        section.name,
+        section.sectionCode,
+        section.managementLevel,
+        section.length,
+        formatAdministrativeDivision(entry.division),
+        entry.imageName,
+      ])
+    })
+    fileName = '河流名录_BT-2026.12.csv'
+  } else if (currentTab.value === 'lake') {
+    headers = [
+      '湖泊名称',
+      '湖泊编号',
+      '湖片名称',
+      '湖片编号',
+      '管理级别',
+      '湖泊面积',
+      '行政区划',
+      '湖泊图片',
+    ]
+    rows = filteredEntries.value.flatMap((entry) => {
+      const sections = getVisibleLakeSections(entry)
+      if (!sections.length) {
+        return [
+          [
+            entry.name,
+            entry.code,
+            entry.sectionName ?? '',
+            entry.sectionCode,
+            entry.managementLevel,
+            formatLakeArea(entry.length),
+            formatAdministrativeDivision(entry.division),
+            entry.imageName,
+          ],
+        ]
+      }
+      return sections.map((section) => [
+        entry.name,
+        entry.code,
+        section.name,
+        section.sectionCode,
+        section.managementLevel,
+        section.area,
+        formatAdministrativeDivision(entry.division),
+        entry.imageName,
+      ])
+    })
+    fileName = '湖泊名录_BT-2026.12.csv'
+  } else {
+    headers = [
+      '水库名称',
+      '注册登记号',
+      '水库类型',
+      '水库库容',
+      '行政区划',
+      '是否具有防洪任务',
+      '供水水源',
+      '联调水库',
+      '水库监测数据',
+    ]
+    rows = filteredReservoirDirectoryEntries.value.map((entry) => [
+      entry.name,
+      entry.registrationNo,
+      entry.topography,
+      entry.capacity,
+      formatAdministrativeDivision(entry.division),
+      entry.floodControlTask ? '是' : '否',
+      entry.waterSupplySource,
+      entry.linkedReservoir,
+      `水位 ${entry.monitoring.waterLevel}；库容 ${entry.monitoring.storage}；进库流量 ${entry.monitoring.inflow}；出库流量 ${entry.monitoring.outflow}`,
+    ])
+    fileName = '水库名录_BT-2026.12.csv'
+  }
+
   const csv = [headers, ...rows]
     .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
     .join('\r\n')
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `${currentTab.value === 'river' ? '河流' : '湖泊'}名录_BT-2026.12.csv`
+  link.download = fileName
   link.click()
   URL.revokeObjectURL(url)
   showToast('名录表已导出')
@@ -200,25 +549,24 @@ const exportDirectory = () => {
 </script>
 
 <template>
-  <section class="directory-page">
-    <div class="directory-surface">
-      <div class="directory-toolbar">
-        <span class="eyebrow">基础信息 / 河湖库名录</span>
-      </div>
+  <section class="directory-page" @keydown.esc.window="previewImage = null">
+    <div class="directory-layout">
+      <AdministrativeDivisionTree
+        v-model="administrativeFilter"
+        class="directory-division-tree"
+        :regions="currentAdministrativeRegions"
+      />
 
+      <div class="directory-surface">
       <div class="statistics-grid">
         <article class="statistics-panel river-panel">
-          <header class="panel-head">
-            <span class="panel-mark">河</span>
+          <header class="metric-chart-head">
             <div>
-              <h2>河流统计</h2>
-              <p>按最高管理级别汇总</p>
+              <small>按管理级别统计</small>
+              <span>{{ riverStats.length }} 个级别 · 35 条河流 / 996 段河段</span>
             </div>
+            <strong>35<em>条</em></strong>
           </header>
-
-          <div class="summary-line">
-            共有 <strong>35</strong> 条河流，<strong>996</strong> 段河段
-          </div>
 
           <div class="level-stat-list">
             <div v-for="item in riverStats" :key="item.level" class="level-stat-row">
@@ -233,17 +581,13 @@ const exportDirectory = () => {
         </article>
 
         <article class="statistics-panel lake-panel">
-          <header class="panel-head">
-            <span class="panel-mark">湖</span>
+          <header class="metric-chart-head">
             <div>
-              <h2>湖泊统计</h2>
-              <p>湖泊与湖片数量构成</p>
+              <small>湖泊与湖片统计</small>
+              <span>{{ lakeStats.total }} 个湖泊 · {{ lakeStats.sections }} 个湖片</span>
             </div>
+            <strong>{{ lakeStats.total }}<em>个</em></strong>
           </header>
-
-          <div class="summary-line">
-            共有 <strong>{{ lakeStats.total }}</strong> 个湖泊，<strong>{{ lakeStats.sections }}</strong> 个湖片
-          </div>
 
           <div class="lake-chart-wrap">
             <div class="lake-donut">
@@ -253,76 +597,104 @@ const exportDirectory = () => {
               </div>
             </div>
             <div class="lake-legend">
-              <span class="legend-dot"></span>
-              <span>{{ lakeStats.dominantLevel }}</span>
-              <strong>{{ lakeStats.sections }} 个湖片</strong>
+              <span class="lake-legend-item">
+                <i class="legend-dot lake-dot"></i>
+                {{ lakeStats.total }} 个湖泊
+              </span>
+              <span class="lake-legend-item">
+                <i class="legend-dot lake-section-dot"></i>
+                {{ lakeStats.sections }} 个湖片
+              </span>
+              <strong>{{ lakeStats.dominantLevel }}</strong>
             </div>
           </div>
 
         </article>
 
         <article class="statistics-panel reservoir-panel">
-          <header class="panel-head">
-            <span class="panel-mark">库</span>
+          <header class="metric-chart-head">
             <div>
-              <h2>水库统计</h2>
-              <p>按管理级别统计水库数量</p>
+              <small>
+                {{ reservoirStatDimension === 'type' ? '按水库类型统计' : '按行政区划统计' }}
+              </small>
+              <span>{{ reservoirDimensionSubtitle }}</span>
             </div>
+            <strong>{{ filteredReservoirs.length }}<em>座</em></strong>
           </header>
 
-          <div class="reservoir-filters">
-            <label>
-              <span>水库类型</span>
-              <select v-model="reservoirTypeFilter">
-                <option>全部类型</option>
-                <option v-for="type in reservoirTypes" :key="type">{{ type }}</option>
-              </select>
-            </label>
-            <label>
-              <span>行政区划</span>
-              <select v-model="reservoirDivisionFilter">
-                <option>全部行政区划</option>
-                <option v-for="division in reservoirDivisions" :key="division">{{ division }}</option>
-              </select>
-            </label>
-            <label>
-              <span>是否具备防洪任务</span>
-              <select v-model="floodControlFilter">
-                <option>全部防洪任务</option>
-                <option>具备防洪任务</option>
+          <div class="reservoir-stat-controls">
+            <div class="reservoir-dimension-toggle" role="tablist" aria-label="水库统计维度">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="reservoirStatDimension === 'type'"
+                :class="{ active: reservoirStatDimension === 'type' }"
+                @click="reservoirStatDimension = 'type'"
+              >
+                按类型
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="reservoirStatDimension === 'division'"
+                :class="{ active: reservoirStatDimension === 'division' }"
+                @click="reservoirStatDimension = 'division'"
+              >
+                按行政区划
+              </button>
+            </div>
+            <div class="reservoir-filter-actions">
+              <select v-model="floodControlFilter" aria-label="是否具备防洪任务">
+                <option>有防洪任务</option>
                 <option>无防洪任务</option>
               </select>
-            </label>
+            </div>
           </div>
 
-          <div class="reservoir-summary">
-            <div>
-              共有 <strong>{{ filteredReservoirs.length }}</strong> 座水库
-            </div>
-            <button v-if="hasReservoirFilters" type="button" @click="resetReservoirFilters">重置筛选</button>
-          </div>
-
-          <div class="bar-chart" aria-label="水库管理级别统计图">
-            <div class="bar-axis">
-              <span v-for="tick in reservoirScaleTicks" :key="tick">{{ tick }}</span>
-            </div>
-            <div class="bar-plot">
-              <div class="grid-lines" aria-hidden="true">
-                <span v-for="line in 6" :key="line"></span>
+          <div class="reservoir-chart-viewport">
+            <div
+              class="bar-chart"
+              :style="{ minWidth: `${reservoirChartMinWidth}px` }"
+              :aria-label="
+                reservoirStatDimension === 'type' ? '水库类型数量统计图' : '水库行政区划数量统计图'
+              "
+            >
+              <div class="bar-axis">
+                <span v-for="tick in reservoirScaleTicks" :key="tick">{{ tick }}</span>
               </div>
-              <div class="bar-series">
-                <div
-                  v-for="item in reservoirLevelStats"
-                  :key="item.level"
-                  class="bar-column"
-                  :style="{ height: barHeight(item.count) }"
-                >
-                  <b>{{ item.count }}</b>
-                  <span></span>
+              <div class="bar-plot">
+                <div class="grid-lines" aria-hidden="true">
+                  <span v-for="line in reservoirScaleLines" :key="line"></span>
                 </div>
-              </div>
-              <div class="bar-labels">
-                <span v-for="item in reservoirLevelStats" :key="item.level">{{ item.level }}</span>
+                <div
+                  class="bar-series"
+                  :style="{
+                    gridTemplateColumns: `repeat(${activeReservoirStats.length}, minmax(0, 1fr))`,
+                  }"
+                >
+                  <div
+                    v-for="(item, index) in activeReservoirStats"
+                    :key="item.key"
+                    class="bar-column"
+                    :style="{
+                      height: barHeight(item.count),
+                      background: reservoirBarColor(index),
+                    }"
+                  >
+                    <b :style="{ color: reservoirBarColor(index) }">{{ item.count }}</b>
+                    <span></span>
+                  </div>
+                </div>
+                <div
+                  class="bar-labels"
+                  :style="{
+                    gridTemplateColumns: `repeat(${activeReservoirStats.length}, minmax(0, 1fr))`,
+                  }"
+                >
+                  <span v-for="item in activeReservoirStats" :key="item.key" :title="item.label">
+                    {{ item.label }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -332,7 +704,7 @@ const exportDirectory = () => {
 
       <div class="directory-list-card">
         <div class="list-toolbar">
-          <div class="directory-tabs" role="tablist" aria-label="河湖类型">
+          <div class="directory-tabs" role="tablist" aria-label="河湖库类型">
             <button
               type="button"
               role="tab"
@@ -353,14 +725,29 @@ const exportDirectory = () => {
               湖泊名录
               <span>{{ lakes.length }}</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="currentTab === 'reservoir'"
+              :class="{ active: currentTab === 'reservoir' }"
+              @click="setTab('reservoir')"
+            >
+              水库名录
+              <span>{{ reservoirEntries.length }}</span>
+            </button>
           </div>
 
           <div class="list-actions">
             <label class="directory-search">
               <SearchIcon />
-              <input v-model="searchText" type="search" placeholder="搜索名称、编码或团连..." aria-label="搜索河湖库名录" />
+              <input v-model="searchText" type="search" :placeholder="searchPlaceholder" aria-label="搜索河湖库名录" />
             </label>
-            <select v-model="levelFilter" class="level-filter" aria-label="按管理级别筛选">
+            <select
+              v-if="currentTab !== 'reservoir'"
+              v-model="levelFilter"
+              class="level-filter"
+              aria-label="按管理级别筛选"
+            >
               <option v-for="level in managementLevels" :key="level" :value="level">{{ level }}</option>
             </select>
             <button type="button" class="secondary-action" @click="exportDirectory">
@@ -370,88 +757,274 @@ const exportDirectory = () => {
           </div>
         </div>
 
-        <div class="table-meta">
-          <span>
-            当前展示 {{ paginatedEntries.length }} / {{ filteredEntries.length }} 条{{
-              currentTab === 'river' ? '河流' : '湖泊'
-            }}记录
-          </span>
-          <span>{{ currentTab === 'river' ? '编码规则：兵 / 师 / 团 / 连四级' : '湖片关联：师 / 团 / 连三级' }}</span>
-        </div>
-
         <div class="table-scroll">
-          <table class="directory-table" :class="{ 'lake-table': currentTab === 'lake' }">
+          <table
+            class="directory-table"
+            :class="{
+              'river-table': currentTab === 'river',
+              'lake-table': currentTab === 'lake',
+              'reservoir-table': currentTab === 'reservoir',
+            }"
+          >
             <thead>
               <tr v-if="currentTab === 'river'">
+                <th class="directory-index">序号</th>
                 <th>河流名称</th>
-                <th>河流编号</th>
+                <th>河流编码</th>
+                <th>河段名称</th>
                 <th>河段编码</th>
-                <th>长度</th>
+                <th>管理级别</th>
+                <th>河流（段）长</th>
                 <th>行政区划</th>
-                <th>河流图片</th>
-                <th>最高管理级别</th>
-                <th>操作</th>
+                <th>图片</th>
               </tr>
-              <tr v-else>
+              <tr v-else-if="currentTab === 'lake'">
+                <th class="directory-index">序号</th>
                 <th>湖泊名称</th>
                 <th>湖泊编号</th>
                 <th>湖片名称</th>
+                <th>湖片编号</th>
+                <th>管理级别</th>
                 <th>湖泊面积</th>
                 <th>行政区划</th>
                 <th>湖泊图片</th>
-                <th>最高管理级别</th>
+              </tr>
+              <tr v-else>
+                <th class="directory-index">序号</th>
+                <th>水库名称</th>
+                <th>注册登记号</th>
+                <th>水库类型</th>
+                <th>水库库容</th>
+                <th>行政区划</th>
+                <th>是否具有防洪任务</th>
+                <th>供水水源</th>
+                <th>联调水库</th>
+                <th>水库监测数据</th>
               </tr>
             </thead>
             <tbody>
               <template v-if="currentTab === 'river'">
-                <tr v-for="entry in paginatedEntries" :key="entry.id">
-                  <td>
-                    <button type="button" class="name-link">{{ entry.name }}</button>
-                    <small>{{ entry.type }}</small>
-                  </td>
-                  <td class="mono">{{ entry.code }}</td>
-                  <td class="mono">{{ entry.sectionCode }}</td>
-                  <td>{{ entry.length }}</td>
-                  <td>{{ formatRiverDivision(entry.division) }}</td>
-                  <td>
-                    <span class="image-file">
-                      <span class="file-symbol"></span>
-                      {{ entry.imageName }}
-                    </span>
-                  </td>
-                  <td>
-                    <span class="level-tag" :class="`level-${entry.managementLevel}`">{{ entry.managementLevel }}</span>
-                  </td>
-                  <td>
-                    <button type="button" class="map-link" @click="router.push({ path: '/overview', query: { focus: entry.id } })">
-                      <LocationIcon />
-                      一张图定位
-                    </button>
-                  </td>
-                </tr>
+                <template v-for="(entry, entryIndex) in paginatedEntries" :key="entry.id">
+                  <tr
+                    class="river-main-row"
+                    :class="{ 'is-expanded': isRiverExpanded(entry.id) }"
+                    @click="toggleRiverSections(entry.id)"
+                  >
+                    <td class="directory-index">{{ rowNumber(entryIndex) }}</td>
+                    <td>
+                      <div class="river-tree-title">
+                        <button
+                          type="button"
+                          class="river-expand-trigger"
+                          :aria-expanded="isRiverExpanded(entry.id)"
+                          @click.stop="toggleRiverSections(entry.id)"
+                        >
+                          <ChevronDownIcon :class="{ open: isRiverExpanded(entry.id) }" />
+                          <span class="river-name-copy">
+                            <strong>{{ entry.name }}</strong>
+                          </span>
+                        </button>
+                      </div>
+                    </td>
+                    <td class="mono">{{ entry.code }}</td>
+                    <td>
+                      <span class="river-section-summary">
+                        {{ getVisibleRiverSections(entry).length }} 个河段
+                      </span>
+                    </td>
+                    <td class="river-parent-placeholder">—</td>
+                    <td>
+                      <span class="level-tag" :class="`level-${entry.managementLevel}`">
+                        {{ entry.managementLevel }}
+                      </span>
+                    </td>
+                    <td>{{ entry.profile?.totalLength ?? entry.length }}</td>
+                    <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                    <td class="river-parent-placeholder">—</td>
+                  </tr>
+
+                  <template v-if="isRiverExpanded(entry.id)">
+                    <tr
+                      v-for="(section, sectionIndex) in getVisibleRiverSections(entry)"
+                      :key="section.id"
+                      class="river-section-row"
+                    >
+                      <td class="directory-index directory-child-index">
+                        {{ childRowNumber(entryIndex, sectionIndex) }}
+                      </td>
+                      <td>
+                        <span class="river-section-parent">
+                          <span class="river-section-parent-name">{{ entry.name }}</span>
+                        </span>
+                      </td>
+                      <td class="mono">{{ entry.code }}</td>
+                      <td>
+                        <span class="river-section-name">
+                          <strong>{{ section.name }}</strong>
+                          <small>河段长：{{ section.chief }}</small>
+                        </span>
+                      </td>
+                      <td class="mono">{{ section.sectionCode }}</td>
+                      <td>
+                        <span
+                          class="section-level-tag"
+                          :class="`level-${section.managementLevel}`"
+                        >
+                          {{ section.managementLevel }}
+                        </span>
+                      </td>
+                      <td>{{ section.length }}</td>
+                      <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                      <td>
+                        <button
+                          v-if="entry.image"
+                          type="button"
+                          class="directory-image-thumb"
+                          :aria-label="`预览${entry.name}实景图片`"
+                          @click.stop="openImagePreview(entry)"
+                        >
+                          <img :src="entry.image" :alt="`${entry.name}实景图片`" loading="lazy" />
+                        </button>
+                        <span v-else class="river-parent-placeholder">—</span>
+                      </td>
+                    </tr>
+                    <tr v-if="!getVisibleRiverSections(entry).length">
+                      <td colspan="9" class="river-section-empty">
+                        当前管理级别下暂无河段
+                      </td>
+                    </tr>
+                  </template>
+                </template>
+              </template>
+              <template v-else-if="currentTab === 'lake'">
+                <template v-for="(entry, entryIndex) in paginatedEntries" :key="entry.id">
+                  <tr
+                    class="lake-main-row"
+                    :class="{ 'is-expanded': isLakeExpanded(entry.id) }"
+                    @click="toggleLakeSections(entry.id)"
+                  >
+                    <td class="directory-index">{{ rowNumber(entryIndex) }}</td>
+                    <td>
+                      <div class="lake-tree-title">
+                        <button
+                          type="button"
+                          class="lake-expand-trigger"
+                          :aria-expanded="isLakeExpanded(entry.id)"
+                          @click.stop="toggleLakeSections(entry.id)"
+                        >
+                          <ChevronDownIcon :class="{ open: isLakeExpanded(entry.id) }" />
+                          <span class="lake-name-copy">
+                            <strong>{{ entry.name }}</strong>
+                          </span>
+                        </button>
+                      </div>
+                    </td>
+                    <td class="mono">{{ entry.code }}</td>
+                    <td>
+                      <span class="lake-section-summary">
+                        {{ getVisibleLakeSections(entry).length }} 个湖片
+                      </span>
+                    </td>
+                    <td class="lake-parent-placeholder">—</td>
+                    <td>
+                      <span class="level-tag" :class="`level-${entry.managementLevel}`">
+                        {{ entry.managementLevel }}
+                      </span>
+                    </td>
+                    <td>{{ formatLakeArea(entry.length) }}</td>
+                    <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                    <td class="lake-parent-placeholder">—</td>
+                  </tr>
+
+                  <template v-if="isLakeExpanded(entry.id)">
+                    <tr
+                      v-for="(section, sectionIndex) in getVisibleLakeSections(entry)"
+                      :key="section.id"
+                      class="lake-section-row"
+                    >
+                      <td class="directory-index directory-child-index">
+                        {{ childRowNumber(entryIndex, sectionIndex) }}
+                      </td>
+                      <td class="lake-tree-child-cell">
+                        <span class="lake-section-parent-name">{{ entry.name }}</span>
+                      </td>
+                      <td class="mono">{{ entry.code }}</td>
+                      <td>
+                        <span class="lake-section-name">
+                          <strong>{{ section.name }}</strong>
+                          <small>湖片长：{{ section.chief }}</small>
+                        </span>
+                      </td>
+                      <td class="mono">{{ section.sectionCode }}</td>
+                      <td>
+                        <span
+                          class="section-level-tag"
+                          :class="`level-${section.managementLevel}`"
+                        >
+                          {{ section.managementLevel }}
+                        </span>
+                      </td>
+                      <td>{{ section.area }}</td>
+                      <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                      <td>
+                        <button
+                          v-if="entry.image"
+                          type="button"
+                          class="directory-image-thumb"
+                          :aria-label="`预览${entry.name}实景图片`"
+                          @click.stop="openImagePreview(entry)"
+                        >
+                          <img :src="entry.image" :alt="`${entry.name}实景图片`" loading="lazy" />
+                        </button>
+                        <span v-else class="lake-parent-placeholder">—</span>
+                      </td>
+                    </tr>
+                    <tr v-if="!getVisibleLakeSections(entry).length">
+                      <td colspan="9" class="lake-section-empty">
+                        当前管理级别下暂无湖片
+                      </td>
+                    </tr>
+                  </template>
+                </template>
               </template>
               <template v-else>
-                <tr v-for="entry in paginatedEntries" :key="entry.id">
+                <tr v-for="(entry, index) in paginatedReservoirEntries" :key="entry.id">
+                  <td class="directory-index">{{ rowNumber(index) }}</td>
                   <td>
                     <button type="button" class="name-link">{{ entry.name }}</button>
                   </td>
-                  <td class="mono">{{ entry.code }}</td>
-                  <td>{{ entry.sectionName }}</td>
-                  <td>{{ formatLakeArea(entry.length) }}</td>
-                  <td>{{ entry.division }}</td>
+                  <td class="mono">{{ entry.registrationNo }}</td>
                   <td>
-                    <span class="image-file">
-                      <span class="file-symbol"></span>
-                      {{ entry.imageName }}
+                    <span class="terrain-tag" :class="`terrain-${entry.topography}`">
+                      {{ entry.topography }}
                     </span>
                   </td>
+                  <td>{{ entry.capacity }}</td>
+                  <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
                   <td>
-                    <span class="level-tag" :class="`level-${entry.managementLevel}`">{{ entry.managementLevel }}</span>
+                    <span class="flood-task" :class="{ enabled: entry.floodControlTask }">
+                      {{ entry.floodControlTask ? '是' : '否' }}
+                    </span>
+                  </td>
+                  <td>{{ entry.waterSupplySource }}</td>
+                  <td class="linked-reservoir">{{ entry.linkedReservoir }}</td>
+                  <td>
+                    <span class="reservoir-monitoring">
+                      <span><i>水位</i>{{ entry.monitoring.waterLevel }}</span>
+                      <span><i>库容</i>{{ entry.monitoring.storage }}</span>
+                      <span><i>进库</i>{{ entry.monitoring.inflow }}</span>
+                      <span><i>出库</i>{{ entry.monitoring.outflow }}</span>
+                    </span>
                   </td>
                 </tr>
               </template>
-              <tr v-if="!filteredEntries.length">
-                <td :colspan="currentTab === 'river' ? 8 : 7" class="empty-table">未找到匹配的名录数据</td>
+              <tr v-if="!activeFilteredCount">
+                <td
+                  :colspan="currentTab === 'reservoir' ? 10 : 9"
+                  class="empty-table"
+                >
+                  未找到匹配的名录数据
+                </td>
               </tr>
             </tbody>
           </table>
@@ -460,7 +1033,7 @@ const exportDirectory = () => {
         <div class="table-footer">
           <span>数据来源：兵团河湖长制基础信息库</span>
           <div class="table-pagination" aria-label="名录分页">
-            <span>共 {{ filteredEntries.length }} 条</span>
+            <span>共 {{ activeFilteredCount }} 条</span>
             <button
               type="button"
               class="page-step"
@@ -494,46 +1067,66 @@ const exportDirectory = () => {
           </div>
         </div>
       </div>
+      </div>
     </div>
 
     <div v-if="toastText" class="toast-message">{{ toastText }}</div>
+
+    <div
+      v-if="previewImage"
+      class="image-preview-backdrop"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="previewImage.title"
+      @click.self="previewImage = null"
+    >
+      <div class="image-preview-dialog">
+        <button
+          type="button"
+          class="image-preview-close"
+          aria-label="关闭图片预览"
+          @click="previewImage = null"
+        >
+          <CloseIcon />
+        </button>
+        <img :src="previewImage.src" :alt="previewImage.title" />
+      </div>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .directory-page {
-  --water-primary: #59666d;
-  --water-primary-soft: #edf0f1;
-  --water-line: #d6dce0;
-  --water-line-soft: #e5e9ec;
-  --water-canvas: #f2f4f5;
   position: relative;
   min-height: 100%;
   padding: 20px;
   background:
-    linear-gradient(90deg, rgba(76, 84, 90, 0.032) 1px, transparent 1px),
-    linear-gradient(rgba(76, 84, 90, 0.032) 1px, transparent 1px),
-    #f1f3f4;
+    linear-gradient(90deg, rgba(0, 103, 125, 0.035) 1px, transparent 1px),
+    linear-gradient(rgba(0, 103, 125, 0.035) 1px, transparent 1px),
+    var(--water-canvas);
   background-size: 22px 22px;
+}
+
+.directory-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.directory-division-tree {
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 130px);
+  min-height: 520px;
+  max-height: 900px;
 }
 
 .directory-surface {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   min-height: calc(100vh - 130px);
-}
-
-.directory-toolbar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.eyebrow {
-  display: block;
-  color: var(--water-primary);
-  font-size: 10px;
-  font-weight: 600;
 }
 
 .secondary-action {
@@ -560,78 +1153,67 @@ const exportDirectory = () => {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  min-height: 300px;
+  min-height: 252px;
   margin-bottom: 14px;
 }
 
 .statistics-panel {
   display: flex;
   min-width: 0;
-  min-height: 300px;
+  min-height: 252px;
   overflow: hidden;
   flex-direction: column;
-  border: 0;
+  padding: 12px;
+  border: 1px solid var(--water-line);
   border-radius: 4px;
   background: #fff;
-  box-shadow: 0 7px 20px rgba(20, 55, 67, 0.045);
 }
 
-.panel-head {
+.metric-chart-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 54px;
-  padding: 9px 13px;
-  border-bottom: 1px solid var(--water-line-soft);
-  background: linear-gradient(90deg, #f5f6f7 0%, #fff 72%);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #dcecf1;
 }
 
-.panel-mark {
-  display: grid;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid rgba(78, 88, 95, 0.2);
-  border-radius: 4px;
-  color: var(--water-primary);
-  background: #eff1f2;
-  font-family: "STKaiti", "KaiTi", serif;
-  font-size: 16px;
-  font-weight: 700;
+.metric-chart-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.panel-head h2 {
-  margin: 0;
-  color: #20343b;
-  font-size: 14px;
+.metric-chart-head small {
+  color: #29454e;
+  font-size: 11px;
   font-weight: 650;
 }
 
-.panel-head p {
-  margin: 3px 0 0;
-  color: #849197;
-  font-size: 9px;
+.metric-chart-head span {
+  overflow: hidden;
+  color: #76878e;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.summary-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 4px;
-  min-height: 48px;
-  padding: 8px 12px;
-  border-bottom: 1px dashed #d7e3e7;
-  color: #63737a;
-  font-size: 10px;
-  text-align: center;
-}
-
-.summary-line strong {
+.metric-chart-head > strong {
+  flex: 0 0 auto;
   color: var(--water-primary);
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 18px;
   font-weight: 650;
+  line-height: 1;
+}
+
+.metric-chart-head em {
+  margin-left: 2px;
+  color: #61757d;
+  font-family: inherit;
+  font-size: 8px;
+  font-style: normal;
 }
 
 .level-stat-list {
@@ -640,7 +1222,7 @@ const exportDirectory = () => {
   min-height: 0;
   flex-direction: column;
   justify-content: flex-start;
-  padding: 2px 18px;
+  padding: 3px 2px 0;
 }
 
 .level-stat-row {
@@ -650,7 +1232,7 @@ const exportDirectory = () => {
   align-items: center;
   gap: 10px;
   min-height: 38px;
-  border-bottom: 1px dashed #dbe5e9;
+  border-bottom: 1px dashed #dcebf0;
   color: #53636a;
   font-size: 11px;
 }
@@ -663,23 +1245,23 @@ const exportDirectory = () => {
   width: 3px;
   height: 18px;
   border-radius: 2px;
-  background: #a3abb0;
+  background: #8fc2cb;
 }
 
 .marker-兵团级 {
-  background: #4e5b62;
+  background: #00677d;
 }
 
 .marker-师级 {
-  background: #717e85;
+  background: #2790a5;
 }
 
 .marker-团级 {
-  background: #99a3a9;
+  background: #58a9b8;
 }
 
 .marker-连级 {
-  background: #c1c8cc;
+  background: #91c6ce;
 }
 
 .level-stat-row p {
@@ -702,30 +1284,33 @@ const exportDirectory = () => {
 }
 
 .level-stat-row em {
-  color: #667279;
+  color: #55727b;
   font-size: 12px;
 }
 
 .lake-chart-wrap {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(72px, 0.85fr) minmax(96px, 1fr);
   flex: 1;
-  min-height: 0;
   align-items: center;
-  justify-content: center;
-  flex-direction: column;
   gap: 8px;
-  padding: 8px 12px;
+  min-height: 0;
+  padding: 10px 2px 0;
 }
 
 .lake-donut {
   position: relative;
   display: grid;
-  width: min(126px, 62%);
+  width: min(86px, 100%);
   aspect-ratio: 1;
   place-items: center;
+  justify-self: center;
   border-radius: 50%;
-  background: conic-gradient(var(--water-primary) 0 360deg);
-  box-shadow: 0 10px 30px rgba(63, 70, 75, 0.1);
+  background: conic-gradient(
+    rgba(47, 138, 245, 0.76) 0 120deg,
+    rgba(82, 196, 26, 0.68) 120deg 360deg
+  );
+  box-shadow: 0 7px 18px rgba(47, 138, 245, 0.1);
 }
 
 .lake-donut::after {
@@ -749,63 +1334,101 @@ const exportDirectory = () => {
 .donut-center strong {
   color: #1e3b44;
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 24px;
+  font-size: 18px;
   line-height: 1;
 }
 
 .donut-center span {
   margin-top: 3px;
-  font-size: 9px;
+  font-size: 8px;
 }
 
 .lake-legend {
   display: flex;
-  align-items: center;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
   gap: 7px;
   color: #5d6d74;
-  font-size: 10px;
+  font-size: 9px;
+}
+
+.lake-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .legend-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--water-primary);
+}
+
+.lake-dot {
+  background: rgba(47, 138, 245, 0.76);
+}
+
+.lake-section-dot {
+  background: rgba(82, 196, 26, 0.68);
 }
 
 .lake-legend strong {
-  color: var(--water-primary);
-  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  color: #367e2a;
+  background: rgba(82, 196, 26, 0.1);
+  font-size: 9px;
 }
 
-.reservoir-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+.reservoir-stat-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--water-line-soft);
-  background: #f7f8f9;
 }
 
-.reservoir-filters label {
+.reservoir-dimension-toggle {
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 3px;
+  padding: 2px;
+  border: 1px solid #d1dee3;
+  border-radius: 4px;
+  background: #f4f8f9;
 }
 
-.reservoir-filters label > span {
-  overflow: hidden;
-  color: #6d7d84;
+.reservoir-dimension-toggle button {
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 3px;
+  color: #65777e;
+  background: transparent;
   font-size: 9px;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.reservoir-filters select {
-  width: 100%;
+.reservoir-dimension-toggle button.active {
+  color: var(--water-primary);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(31, 82, 94, 0.1);
+  font-weight: 650;
+}
+
+.reservoir-filter-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.reservoir-filter-actions select {
+  min-width: 0;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 5px;
   border: 1px solid var(--water-line);
   border-radius: 4px;
   outline: none;
@@ -814,39 +1437,16 @@ const exportDirectory = () => {
   font-size: 9px;
 }
 
-.reservoir-filters select:focus {
+.reservoir-filter-actions select:focus {
   border-color: var(--water-primary);
-  box-shadow: 0 0 0 2px rgba(82, 91, 97, 0.08);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.12);
 }
 
-.reservoir-summary {
-  display: flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 14px;
-  border-bottom: 1px dashed #d7e3e7;
-  color: #64747b;
-  font-size: 10px;
-}
-
-.reservoir-summary strong {
-  color: var(--water-primary);
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 18px;
-}
-
-.reservoir-summary button {
-  padding: 0;
-  border: 0;
-  color: var(--water-primary);
-  background: transparent;
-  font-size: 9px;
-}
-
-.reservoir-summary button:hover {
-  text-decoration: underline;
+.reservoir-chart-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .bar-chart {
@@ -854,8 +1454,9 @@ const exportDirectory = () => {
   grid-template-columns: 34px minmax(0, 1fr);
   flex: 1;
   min-height: 108px;
+  height: 100%;
   gap: 4px;
-  padding: 10px 13px 6px 6px;
+  padding: 10px 2px 4px 0;
 }
 
 .bar-axis {
@@ -900,19 +1501,18 @@ const exportDirectory = () => {
   position: absolute;
   inset: 0 2px 20px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
-  gap: 22px;
+  gap: 8px;
 }
 
 .bar-column {
   position: relative;
-  width: min(42px, 72%);
+  width: min(30px, 70%);
   min-height: 1px;
   justify-self: center;
   border-radius: 3px 3px 0 0;
-  background: linear-gradient(180deg, #87939a 0%, #5c686f 100%);
-  box-shadow: 0 4px 10px rgba(62, 69, 74, 0.1);
+  background: #2f8af5;
+  box-shadow: 0 4px 10px rgba(47, 138, 245, 0.13);
   transition: height 180ms ease;
 }
 
@@ -920,7 +1520,7 @@ const exportDirectory = () => {
   position: absolute;
   top: -15px;
   left: 50%;
-  color: #59666d;
+  color: #2f8af5;
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 9px;
   font-weight: 600;
@@ -930,7 +1530,7 @@ const exportDirectory = () => {
 .bar-column > span {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(70, 78, 84, 0.13);
+  border: 1px solid rgba(0, 103, 125, 0.17);
   border-radius: inherit;
 }
 
@@ -940,10 +1540,15 @@ const exportDirectory = () => {
   bottom: 0;
   left: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   color: #5f7077;
   font-size: 9px;
   text-align: center;
+}
+
+.bar-labels span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .directory-list-card {
@@ -958,6 +1563,7 @@ const exportDirectory = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--water-line-soft);
@@ -977,8 +1583,8 @@ const exportDirectory = () => {
   padding: 0 12px;
   border: 1px solid var(--water-line);
   border-radius: 4px;
-  color: #3e4e55;
-  background: #f1f3f4;
+  color: #36545d;
+  background: #f1f8fa;
   font-size: 14px;
   font-weight: 600;
 }
@@ -1010,6 +1616,7 @@ const exportDirectory = () => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -1024,13 +1631,13 @@ const exportDirectory = () => {
   border: 1px solid var(--water-line);
   border-radius: 4px;
   color: #697981;
-  background: #f4f5f6;
+  background: #f5fafb;
 }
 
 .directory-search:focus-within,
 .level-filter:focus {
   border-color: var(--water-primary);
-  box-shadow: 0 0 0 2px rgba(82, 91, 97, 0.08);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.12);
 }
 
 .directory-search svg {
@@ -1054,19 +1661,8 @@ const exportDirectory = () => {
   border-radius: 4px;
   outline: none;
   color: #33444b;
-  background: #f4f5f6;
+  background: #f5fafb;
   font-size: 14px;
-}
-
-.table-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 14px;
-  color: #77868d;
-  background: #f7f8f9;
-  font-size: 9px;
 }
 
 .table-scroll {
@@ -1076,9 +1672,49 @@ const exportDirectory = () => {
 
 .directory-table {
   width: 100%;
-  min-width: 940px;
+  min-width: 1000px;
   border-collapse: collapse;
   table-layout: fixed;
+}
+
+.directory-table.river-table {
+  min-width: 1100px;
+}
+
+.directory-table.river-table th:nth-child(1) {
+  width: 62px;
+}
+
+.directory-table.river-table th:nth-child(2) {
+  width: 160px;
+}
+
+.directory-table.river-table th:nth-child(3) {
+  width: 125px;
+}
+
+.directory-table.river-table th:nth-child(4) {
+  width: 160px;
+}
+
+.directory-table.river-table th:nth-child(5) {
+  width: 135px;
+}
+
+.directory-table.river-table th:nth-child(6) {
+  width: 80px;
+}
+
+.directory-table.river-table th:nth-child(7) {
+  width: 95px;
+}
+
+.directory-table.river-table th:nth-child(8) {
+  width: 145px;
+}
+
+.directory-table.river-table th:nth-child(9) {
+  width: 140px;
 }
 
 .directory-table th {
@@ -1086,7 +1722,7 @@ const exportDirectory = () => {
   padding: 0 8px;
   border-bottom: 1px solid var(--water-line);
   color: #53636a;
-  background: #f0f2f4;
+  background: #eaf5f8;
   font-size: 14px;
   font-weight: 600;
   text-align: left;
@@ -1105,81 +1741,153 @@ const exportDirectory = () => {
 }
 
 .directory-table tr:hover td {
-  background: #f7f8f9;
+  background: #f4fafb;
 }
 
 .directory-table th:nth-child(1) {
-  width: 125px;
+  width: 62px;
 }
 
 .directory-table th:nth-child(2) {
-  width: 120px;
+  width: 125px;
 }
 
 .directory-table th:nth-child(3) {
-  width: 125px;
+  width: 120px;
 }
 
 .directory-table th:nth-child(4) {
-  width: 65px;
-}
-
-.directory-table th:nth-child(5) {
-  width: 180px;
-}
-
-.directory-table th:nth-child(6) {
   width: 125px;
 }
 
+.directory-table th:nth-child(5) {
+  width: 65px;
+}
+
+.directory-table th:nth-child(6) {
+  width: 180px;
+}
+
 .directory-table th:nth-child(7) {
-  width: 95px;
+  width: 125px;
 }
 
 .directory-table th:nth-child(8) {
+  width: 95px;
+}
+
+.directory-table th:nth-child(9) {
   width: 105px;
 }
 
 .directory-table.lake-table {
-  min-width: 940px;
+  min-width: 1100px;
 }
 
 .lake-table th:nth-child(1) {
-  width: 130px;
+  width: 62px;
 }
 
 .lake-table th:nth-child(2) {
-  width: 125px;
+  width: 160px;
 }
 
 .lake-table th:nth-child(3) {
-  width: 145px;
+  width: 125px;
 }
 
 .lake-table th:nth-child(4) {
-  width: 100px;
+  width: 160px;
 }
 
 .lake-table th:nth-child(5) {
-  width: 170px;
+  width: 135px;
 }
 
 .lake-table th:nth-child(6) {
-  width: 170px;
+  width: 80px;
 }
 
 .lake-table th:nth-child(7) {
-  width: 100px;
+  width: 95px;
 }
 
-.directory-table td:first-child {
+.lake-table th:nth-child(8) {
+  width: 145px;
+}
+
+.lake-table th:nth-child(9) {
+  width: 140px;
+}
+
+.directory-table.reservoir-table {
+  min-width: 1700px;
+}
+
+.reservoir-table th:nth-child(1) {
+  width: 62px;
+}
+
+.reservoir-table th:nth-child(2) {
+  width: 180px;
+}
+
+.reservoir-table th:nth-child(3) {
+  width: 150px;
+}
+
+.reservoir-table th:nth-child(4) {
+  width: 90px;
+}
+
+.reservoir-table th:nth-child(5) {
+  width: 120px;
+}
+
+.reservoir-table th:nth-child(6) {
+  width: 145px;
+}
+
+.reservoir-table th:nth-child(7) {
+  width: 120px;
+}
+
+.reservoir-table th:nth-child(8) {
+  width: 150px;
+}
+
+.reservoir-table th:nth-child(9) {
+  width: 240px;
+}
+
+.reservoir-table th:nth-child(10) {
+  width: 430px;
+}
+
+.reservoir-table td {
+  height: 78px;
+}
+
+.directory-table td:nth-child(2) {
   position: relative;
 }
 
-.directory-table td:first-child small {
+.directory-table td:nth-child(2) small {
   margin-left: 6px;
   color: #87949a;
   font-size: 14px;
+}
+
+.directory-index {
+  color: #83949a !important;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px !important;
+  text-align: center !important;
+}
+
+.directory-child-index {
+  color: #95a4aa !important;
+  font-size: 10px !important;
 }
 
 .name-link {
@@ -1195,41 +1903,479 @@ const exportDirectory = () => {
   color: var(--water-primary);
 }
 
+.river-section-row td,
+.lake-section-row td {
+  height: 54px;
+  border-bottom-color: #e3edef;
+  background: #f7fbfc;
+  color: #40545b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.river-section-row:hover td,
+.lake-section-row:hover td {
+  background: #edf7fa;
+}
+
+.river-section-name,
+.lake-section-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.river-section-name strong,
+.lake-section-name strong {
+  overflow: hidden;
+  color: #263c43;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.river-section-name small,
+.lake-section-name small {
+  color: #7b898f;
+  font-size: 10px;
+}
+
+.river-section-parent {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.river-section-parent-name {
+  overflow: hidden;
+  color: #52686f;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lake-tree-child-cell {
+  padding-left: 32px !important;
+}
+
+.lake-section-parent-name {
+  display: block;
+  overflow: hidden;
+  color: #52686f;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.river-section-empty,
+.lake-section-empty {
+  height: 70px !important;
+  color: #7b898f !important;
+  background: #f7fbfc !important;
+  font-size: 12px !important;
+  text-align: center;
+}
+
+.river-main-row,
+.lake-main-row {
+  cursor: pointer;
+}
+
+.river-main-row.is-expanded td,
+.lake-main-row.is-expanded td {
+  border-bottom-color: #c8e0e6;
+  background: #edf7fa;
+}
+
+.river-tree-title,
+.lake-tree-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.river-expand-trigger,
+.lake-expand-trigger {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: #183038;
+  background: transparent;
+  text-align: left;
+}
+
+.river-expand-trigger > svg,
+.lake-expand-trigger > svg {
+  flex: 0 0 18px;
+  color: var(--water-primary);
+  font-size: 16px;
+  transition: transform 160ms ease;
+}
+
+.river-expand-trigger > svg.open,
+.lake-expand-trigger > svg.open {
+  transform: rotate(180deg);
+}
+
+.river-name-copy,
+.lake-name-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.river-name-copy strong,
+.lake-name-copy strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.river-section-summary,
+.lake-section-summary {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid #cfe4e9;
+  border-radius: 12px;
+  color: #3d6c77;
+  background: #f1f9fa;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.river-parent-placeholder,
+.lake-parent-placeholder {
+  color: #9aa8ad !important;
+}
+
+.river-section-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  color: var(--water-primary);
+  background: transparent;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.river-section-count small {
+  color: #62767e;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.level-composition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.level-composition span,
+.section-level-tag {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 11px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.river-segments-row {
+  cursor: default;
+}
+
+.river-segments-row td,
+.river-segments-row:hover td {
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid #bddbe3;
+  background: #f1f9fb;
+}
+
+.river-segment-panel {
+  margin: 0 12px 12px;
+  padding: 14px 16px 13px;
+  border-left: 3px solid var(--water-primary);
+  background: #f8fcfd;
+  box-shadow: inset 0 1px 0 rgba(0, 103, 125, 0.08);
+}
+
+.segment-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.segment-panel-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.segment-panel-title strong {
+  color: #183038;
+  font-size: 14px;
+}
+
+.segment-panel-title span {
+  color: #718188;
+  font-size: 11px;
+}
+
+.segment-level-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.segment-level-tabs button {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  border: 1px solid #c7d7dc;
+  border-radius: 14px;
+  color: #52666d;
+  background: #fff;
+  font-size: 11px;
+}
+
+.segment-level-tabs button b {
+  color: var(--water-primary);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px;
+}
+
+.segment-level-tabs button:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+}
+
+.segment-level-tabs button.active {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.segment-level-tabs button.active b {
+  color: #fff;
+}
+
+.segment-list {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid #d7e6ea;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.segment-list-head,
+.segment-list-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.45fr) 160px 100px 90px 90px;
+  align-items: center;
+  gap: 10px;
+}
+
+.segment-list-head {
+  min-height: 36px;
+  padding: 0 12px;
+  color: #53636a;
+  background: #eaf5f8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.segment-list-row {
+  min-height: 52px;
+  padding: 8px 12px;
+  border-top: 1px solid #e0ecef;
+  color: #304149;
+  font-size: 12px;
+}
+
+.segment-list-row:hover {
+  background: #f4fafb;
+}
+
+.segment-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.segment-name strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segment-name small {
+  overflow: hidden;
+  color: #7b898f;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segment-list-row .mono {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.segment-empty {
+  margin-top: 12px;
+  padding: 28px 12px;
+  border: 1px dashed #cadde2;
+  color: #7b898f;
+  background: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+.segment-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+  color: #79898f;
+  font-size: 10px;
+}
+
 .mono {
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 14px;
   white-space: nowrap;
 }
 
-.image-file {
+.terrain-tag,
+.flood-task {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  overflow: hidden;
-  color: #47585f;
-  text-overflow: ellipsis;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid rgba(0, 103, 125, 0.16);
+  border-radius: 12px;
+  color: var(--water-primary);
+  background: var(--water-primary-soft);
+  font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.file-symbol {
-  position: relative;
-  display: inline-block;
-  flex: 0 0 12px;
-  width: 12px;
-  height: 14px;
-  border: 1px solid var(--water-primary);
-  border-radius: 1px;
+.terrain-tag.terrain-山区 {
+  color: #6b5b2c;
+  background: #fbf5e6;
+  border-color: #eadcb4;
 }
 
-.file-symbol::after {
-  position: absolute;
-  right: 2px;
-  bottom: 3px;
-  left: 2px;
-  height: 1px;
-  content: "";
-  background: var(--water-primary);
+.terrain-tag.terrain-平原 {
+  color: #2f6f70;
+  background: #eaf7f7;
+  border-color: #c4e4e4;
+}
+
+.flood-task {
+  color: #65767d;
+  background: #f2f5f6;
+  border-color: #d8e1e4;
+}
+
+.flood-task.enabled {
+  color: #1f7a52;
+  background: #edf8f2;
+  border-color: #c9e7d7;
+}
+
+.linked-reservoir {
+  color: #4e646c;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.reservoir-monitoring {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  color: #344b53;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 10px;
+}
+
+.reservoir-monitoring span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.reservoir-monitoring i {
+  color: #72858c;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-style: normal;
+}
+
+.directory-image-thumb {
+  display: block;
+  width: 76px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c8dde3;
+  border-radius: 4px;
+  background: #edf6f8;
+  cursor: zoom-in;
+}
+
+.directory-image-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.directory-image-thumb:hover,
+.directory-image-thumb:focus-visible {
+  border-color: var(--water-primary);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.14);
+}
+
+.river-section-row .directory-image-thumb {
+  width: 68px;
+  height: 36px;
 }
 
 .level-tag {
@@ -1250,18 +2396,18 @@ const exportDirectory = () => {
 }
 
 .level-师级 {
-  color: #435159;
-  background: #e4e9ec;
+  color: #27679a;
+  background: #e8f2fb;
 }
 
 .level-团级 {
-  color: #635a49;
-  background: #eeeae3;
+  color: #936514;
+  background: #fbf1dc;
 }
 
 .level-连级 {
-  color: #536169;
-  background: #ebeff1;
+  color: #347453;
+  background: #e8f5ee;
 }
 
 .map-link {
@@ -1294,7 +2440,7 @@ const exportDirectory = () => {
   padding: 10px 14px;
   border-top: 1px solid var(--water-line-soft);
   color: #7b898f;
-  background: #f7f8f9;
+  background: #f4fafb;
   font-size: 11px;
 }
 
@@ -1349,8 +2495,8 @@ const exportDirectory = () => {
 }
 
 .page-step:disabled {
-  color: #aebbc0;
-  background: #f4f8f9;
+  color: #9bb5bc;
+  background: #f1f8fa;
   cursor: not-allowed;
 }
 
@@ -1360,26 +2506,82 @@ const exportDirectory = () => {
   left: 50%;
   z-index: 100;
   padding: 9px 15px;
-  border: 1px solid #cbd2d6;
+  border: 1px solid #b8dce4;
   border-radius: 4px;
-  color: #49565d;
-  background: #f0f2f3;
-  box-shadow: 0 8px 24px rgba(52, 59, 64, 0.12);
+  color: var(--water-primary);
+  background: #eef8fa;
+  box-shadow: 0 8px 24px rgba(0, 103, 125, 0.14);
   font-size: 11px;
   transform: translateX(-50%);
 }
 
+.image-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  padding: 28px;
+  place-items: center;
+  background: rgba(14, 33, 40, 0.66);
+  backdrop-filter: blur(3px);
+}
+
+.image-preview-dialog {
+  position: relative;
+  display: grid;
+  max-width: min(920px, 92vw);
+  max-height: 86vh;
+  padding: 12px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  background: #f7fbfc;
+  box-shadow: 0 22px 60px rgba(7, 25, 32, 0.34);
+}
+
+.image-preview-dialog img {
+  display: block;
+  width: min(620px, 82vw);
+  height: auto;
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+.image-preview-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #c6d9de;
+  border-radius: 4px;
+  color: #38565f;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.image-preview-close:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+}
+
 @media (max-width: 1100px) {
+  .directory-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
   .statistics-grid {
     grid-template-columns: 1fr;
   }
 
   .statistics-panel {
-    min-height: 460px;
+    min-height: 220px;
   }
 
   .lake-donut {
-    width: 190px;
+    width: 86px;
   }
 
   .list-toolbar {
@@ -1402,10 +2604,17 @@ const exportDirectory = () => {
     padding: 14px;
   }
 
-  .directory-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
+  .directory-layout {
+    grid-template-columns: 1fr;
   }
+
+  .directory-division-tree {
+    position: static;
+    height: min(420px, 56vh);
+    min-height: 320px;
+    max-height: none;
+  }
+
 }
 
 @media (max-width: 560px) {
@@ -1431,8 +2640,22 @@ const exportDirectory = () => {
     flex: 1;
   }
 
-  .reservoir-filters {
-    grid-template-columns: 1fr;
+  .reservoir-stat-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .reservoir-dimension-toggle,
+  .reservoir-filter-actions {
+    width: 100%;
+  }
+
+  .reservoir-dimension-toggle button {
+    flex: 1;
+  }
+
+  .reservoir-filter-actions select {
+    flex: 1;
   }
 }
 </style>

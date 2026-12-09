@@ -10,6 +10,7 @@ import {
   SearchIcon,
 } from 'tdesign-icons-vue-next'
 import lakeMarker from '@/assets/map/lake-marker.png'
+import publicNoticeBoardImage from '@/assets/map/public-notice-board.svg'
 import reservoirMarker from '@/assets/map/reservoir-marker.png'
 import sandMiningMarker from '@/assets/map/sand-mining-marker.png'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
@@ -44,6 +45,27 @@ type RiverMapSegment = {
   y: number
 }
 
+type RiverBoundaryLine = {
+  id: string
+  kind: 'management' | 'waterfront'
+  path: string
+  label?: string
+  labelOffset?: string
+}
+
+type PublicNoticeBoard = {
+  id: string
+  riverId: string
+  sectionId: string
+  sectionName: string
+  title: string
+  code: string
+  location: string
+  x: number
+  y: number
+  image: string
+}
+
 const router = useRouter()
 const route = useRoute()
 const currentPage = ref(1)
@@ -54,6 +76,7 @@ const zoom = ref(1)
 const basemap = ref<'satellite' | 'traffic'>('satellite')
 const rightPanel = ref<RightPanel>('layers')
 const selectedFeature = ref<MapFeature | null>(null)
+const selectedNoticeBoard = ref<PublicNoticeBoard | null>(null)
 const selectedRiverId = ref('')
 const selectedRiverSectionId = ref('')
 const detailRiverId = ref('')
@@ -69,6 +92,8 @@ const layerGroups = [
   { name: '涉河建设项目', items: ['已建设', '待建设', '拟建设'] },
   { name: '采砂管理', items: ['可采区', '禁采区', '保留区', '采砂点'] },
   { name: '清四乱', items: ['乱占', '乱堆', '乱建', '乱采'] },
+  { name: '河湖管理范围', items: ['管理范围线', '临水边界线'] },
+  { name: '河湖长制标识', items: ['公示牌'] },
   { name: '遥感图斑', items: ['遥感图斑'] },
 ] as const
 
@@ -195,6 +220,191 @@ const riverPaths = Object.entries(riverMapFeatures).map(([riverId, feature]) => 
   ...feature,
 }))
 
+const riverBoundaryLines: RiverBoundaryLine[] = [
+  {
+    id: 'mns-management-north',
+    kind: 'management',
+    path: 'M 376 338 C 410 326, 443 321, 467 320 C 507 318, 545 329, 576 346 C 615 367, 666 362, 740 340',
+  },
+  {
+    id: 'mns-management-south',
+    kind: 'management',
+    path: 'M 378 368 C 410 358, 440 352, 464 350 C 502 348, 540 360, 571 374 C 612 392, 662 389, 730 368',
+  },
+  {
+    id: 'tlm-management-north',
+    kind: 'management',
+    path: 'M 326 687 C 405 665, 480 649, 547 642 C 622 638, 692 633, 764 633 C 829 636, 885 632, 951 618',
+    label: '管理范围线',
+    labelOffset: '36%',
+  },
+  {
+    id: 'tlm-management-south',
+    kind: 'management',
+    path: 'M 329 713 C 410 693, 481 679, 549 672 C 622 668, 692 663, 765 663 C 830 666, 886 662, 953 648',
+  },
+  {
+    id: 'kqh-management-west',
+    kind: 'management',
+    path: 'M 741 601 C 768 578, 790 555, 809 528 C 829 493, 852 465, 880 452 C 896 445, 907 442, 920 439',
+  },
+  {
+    id: 'kqh-management-east',
+    kind: 'management',
+    path: 'M 768 609 C 794 587, 816 563, 835 537 C 855 505, 874 480, 899 467 C 910 461, 918 458, 925 454',
+  },
+  {
+    id: 'mns-waterfront-north',
+    kind: 'waterfront',
+    path: 'M 385 345 C 413 337, 440 331, 461 329 C 500 327, 536 338, 566 352 C 607 372, 657 370, 726 350',
+    label: '临水边界线',
+    labelOffset: '24%',
+  },
+  {
+    id: 'mns-waterfront-south',
+    kind: 'waterfront',
+    path: 'M 387 359 C 413 351, 439 346, 462 344 C 500 342, 536 353, 567 365 C 607 383, 657 381, 726 361',
+  },
+  {
+    id: 'tlm-waterfront-north',
+    kind: 'waterfront',
+    path: 'M 335 695 C 410 675, 480 660, 546 653 C 621 649, 690 644, 761 644 C 826 647, 881 643, 945 630',
+  },
+  {
+    id: 'tlm-waterfront-south',
+    kind: 'waterfront',
+    path: 'M 336 705 C 411 685, 481 670, 547 663 C 622 659, 691 654, 762 654 C 827 657, 882 653, 946 640',
+  },
+  {
+    id: 'kqh-waterfront-west',
+    kind: 'waterfront',
+    path: 'M 749 592 C 776 570, 798 548, 817 522 C 836 489, 859 462, 885 451 C 899 445, 909 443, 916 441',
+  },
+  {
+    id: 'kqh-waterfront-east',
+    kind: 'waterfront',
+    path: 'M 760 598 C 786 576, 808 553, 827 527 C 847 494, 868 470, 893 458 C 904 453, 913 450, 919 447',
+  },
+]
+
+const managementBoundaryLines = riverBoundaryLines.filter(
+  (line) => line.kind === 'management',
+)
+const waterfrontBoundaryLines = riverBoundaryLines.filter(
+  (line) => line.kind === 'waterfront',
+)
+
+const publicNoticeBoards: PublicNoticeBoard[] = [
+  {
+    id: 'pb-mns-01',
+    riverId: 'rv-659001',
+    sectionId: 'mns-01',
+    sectionName: '红山嘴段',
+    title: '玛纳斯河红山嘴段河湖长制公示牌',
+    code: 'BT-HHZ-MNS-001',
+    location: '第八师143团3连红山嘴段左岸',
+    x: 480,
+    y: 270,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-mns-02',
+    riverId: 'rv-659001',
+    sectionId: 'mns-02',
+    sectionName: '石河子段',
+    title: '玛纳斯河石河子段河湖长制公示牌',
+    code: 'BT-HHZ-MNS-002',
+    location: '第八师石河子市北三路滨河步道',
+    x: 516,
+    y: 319,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-mns-03',
+    riverId: 'rv-659001',
+    sectionId: 'mns-03',
+    sectionName: '下野地段',
+    title: '玛纳斯河下野地段河湖长制公示牌',
+    code: 'BT-HHZ-MNS-003',
+    location: '第八师下野地垦区西岸管理站',
+    x: 625,
+    y: 390,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-tlm-01',
+    riverId: 'rv-659002',
+    sectionId: 'tlm-01',
+    sectionName: '上游段',
+    title: '塔里木河上游段河湖长制公示牌',
+    code: 'BT-HHZ-TLM-001',
+    location: '第一师阿拉尔市上游段左岸巡河道',
+    x: 395,
+    y: 646,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-tlm-02',
+    riverId: 'rv-659002',
+    sectionId: 'tlm-02',
+    sectionName: '阿拉尔段',
+    title: '塔里木河阿拉尔段河湖长制公示牌',
+    code: 'BT-HHZ-TLM-002',
+    location: '第一师12团8连阿拉尔段右岸',
+    x: 625,
+    y: 613,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-tlm-03',
+    riverId: 'rv-659002',
+    sectionId: 'tlm-03',
+    sectionName: '下游段',
+    title: '塔里木河下游段河湖长制公示牌',
+    code: 'BT-HHZ-TLM-003',
+    location: '第一师下游生态控制断面管理点',
+    x: 846,
+    y: 617,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-kqh-01',
+    riverId: 'rv-659005',
+    sectionId: 'kqh-01',
+    sectionName: '铁门关段',
+    title: '孔雀河铁门关段河湖长制公示牌',
+    code: 'BT-HHZ-KQH-001',
+    location: '第二师铁门关市滨河公园东岸',
+    x: 775,
+    y: 536,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-kqh-02',
+    riverId: 'rv-659005',
+    sectionId: 'kqh-02',
+    sectionName: '库尔勒垦区段',
+    title: '孔雀河库尔勒垦区段河湖长制公示牌',
+    code: 'BT-HHZ-KQH-002',
+    location: '第二师29团5连孔雀河右岸',
+    x: 846,
+    y: 478,
+    image: publicNoticeBoardImage,
+  },
+  {
+    id: 'pb-kqh-03',
+    riverId: 'rv-659005',
+    sectionId: 'kqh-03',
+    sectionName: '普惠段',
+    title: '孔雀河普惠段河湖长制公示牌',
+    code: 'BT-HHZ-KQH-003',
+    location: '第二师普惠农场河湖管理站',
+    x: 905,
+    y: 430,
+    image: publicNoticeBoardImage,
+  },
+]
+
 const filteredRivers = computed(() => {
   const text = keyword.value.trim().toLowerCase()
   return riverEntries.filter((entry) => {
@@ -225,6 +435,25 @@ const activeRiverDetail = computed(
   () => riverEntries.find((entry) => entry.id === detailRiverId.value) ?? null,
 )
 
+const riverSectionPage = ref(1)
+const riverSectionPageSize = 2
+const activeRiverSections = computed(() => activeRiverDetail.value?.profile?.sections ?? [])
+const riverSectionPageCount = computed(() =>
+  Math.max(1, Math.ceil(activeRiverSections.value.length / riverSectionPageSize)),
+)
+const paginatedRiverSections = computed(() => {
+  const start = (riverSectionPage.value - 1) * riverSectionPageSize
+  return activeRiverSections.value.slice(start, start + riverSectionPageSize)
+})
+
+watch(detailRiverId, () => {
+  riverSectionPage.value = 1
+})
+
+const activeRiverNoticeBoards = computed(() =>
+  publicNoticeBoards.filter((board) => board.riverId === detailRiverId.value),
+)
+
 const riverRecordTabs = [
   { id: 'basic', label: '基础信息' },
   { id: 'chiefs', label: '河长名录' },
@@ -241,12 +470,12 @@ const riverRecordData = computed(() => {
   if (!river || !profile) return null
 
   const patrols = [
-    { id: 'p1', region: '第四师 · 66团 · 9连', name: '沈睿斌', duty: '连级巡河员', phone: '15099383050' },
-    { id: 'p2', region: '第四师 · 66团 · 10连', name: '张玉杰', duty: '连级巡河员', phone: '19990967087' },
-    { id: 'p3', region: '第四师 · 66团 · 16连', name: '张建', duty: '连级巡河员', phone: '13519985083' },
-    { id: 'p4', region: '第八师 · 143团 · 3连', name: '马晓东', duty: '河道网格员', phone: '13899318826' },
-    { id: 'p5', region: '第八师 · 142团 · 6连', name: '刘帅鹏', duty: '连级巡河员', phone: '18082835303' },
-    { id: 'p6', region: '第一师 · 12团 · 8连', name: '姚斌鹏', duty: '连级巡河员', phone: '15292810071' },
+    { id: 'p1', region: '第四师 · 66团 · 9连', name: '沈睿斌', duty: '连级巡河员' },
+    { id: 'p2', region: '第四师 · 66团 · 10连', name: '张玉杰', duty: '连级巡河员' },
+    { id: 'p3', region: '第四师 · 66团 · 16连', name: '张建', duty: '连级巡河员' },
+    { id: 'p4', region: '第八师 · 143团 · 3连', name: '马晓东', duty: '河道网格员' },
+    { id: 'p5', region: '第八师 · 142团 · 6连', name: '刘帅鹏', duty: '连级巡河员' },
+    { id: 'p6', region: '第一师 · 12团 · 8连', name: '姚斌鹏', duty: '连级巡河员' },
   ]
 
   return {
@@ -258,7 +487,6 @@ const riverRecordData = computed(() => {
       startPoint: `${river.division.split(' / ')[0]}上游河源控制段`,
       endPoint: `${river.division.split(' / ')[0]}下游生态控制断面`,
       contact: river.chief,
-      phone: '0991-289****',
       status: profile.status,
       goal: profile.goal,
       note: '已纳入兵团河湖长制“一河一档”管理。',
@@ -270,7 +498,6 @@ const riverRecordData = computed(() => {
         name: river.chief,
         type: '河（段）长',
         duty: `${river.managementLevel}河湖长`,
-        phone: '0991-289****',
       },
       {
         id: 'c2',
@@ -278,7 +505,6 @@ const riverRecordData = computed(() => {
         name: profile.deputyChief,
         type: '副河（段）长',
         duty: '河湖长制责任片区副河长',
-        phone: '0997-461****',
       },
     ],
     patrols,
@@ -288,21 +514,18 @@ const riverRecordData = computed(() => {
         name: river.chief,
         organization: `${river.managementLevel}河湖长制办公室`,
         duty: `${river.managementLevel}河湖长`,
-        phone: '0991-289****',
       },
       {
         category: '行政主管部门责任人',
         name: profile.deputyChief,
         organization: `${river.division.split(' / ')[0]}水利局`,
         duty: '河道采砂管理负责人',
-        phone: '0997-461****',
       },
       {
         category: '现场监管责任人',
         name: patrols[0]?.name ?? '待补充',
         organization: `${river.division}河长制办公室`,
         duty: '河道采砂现场网格员',
-        phone: patrols[0]?.phone ?? '待补充',
       },
     ],
     issues: [
@@ -338,8 +561,7 @@ const filteredPatrols = computed(() => {
     const matchKeyword =
       !keyword ||
       item.name.toLowerCase().includes(keyword) ||
-      item.region.toLowerCase().includes(keyword) ||
-      item.phone.includes(keyword)
+      item.region.toLowerCase().includes(keyword)
     return matchRegion && matchKeyword
   })
 })
@@ -399,6 +621,7 @@ const focusRiver = (item: WaterEntry, sectionId = '') => {
     item.profile?.sections[0]?.id ||
     ''
   selectedFeature.value = null
+  selectedNoticeBoard.value = null
   zoom.value = Math.max(zoom.value, 1.22)
 }
 
@@ -424,6 +647,7 @@ const selectRiverSection = (section: RiverSection) => {
 const closeRiverDetail = () => {
   riverRecordOpen.value = false
   detailRiverId.value = ''
+  selectedNoticeBoard.value = null
 }
 
 const openRiverRecord = () => {
@@ -434,6 +658,11 @@ const openRiverRecord = () => {
   nextTick(() => {
     riverDetailScroller.value?.scrollTo({ top: 0 })
   })
+}
+
+const openRiverSectionRecord = (section: RiverSection) => {
+  selectedRiverSectionId.value = section.id
+  openRiverRecord()
 }
 
 const closeRiverRecord = () => {
@@ -476,6 +705,15 @@ const selectFeature = (feature: MapFeature) => {
   selectedFeature.value = feature
 }
 
+const openNoticeBoard = (board: PublicNoticeBoard) => {
+  selectedFeature.value = null
+  selectedNoticeBoard.value = board
+}
+
+const closeNoticeBoard = () => {
+  selectedNoticeBoard.value = null
+}
+
 const visibleCount = computed(() => Object.values(visibleLayers).filter(Boolean).length)
 
 const fitMap = () => {
@@ -484,11 +722,19 @@ const fitMap = () => {
   selectedRiverSectionId.value = ''
   selectedFeature.value = null
   detailRiverId.value = ''
+  selectedNoticeBoard.value = null
 }
 
 const toggleRightPanel = (panel: Exclude<RightPanel, null>) => {
   rightPanel.value = rightPanel.value === panel ? null : panel
 }
+
+watch(
+  () => visibleLayers['公示牌'],
+  (visible) => {
+    if (!visible) selectedNoticeBoard.value = null
+  },
+)
 
 onMounted(() => {
   const focusId = String(route.query.focus ?? '')
@@ -548,6 +794,77 @@ onMounted(() => {
                 @keydown.enter.stop="focusRiverSegmentFromMap(riverPath.riverId, segment.id)"
                 @keydown.space.prevent.stop="focusRiverSegmentFromMap(riverPath.riverId, segment.id)"
               />
+            </g>
+          </g>
+
+          <g
+            v-show="visibleLayers['管理范围线']"
+            class="river-boundary-layer management-boundary-layer"
+            aria-label="河湖管理范围线"
+          >
+            <path
+              v-for="line in managementBoundaryLines"
+              :id="line.id"
+              :key="line.id"
+              :d="line.path"
+            />
+            <text
+              v-for="line in managementBoundaryLines.filter((item) => item.label)"
+              :key="`${line.id}-label`"
+              class="boundary-label"
+            >
+              <textPath :href="`#${line.id}`" :startOffset="line.labelOffset">
+                {{ line.label }}
+              </textPath>
+            </text>
+          </g>
+
+          <g
+            v-show="visibleLayers['临水边界线']"
+            class="river-boundary-layer waterfront-boundary-layer"
+            aria-label="临水边界线"
+          >
+            <path
+              v-for="line in waterfrontBoundaryLines"
+              :id="line.id"
+              :key="line.id"
+              :d="line.path"
+            />
+            <text
+              v-for="line in waterfrontBoundaryLines.filter((item) => item.label)"
+              :key="`${line.id}-label`"
+              class="boundary-label"
+            >
+              <textPath :href="`#${line.id}`" :startOffset="line.labelOffset">
+                {{ line.label }}
+              </textPath>
+            </text>
+          </g>
+
+          <g
+            v-show="activeRiverDetail && visibleLayers['公示牌']"
+            class="notice-board-layer"
+            aria-label="河湖长制公示牌"
+          >
+            <g
+              v-for="board in activeRiverNoticeBoards"
+              :key="board.id"
+              class="notice-board-marker"
+              :class="{ selected: selectedNoticeBoard?.id === board.id }"
+              :transform="`translate(${board.x} ${board.y})`"
+              tabindex="0"
+              role="button"
+              :aria-label="`${board.title}，点击查看公示牌图片`"
+              @click.stop="openNoticeBoard(board)"
+              @keydown.enter.stop="openNoticeBoard(board)"
+              @keydown.space.prevent.stop="openNoticeBoard(board)"
+            >
+              <title>{{ board.title }}</title>
+              <g class="notice-board-marker-visual">
+                <path class="notice-board-pin" d="M0 19 C-4 13 -13 5 -13 -5 A13 13 0 1 1 13 -5 C13 5 4 13 0 19 Z" />
+                <rect class="notice-board-sign" x="-7" y="-11" width="14" height="10" rx="1.5" />
+                <line class="notice-board-pole" x1="0" y1="-1" x2="0" y2="5" />
+              </g>
             </g>
           </g>
 
@@ -691,44 +1008,69 @@ onMounted(() => {
               <dt>副河（段）长</dt>
               <dd>{{ activeRiverDetail.profile?.deputyChief ?? '待补充' }}</dd>
             </div>
-            <div class="wide">
-              <dt>河流现状</dt>
-              <dd>{{ activeRiverDetail.profile?.status ?? '河流基础档案正在补充完善。' }}</dd>
-            </div>
-            <div class="wide">
-              <dt>治理目标</dt>
-              <dd>{{ activeRiverDetail.profile?.goal ?? '河畅、水清、岸绿、景美' }}</dd>
-            </div>
           </dl>
-
-          <button type="button" class="river-detail-entry" @click="openRiverRecord">
-            <span>
-              <strong>查看详情</strong>
-              <small>河长名录、巡河员、采砂管理及问题项目档案</small>
-            </span>
-            <ChevronRightIcon />
-          </button>
 
           <section class="river-section-list" aria-labelledby="river-section-title">
             <div class="river-detail-section-title">
               <h3 id="river-section-title">河段名称</h3>
               <span>共 {{ activeRiverDetail.profile?.sections.length ?? 1 }} 个河段</span>
             </div>
-            <button
-              v-for="section in activeRiverDetail.profile?.sections ?? []"
+            <div
+              v-for="section in paginatedRiverSections"
               :key="section.id"
-              type="button"
               class="river-section-item"
               :class="{ selected: selectedRiverSectionId === section.id }"
-              @click="selectRiverSection(section)"
             >
-              <span class="section-dot"></span>
-              <div>
-                <strong>{{ section.name }}</strong>
-                <small>{{ section.sectionCode }} · 河段长 {{ section.chief }}</small>
-              </div>
-              <em>{{ section.length }}</em>
-            </button>
+              <button
+                type="button"
+                class="river-section-main"
+                @click="selectRiverSection(section)"
+              >
+                <img
+                  :src="activeRiverDetail.image || satelliteImage"
+                  :alt="`${section.name}河段图片`"
+                />
+                <span class="river-section-copy">
+                  <span class="river-section-title">
+                    <span class="section-dot"></span>
+                    <strong>{{ section.name }}</strong>
+                  </span>
+                  <small>{{ section.sectionCode }} · 河段长 {{ section.chief }}</small>
+                </span>
+              </button>
+              <span class="river-section-actions">
+                <em>{{ section.length }}</em>
+                <button
+                  type="button"
+                  class="river-section-detail"
+                  :aria-label="`查看${section.name}详情`"
+                  @click="openRiverSectionRecord(section)"
+                >
+                  详情
+                  <ChevronRightIcon />
+                </button>
+              </span>
+            </div>
+
+            <div v-if="riverSectionPageCount > 1" class="river-section-pagination">
+              <button
+                type="button"
+                aria-label="上一页河段"
+                :disabled="riverSectionPage <= 1"
+                @click="riverSectionPage -= 1"
+              >
+                <ChevronLeftIcon />
+              </button>
+              <span>第 {{ riverSectionPage }} / {{ riverSectionPageCount }} 页</span>
+              <button
+                type="button"
+                aria-label="下一页河段"
+                :disabled="riverSectionPage >= riverSectionPageCount"
+                @click="riverSectionPage += 1"
+              >
+                <ChevronRightIcon />
+              </button>
+            </div>
           </section>
 
           <footer class="river-detail-source">数据来源：兵团河湖长制基础信息库</footer>
@@ -768,7 +1110,6 @@ onMounted(() => {
             <span class="river-card-copy">
               <strong>{{ item.name }}</strong>
               <span>{{ item.division }}</span>
-              <em>河长：{{ item.chief }}</em>
             </span>
             <ChevronRightIcon class="river-card-arrow" />
           </button>
@@ -796,7 +1137,7 @@ onMounted(() => {
             <LayersIcon class="heading-svg" />
             <h2>专题图层展示</h2>
           </div>
-          <span class="count-label">5 类图层</span>
+          <span class="count-label">{{ layerGroups.length }} 类图层</span>
         </div>
         <div class="layer-groups">
           <section v-for="group in layerGroups" :key="group.name" class="layer-group">
@@ -908,6 +1249,44 @@ onMounted(() => {
       <button type="button" aria-label="关闭要素信息" @click="selectedFeature = null">×</button>
     </div>
 
+    <div
+      v-if="selectedNoticeBoard"
+      class="notice-board-overlay"
+      @click.self="closeNoticeBoard"
+    >
+      <section
+        class="notice-board-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="selectedNoticeBoard.title"
+      >
+        <header class="notice-board-head">
+          <div>
+            <span>河湖长制公示牌</span>
+            <h2>{{ selectedNoticeBoard.title }}</h2>
+          </div>
+          <button type="button" aria-label="关闭公示牌图片" @click="closeNoticeBoard">×</button>
+        </header>
+        <div class="notice-board-photo">
+          <img :src="selectedNoticeBoard.image" :alt="selectedNoticeBoard.title" />
+        </div>
+        <footer class="notice-board-meta">
+          <div>
+            <span>点位编码</span>
+            <strong>{{ selectedNoticeBoard.code }}</strong>
+          </div>
+          <div>
+            <span>设置位置</span>
+            <strong>{{ selectedNoticeBoard.location }}</strong>
+          </div>
+          <div>
+            <span>所属河段</span>
+            <strong>{{ selectedNoticeBoard.sectionName }}</strong>
+          </div>
+        </footer>
+      </section>
+    </div>
+
     <button class="locate-river-action" type="button" @click="router.push('/base/river-lake')">
       查看全部河湖库名录
       <ChevronRightIcon />
@@ -963,9 +1342,6 @@ onMounted(() => {
               <div><dt>河道起点</dt><dd>{{ riverRecordData.basic.startPoint }}</dd></div>
               <div><dt>河道终点</dt><dd>{{ riverRecordData.basic.endPoint }}</dd></div>
               <div><dt>联系人</dt><dd>{{ riverRecordData.basic.contact }}</dd></div>
-              <div><dt>联系电话</dt><dd>{{ riverRecordData.basic.phone }}</dd></div>
-              <div class="wide"><dt>河流现状</dt><dd>{{ riverRecordData.basic.status }}</dd></div>
-              <div class="wide"><dt>治理目标</dt><dd>{{ riverRecordData.basic.goal }}</dd></div>
               <div class="wide"><dt>备注</dt><dd>{{ riverRecordData.basic.note }}</dd></div>
             </dl>
           </section>
@@ -978,7 +1354,7 @@ onMounted(() => {
             <div class="river-record-table-wrap">
               <table class="river-record-table">
                 <thead>
-                  <tr><th>地区</th><th>姓名</th><th>类型</th><th>职务</th><th>电话</th></tr>
+                  <tr><th>地区</th><th>姓名</th><th>类型</th><th>职务</th></tr>
                 </thead>
                 <tbody>
                   <tr v-for="chief in riverRecordData.chiefs" :key="chief.id">
@@ -986,7 +1362,6 @@ onMounted(() => {
                     <td class="link-text">{{ chief.name }}</td>
                     <td>{{ chief.type }}</td>
                     <td>{{ chief.duty }}</td>
-                    <td>{{ chief.phone }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -1002,24 +1377,23 @@ onMounted(() => {
                 </select>
                 <label>
                   <SearchIcon />
-                  <input v-model="patrolKeyword" type="search" placeholder="姓名、地区或电话" aria-label="搜索巡河员" />
+                  <input v-model="patrolKeyword" type="search" placeholder="姓名或地区" aria-label="搜索巡河员" />
                 </label>
               </div>
             </div>
             <div class="river-record-table-wrap">
               <table class="river-record-table">
                 <thead>
-                  <tr><th>地区</th><th>姓名</th><th>职务</th><th>电话</th></tr>
+                  <tr><th>地区</th><th>姓名</th><th>职务</th></tr>
                 </thead>
                 <tbody>
                   <tr v-for="patrol in filteredPatrols" :key="patrol.id">
                     <td>{{ patrol.region }}</td>
                     <td class="link-text">{{ patrol.name }}</td>
                     <td>{{ patrol.duty }}</td>
-                    <td>{{ patrol.phone }}</td>
                   </tr>
                   <tr v-if="!filteredPatrols.length">
-                    <td colspan="4" class="empty-cell">未找到匹配的巡河员</td>
+                    <td colspan="3" class="empty-cell">未找到匹配的巡河员</td>
                   </tr>
                 </tbody>
               </table>
@@ -1038,7 +1412,6 @@ onMounted(() => {
                   <div><dt>姓名</dt><dd>{{ manager.name }}</dd></div>
                   <div><dt>单位</dt><dd>{{ manager.organization }}</dd></div>
                   <div><dt>职务</dt><dd>{{ manager.duty }}</dd></div>
-                  <div><dt>联系电话</dt><dd>{{ manager.phone }}</dd></div>
                 </dl>
               </div>
             </div>
@@ -1275,6 +1648,106 @@ onMounted(() => {
     drop-shadow(0 0 3px rgba(255, 190, 133, 0.95))
     drop-shadow(0 0 9px rgba(255, 121, 45, 0.8));
   animation: river-highlight-pulse 1.8s ease-in-out infinite;
+}
+
+.river-boundary-layer {
+  pointer-events: none;
+}
+
+.river-boundary-layer path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter:
+    drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 1px 1px rgba(24, 50, 56, 0.28));
+}
+
+.management-boundary-layer path {
+  stroke: #f3b544;
+  stroke-width: 1.8;
+  stroke-dasharray: 9 5;
+}
+
+.waterfront-boundary-layer path {
+  stroke: #36d0ad;
+  stroke-width: 1.7;
+  stroke-dasharray: 3 4;
+}
+
+.river-boundary-layer .boundary-label {
+  fill: #745009;
+  font-family: "Microsoft YaHei", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.96);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.waterfront-boundary-layer .boundary-label {
+  fill: #116f5e;
+}
+
+.notice-board-layer {
+  pointer-events: none;
+}
+
+.notice-board-marker {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+.notice-board-marker-visual {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transition: transform 180ms ease, filter 180ms ease;
+}
+
+.notice-board-pin {
+  fill: #e99c2d;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+  filter:
+    drop-shadow(0 2px 2px rgba(40, 52, 36, 0.34))
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+}
+
+.notice-board-sign {
+  fill: #ffffff;
+  stroke: #087989;
+  stroke-width: 1.2;
+}
+
+.notice-board-pole {
+  stroke: #087989;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.notice-board-marker:hover .notice-board-marker-visual,
+.notice-board-marker:focus-visible .notice-board-marker-visual,
+.notice-board-marker.selected .notice-board-marker-visual {
+  filter: drop-shadow(0 0 5px rgba(255, 196, 73, 0.95));
+  transform: translateY(-3px) scale(1.12);
+}
+
+.notice-board-marker.selected .notice-board-pin {
+  fill: #df6627;
+  animation: notice-board-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes notice-board-pulse {
+  0%,
+  100% {
+    stroke-width: 2.4;
+  }
+
+  50% {
+    stroke-width: 4;
+  }
 }
 
 .selected-river-marker {
@@ -1637,13 +2110,6 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.river-card-copy em {
-  color: var(--water-primary);
-  font-size: 10px;
-  font-style: normal;
-  line-height: 15px;
-}
-
 .river-card-arrow {
   position: absolute;
   top: 50%;
@@ -1810,49 +2276,6 @@ onMounted(() => {
   line-height: 17px;
 }
 
-.river-detail-entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  margin-top: 11px;
-  padding: 9px 10px;
-  border: 1px solid rgba(0, 103, 125, 0.26);
-  border-radius: 4px;
-  color: var(--water-primary);
-  background: linear-gradient(100deg, #edf8fa, #f8fcfd);
-  text-align: left;
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-}
-
-.river-detail-entry:hover {
-  border-color: var(--water-primary);
-  box-shadow: 0 5px 12px rgba(0, 103, 125, 0.1);
-  transform: translateY(-1px);
-}
-
-.river-detail-entry > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.river-detail-entry strong {
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.river-detail-entry small {
-  color: #6e8289;
-  font-size: 8px;
-}
-
-.river-detail-entry svg {
-  flex: 0 0 14px;
-  font-size: 14px;
-}
-
 .river-section-list {
   margin-top: 13px;
 }
@@ -1879,12 +2302,12 @@ onMounted(() => {
 
 .river-section-item {
   display: grid;
-  grid-template-columns: 7px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 7px;
   width: 100%;
   margin-bottom: 5px;
-  padding: 7px 8px;
+  padding: 6px;
   border: 1px solid var(--water-line-soft);
   border-radius: 4px;
   color: inherit;
@@ -1904,7 +2327,28 @@ onMounted(() => {
   box-shadow: 0 3px 9px rgba(180, 92, 31, 0.08);
 }
 
+.river-section-main {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.river-section-main > img {
+  width: 58px;
+  height: 46px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
 .section-dot {
+  flex: 0 0 6px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1916,11 +2360,18 @@ onMounted(() => {
   box-shadow: 0 0 0 3px rgba(231, 121, 45, 0.12);
 }
 
-.river-section-item > div {
+.river-section-copy {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.river-section-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
 }
 
 .river-section-item strong {
@@ -1940,10 +2391,80 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+.river-section-actions {
+  display: flex;
+  min-width: 49px;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .river-section-item em {
   color: var(--water-primary);
   font-size: 9px;
   font-style: normal;
+  white-space: nowrap;
+}
+
+.river-section-detail {
+  display: inline-flex;
+  height: 25px;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 6px;
+  border: 1px solid rgba(0, 103, 125, 0.25);
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: rgba(255, 255, 255, 0.82);
+  font-size: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.river-section-detail:hover {
+  border-color: var(--water-primary);
+  background: #fff;
+}
+
+.river-section-detail svg {
+  font-size: 11px;
+}
+
+.river-section-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.river-section-pagination button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--water-line);
+  border-radius: 3px;
+  color: #5e747b;
+  background: #fff;
+  font-size: 12px;
+}
+
+.river-section-pagination button:hover:not(:disabled) {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+}
+
+.river-section-pagination button:disabled {
+  color: #a8b6bb;
+  background: #f2f6f7;
+}
+
+.river-section-pagination span {
+  color: #6f8188;
+  font-size: 8px;
   white-space: nowrap;
 }
 
@@ -2773,6 +3294,134 @@ onMounted(() => {
   font-size: 16px;
 }
 
+.notice-board-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 45;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  background: rgba(10, 37, 45, 0.44);
+  backdrop-filter: blur(3px);
+}
+
+.notice-board-modal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(820px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid #b7d2d7;
+  border-radius: 5px;
+  background: #f7fbfb;
+  box-shadow: 0 24px 70px rgba(7, 33, 42, 0.34);
+}
+
+.notice-board-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px 13px;
+  border-bottom: 1px solid #cfe0e3;
+  background: linear-gradient(105deg, #f8fcfd, #e6f4f5);
+}
+
+.notice-board-head > div {
+  min-width: 0;
+}
+
+.notice-board-head span {
+  color: #0a7b89;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.notice-board-head h2 {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  color: #17343d;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 24px;
+}
+
+.notice-board-head button {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #b9d3d9;
+  border-radius: 4px;
+  color: #4a626a;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.notice-board-head button:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+  background: #fff;
+}
+
+.notice-board-photo {
+  display: grid;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  place-items: center;
+  background: #e9f1f1;
+}
+
+.notice-board-photo img {
+  display: block;
+  width: 100%;
+  max-height: min(64vh, 560px);
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(24, 61, 69, 0.18);
+}
+
+.notice-board-meta {
+  display: grid;
+  grid-template-columns: 0.9fr 1.5fr 0.8fr;
+  gap: 0;
+  padding: 0 16px;
+  border-top: 1px solid #cfe0e3;
+  background: #fbfdfd;
+}
+
+.notice-board-meta > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px 11px 0;
+}
+
+.notice-board-meta > div + div {
+  padding-left: 14px;
+  border-left: 1px solid #dbe8ea;
+}
+
+.notice-board-meta span {
+  color: #7b8b91;
+  font-size: 9px;
+}
+
+.notice-board-meta strong {
+  overflow: hidden;
+  color: #2c464d;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .locate-river-action {
   position: absolute;
   bottom: 20px;
@@ -2868,6 +3517,27 @@ onMounted(() => {
   .feature-inspector {
     display: none;
   }
+
+  .notice-board-overlay {
+    inset: 6px;
+    padding: 6px;
+  }
+
+  .notice-board-meta {
+    grid-template-columns: 1fr;
+    padding: 0 14px;
+  }
+
+  .notice-board-meta > div,
+  .notice-board-meta > div + div {
+    padding: 8px 0;
+    border-left: 0;
+    border-top: 1px solid #dbe8ea;
+  }
+
+  .notice-board-meta > div:first-child {
+    border-top: 0;
+  }
 }
 
 @media (max-width: 620px) {
@@ -2895,6 +3565,23 @@ onMounted(() => {
     width: 100%;
     border: 0;
     border-radius: 0;
+  }
+
+  .notice-board-overlay {
+    inset: 0;
+    padding: 0;
+  }
+
+  .notice-board-modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .notice-board-photo img {
+    max-height: 56vh;
   }
 
   .river-record-head {

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-labelledby="title desc">
+  <title id="title">河湖长制公示牌实景示意图</title>
+  <desc id="desc">蓝绿白配色的河湖长制公示牌竖立在河岸旁的场景</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8dcbe2"/>
+      <stop offset="0.62" stop-color="#d9eef3"/>
+      <stop offset="1" stop-color="#f1f4df"/>
+    </linearGradient>
+    <linearGradient id="mountain" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5d8c92"/>
+      <stop offset="1" stop-color="#9bb8a8"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67bfd0"/>
+      <stop offset="0.5" stop-color="#a8d9df"/>
+      <stop offset="1" stop-color="#4ba9bd"/>
+    </linearGradient>
+    <linearGradient id="board-head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#006b7f"/>
+      <stop offset="0.56" stop-color="#0b8291"/>
+      <stop offset="1" stop-color="#1a9a92"/>
+    </linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#76a95f"/>
+      <stop offset="1" stop-color="#4b7a47"/>
+    </linearGradient>
+    <filter id="board-shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#183a43" flood-opacity="0.34"/>
+    </filter>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#173d45" flood-opacity="0.24"/>
+    </filter>
+    <clipPath id="river-clip">
+      <path d="M0 600 C180 555 320 575 455 625 C605 681 760 700 920 650 C1040 612 1128 610 1200 633 L1200 800 L0 800 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <circle cx="1015" cy="112" r="58" fill="#fff4b5" opacity="0.78"/>
+  <circle cx="1015" cy="112" r="92" fill="#fff4b5" opacity="0.16"/>
+
+  <g opacity="0.88">
+    <path d="M0 354 L125 255 L224 317 L347 202 L488 340 L615 230 L760 348 L880 270 L1026 351 L1130 296 L1200 343 L1200 500 L0 500 Z" fill="#8babb0"/>
+    <path d="M0 407 L145 326 L284 401 L432 296 L588 412 L728 319 L873 411 L1012 330 L1145 405 L1200 375 L1200 530 L0 530 Z" fill="url(#mountain)"/>
+    <path d="M0 478 L157 423 L319 477 L492 402 L644 479 L813 420 L973 483 L1128 444 L1200 465 L1200 580 L0 580 Z" fill="#7fa37e"/>
+  </g>
+
+  <path d="M0 540 C175 505 339 519 497 566 C650 612 801 632 953 595 C1063 568 1143 575 1200 592 L1200 800 L0 800 Z" fill="#6b965a"/>
+  <path d="M0 620 C188 566 333 585 474 638 C625 695 781 704 932 660 C1047 627 1136 630 1200 652 L1200 800 L0 800 Z" fill="url(#water)"/>
+  <g clip-path="url(#river-clip)" opacity="0.58" fill="none" stroke="#ecfbff" stroke-linecap="round">
+    <path d="M20 690 C191 633 322 648 459 702 C617 763 772 762 920 718 C1032 685 1118 688 1196 711" stroke-width="5"/>
+    <path d="M40 727 C201 681 333 693 473 743 C626 797 779 795 934 752 C1040 724 1120 725 1190 746" stroke-width="3"/>
+    <path d="M7 650 C172 606 303 616 432 665 C592 726 754 738 892 692 C1015 652 1119 658 1204 684" stroke-width="2"/>
+  </g>
+
+  <g fill="#416f3d">
+    <path d="M0 566 C85 527 181 543 266 604 L255 638 C159 586 78 579 0 602 Z"/>
+    <path d="M977 602 C1059 552 1142 553 1200 579 L1200 631 C1129 607 1062 616 1001 651 Z"/>
+  </g>
+
+  <g filter="url(#board-shadow)">
+    <rect x="449" y="348" width="18" height="292" rx="9" fill="#788b8d"/>
+    <rect x="733" y="348" width="18" height="292" rx="9" fill="#788b8d"/>
+    <rect x="462" y="368" width="12" height="273" fill="#aebabb" opacity="0.7"/>
+    <rect x="746" y="368" width="12" height="273" fill="#aebabb" opacity="0.7"/>
+    <rect x="259" y="128" width="682" height="366" rx="10" fill="#d7e2e2" stroke="#eaf4f4" stroke-width="8"/>
+    <rect x="274" y="143" width="652" height="336" rx="5" fill="#f9fdfd"/>
+    <path d="M274 148 C274 145 277 143 280 143 H920 C923 143 926 145 926 148 V244 H274 Z" fill="url(#board-head)"/>
+    <rect x="274" y="229" width="652" height="15" fill="#f1bf56"/>
+    <circle cx="344" cy="193" r="34" fill="#f1fbfb" opacity="0.98"/>
+    <path d="M320 202 C336 191 344 190 354 196 C362 201 369 199 376 190" fill="none" stroke="#087f8b" stroke-width="5" stroke-linecap="round"/>
+    <path d="M320 190 C336 179 344 178 354 184 C362 189 369 187 376 178" fill="none" stroke="#1ca78f" stroke-width="4" stroke-linecap="round"/>
+    <text x="397" y="181" fill="#ffffff" font-family="Microsoft YaHei, sans-serif" font-size="34" font-weight="700">新疆生产建设兵团</text>
+    <text x="397" y="218" fill="#ffffff" font-family="Microsoft YaHei, sans-serif" font-size="34" font-weight="700" letter-spacing="5">河湖长制公示牌</text>
+  </g>
+
+  <g filter="url(#soft-shadow)">
+    <rect x="305" y="267" width="590" height="174" rx="5" fill="#ffffff" stroke="#c7dcdd" stroke-width="2"/>
+    <text x="336" y="302" fill="#116b7b" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700">河流名称</text>
+    <text x="445" y="302" fill="#263f47" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="700">示范河段</text>
+    <text x="618" y="302" fill="#116b7b" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700">责任河长</text>
+    <text x="724" y="302" fill="#263f47" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="700">河湖长</text>
+    <line x1="326" y1="320" x2="874" y2="320" stroke="#dce8e8"/>
+    <text x="336" y="352" fill="#116b7b" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700">管理单位</text>
+    <text x="445" y="352" fill="#263f47" font-family="Microsoft YaHei, sans-serif" font-size="17">师市河湖长制办公室</text>
+    <text x="336" y="387" fill="#116b7b" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700">监督电话</text>
+    <text x="445" y="387" fill="#263f47" font-family="Microsoft YaHei, sans-serif" font-size="17">0991-1234567</text>
+    <text x="618" y="387" fill="#116b7b" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700">管理范围</text>
+    <text x="724" y="387" fill="#263f47" font-family="Microsoft YaHei, sans-serif" font-size="17">已划定并公告</text>
+    <line x1="326" y1="404" x2="874" y2="404" stroke="#dce8e8"/>
+    <text x="336" y="428" fill="#168b78" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700">共护碧水清流　共建美丽兵团</text>
+    <rect x="715" y="413" width="148" height="30" rx="15" fill="#eaf7f4"/>
+    <text x="789" y="434" text-anchor="middle" fill="#08796d" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700">河湖长制监督公示</text>
+  </g>
+
+  <g fill="#4f7451">
+    <rect x="407" y="597" width="105" height="36" rx="18"/>
+    <rect x="688" y="594" width="112" height="38" rx="19"/>
+  </g>
+  <g fill="#2e5e3d" opacity="0.8">
+    <path d="M59 667 C76 620 92 606 110 623 C104 651 91 677 73 701 Z"/>
+    <path d="M1088 662 C1072 614 1092 595 1111 617 C1113 648 1108 679 1098 708 Z"/>
+    <path d="M1142 681 C1131 638 1150 621 1166 644 C1164 672 1157 698 1148 721 Z"/>
+  </g>
+</svg>
