@@ -1,0 +1,263 @@
+<script setup lang="ts">
+import { computed, ref, watch, type Component } from 'vue'
+import {
+  ChevronRightIcon,
+  CloseIcon,
+  DataBaseIcon,
+  EarthIcon,
+  MapIcon,
+  SearchIcon,
+} from 'tdesign-icons-vue-next'
+import MobilePageHeader from '@/components/MobilePageHeader.vue'
+import {
+  lakeEntries,
+  reservoirEntries,
+  riverEntries,
+} from '@/data/platform'
+
+type DirectoryType = '河流' | '湖泊' | '水库'
+
+interface DirectoryItem {
+  id: string
+  type: DirectoryType
+  name: string
+  code: string
+  level: string
+  division: string
+  metricLabel: string
+  metricValue: string
+  chief: string
+  description: string
+}
+
+const tabs: Array<{ key: DirectoryType; label: string; icon: Component; count: number }> = [
+  { key: '河流', label: '河流', icon: MapIcon, count: riverEntries.length },
+  { key: '湖泊', label: '湖泊', icon: EarthIcon, count: lakeEntries.length },
+  { key: '水库', label: '水库', icon: DataBaseIcon, count: reservoirEntries.length },
+]
+
+const activeType = ref<DirectoryType>('河流')
+const keyword = ref('')
+const selectedItem = ref<DirectoryItem | null>(null)
+const visibleCount = ref(20)
+
+const directoryItems = computed<DirectoryItem[]>(() => {
+  if (activeType.value === '河流') {
+    return riverEntries.map((item) => ({
+      id: item.id,
+      type: '河流',
+      name: item.name,
+      code: item.sectionCode,
+      level: item.managementLevel,
+      division: item.division,
+      metricLabel: '河段长度',
+      metricValue: item.length,
+      chief: item.chief,
+      description: item.profile?.status || `${item.name}${item.sectionName || ''}责任河段。`,
+    }))
+  }
+
+  if (activeType.value === '湖泊') {
+    return lakeEntries.map((item) => ({
+      id: item.id,
+      type: '湖泊',
+      name: item.name,
+      code: item.sectionCode,
+      level: item.managementLevel,
+      division: item.division,
+      metricLabel: '水域面积',
+      metricValue: item.length.replace('水域 ', ''),
+      chief: item.chief,
+      description: `${item.name}${item.sectionName || ''}，纳入兵团河湖长制管理。`,
+    }))
+  }
+
+  return reservoirEntries.map((item) => ({
+    id: item.id,
+    type: '水库',
+    name: item.name,
+    code: item.registrationNo,
+    level: item.managementLevel,
+    division: item.division,
+    metricLabel: '总库容',
+    metricValue: item.capacity,
+    chief: '王海涛',
+    description: `${item.type} · ${item.topography}水库，${item.floodControlTask ? '承担防汛任务' : '无防汛任务'}。`,
+  }))
+})
+
+const filteredItems = computed(() => {
+  const normalizedKeyword = keyword.value.trim().toLowerCase()
+  if (!normalizedKeyword) return directoryItems.value
+  return directoryItems.value.filter((item) =>
+    [item.name, item.code, item.division, item.chief]
+      .join(' ')
+      .toLowerCase()
+      .includes(normalizedKeyword),
+  )
+})
+
+const displayedItems = computed(() => filteredItems.value.slice(0, visibleCount.value))
+const hasMore = computed(() => filteredItems.value.length > displayedItems.value.length)
+
+const selectType = (type: DirectoryType) => {
+  activeType.value = type
+}
+
+const levelClass = (level: string) => {
+  if (level === '兵团级') return 'is-corps'
+  if (level === '师级') return 'is-division'
+  if (level === '团级') return 'is-regiment'
+  return 'is-company'
+}
+
+watch([activeType, keyword], () => {
+  visibleCount.value = 20
+})
+</script>
+
+<template>
+  <div class="mobile-page mobile-directory-page">
+    <MobilePageHeader
+      title="河湖库名录"
+      subtitle="兵团河湖基础信息"
+      back-to="/mobile/home"
+    >
+      <template #actions>
+        <span class="directory-total">{{ directoryItems.length }} 条</span>
+      </template>
+    </MobilePageHeader>
+
+    <div class="directory-toolbar">
+      <label class="mobile-search">
+        <SearchIcon />
+        <input v-model="keyword" type="search" placeholder="搜索名称、编码或责任单位" />
+        <button
+          v-if="keyword"
+          type="button"
+          aria-label="清空搜索"
+          @click="keyword = ''"
+        >
+          <CloseIcon />
+        </button>
+      </label>
+
+      <div class="directory-tabs" role="tablist" aria-label="河湖库类型">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeType === tab.key"
+          :class="{ active: activeType === tab.key }"
+          @click="selectType(tab.key)"
+        >
+          <component :is="tab.icon" />
+          {{ tab.label }}
+          <span>{{ tab.count }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-page-scroll directory-scroll">
+      <div class="directory-summary">
+        <span>当前显示 {{ filteredItems.length }} 条{{ activeType }}记录</span>
+        <strong>名录版本 BT-2026.12</strong>
+      </div>
+
+      <div v-if="displayedItems.length" class="directory-list">
+        <button
+          v-for="item in displayedItems"
+          :key="item.id"
+          type="button"
+          class="directory-item"
+          @click="selectedItem = item"
+        >
+          <span class="directory-type-icon" :class="`type-${item.type}`">
+            <MapIcon v-if="item.type === '河流'" />
+            <EarthIcon v-else-if="item.type === '湖泊'" />
+            <DataBaseIcon v-else />
+          </span>
+          <span class="directory-item-copy">
+            <span class="directory-item-title">
+              <strong>{{ item.name }}</strong>
+              <i class="mobile-level-badge" :class="levelClass(item.level)">
+                {{ item.level }}
+              </i>
+            </span>
+            <small>{{ item.code }}</small>
+            <span>
+              <em>{{ item.division }}</em>
+              <b>{{ item.metricLabel }} {{ item.metricValue }}</b>
+            </span>
+          </span>
+          <ChevronRightIcon />
+        </button>
+      </div>
+
+      <div v-else class="mobile-empty-state">
+        <SearchIcon />
+        <strong>未找到匹配记录</strong>
+        <span>请尝试更换名称、编码或责任单位</span>
+      </div>
+
+      <button v-if="hasMore" type="button" class="directory-load-more" @click="visibleCount += 20">
+        加载更多
+        <span>剩余 {{ filteredItems.length - displayedItems.length }} 条</span>
+      </button>
+    </div>
+
+    <Transition name="mobile-sheet">
+      <div v-if="selectedItem" class="mobile-sheet-layer" @click.self="selectedItem = null">
+        <section class="mobile-detail-sheet">
+          <div class="mobile-sheet-handle"></div>
+          <header>
+            <div>
+              <span>{{ selectedItem.type }}档案</span>
+              <h2>{{ selectedItem.name }}</h2>
+              <p>{{ selectedItem.code }}</p>
+            </div>
+            <button type="button" aria-label="关闭详情" @click="selectedItem = null">
+              <CloseIcon />
+            </button>
+          </header>
+
+          <div class="mobile-detail-level">
+            <span class="mobile-level-badge" :class="levelClass(selectedItem.level)">
+              {{ selectedItem.level }}
+            </span>
+            <span>{{ selectedItem.division }}</span>
+          </div>
+
+          <div class="mobile-detail-grid">
+            <div>
+              <span>{{ selectedItem.metricLabel }}</span>
+              <strong>{{ selectedItem.metricValue }}</strong>
+            </div>
+            <div>
+              <span>责任河湖长</span>
+              <strong>{{ selectedItem.chief }}</strong>
+            </div>
+            <div>
+              <span>管理状态</span>
+              <strong>正常纳管</strong>
+            </div>
+            <div>
+              <span>数据更新</span>
+              <strong>2026-12-09</strong>
+            </div>
+          </div>
+
+          <div class="mobile-detail-description">
+            <span>基础说明</span>
+            <p>{{ selectedItem.description }}</p>
+          </div>
+
+          <button type="button" class="mobile-primary-button" @click="selectedItem = null">
+            完成查看
+          </button>
+        </section>
+      </div>
+    </Transition>
+  </div>
+</template>

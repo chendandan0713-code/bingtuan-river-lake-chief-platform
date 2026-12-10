@@ -1255,7 +1255,7 @@ onMounted(() => {
       @click.self="closeNoticeBoard"
     >
       <section
-        class="notice-board-modal"
+        class="notice-board-modal app-dialog"
         role="dialog"
         aria-modal="true"
         :aria-label="selectedNoticeBoard.title"
@@ -1298,7 +1298,7 @@ onMounted(() => {
       @click.self="closeRiverRecord"
     >
       <section
-        class="river-record-modal"
+        class="river-record-modal app-dialog"
         role="dialog"
         aria-modal="true"
         :aria-label="`${riverRecordData.basic.riverName}河流综合档案`"

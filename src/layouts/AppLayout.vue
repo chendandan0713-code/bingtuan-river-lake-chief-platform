@@ -10,6 +10,7 @@ import {
   MapInformationIcon,
   MenuFoldIcon,
   MenuUnfoldIcon,
+  MobileIcon,
   SystemSettingIcon,
   TaskLocationIcon,
 } from 'tdesign-icons-vue-next'
@@ -83,6 +84,15 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="topbar-right">
+        <button
+          type="button"
+          class="prototype-mobile-link"
+          title="原型阶段快速进入移动端"
+          @click="navigate('/mobile/home')"
+        >
+          <MobileIcon />
+          <span>移动端</span>
+        </button>
         <div class="user-wrap">
           <button
             type="button"
@@ -321,6 +331,31 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 16px;
   min-width: 0;
+}
+
+.prototype-mobile-link {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px dashed #79aeb9;
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: rgba(238, 248, 250, 0.9);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prototype-mobile-link svg {
+  font-size: 15px;
+}
+
+.prototype-mobile-link:hover {
+  border-style: solid;
+  border-color: var(--water-primary);
+  background: #fff;
 }
 
 .user-wrap {
@@ -675,6 +710,20 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 560px) {
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .prototype-mobile-link {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .prototype-mobile-link span {
+    display: none;
+  }
+
   .brand-copy strong {
     max-width: 190px;
   }

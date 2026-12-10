@@ -10,7 +10,6 @@ import {
   DataBaseIcon,
   DeleteIcon,
   EarthIcon,
-  EditIcon,
   ExportIcon,
   FlagIcon,
   ImageIcon,
@@ -28,6 +27,12 @@ import {
 } from 'tdesign-icons-vue-next'
 import riverImageFallback from '@/assets/rivers/river-manas.jpg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
+import {
+  BINGTUAN_CORPS,
+  formatAdministrativeDivision,
+  parseAdministrativeDivision,
+  type AdministrativeDivision,
+} from '@/utils/administrativeDivision'
 
 type AdminModule =
   | 'users'
@@ -644,7 +649,6 @@ const lakeRiverStore = reactive<Record<string, LakeRiverEntry[]>>({})
 
 const personnelOpen = ref(false)
 const personnelRiver = ref<AdminTableRow | null>(null)
-const personnelTab = ref<'chief' | 'patrol'>('chief')
 const personnelSearch = ref('')
 const selectedChiefIds = ref<string[]>([])
 const selectedPatrolIds = ref<string[]>([])
@@ -665,6 +669,44 @@ const publicSignPoint = ref<RiverPlotPoint>({
   latitude: 41.8635,
 })
 const publicSignStore = reactive<Record<string, PublicSignFormState>>({})
+const publicSignDivision = reactive<AdministrativeDivision>({
+  corps: BINGTUAN_CORPS,
+  division: '',
+  regiment: '',
+  company: '',
+})
+const uniqueAdministrativeValues = (values: string[]) =>
+  [...new Set(values.filter(Boolean))].sort((left, right) =>
+    left.localeCompare(right, 'zh-CN', { numeric: true }),
+  )
+const publicSignRegionRecords = computed(() =>
+  [
+    ...rows.rivers.map((row) => String(row.division ?? '')),
+    ...rows.lakes.map((row) => String(row.division ?? '')),
+    ...rows.reservoirs.map((row) => String(row.division ?? '')),
+  ].map(parseAdministrativeDivision),
+)
+const publicSignDivisionOptions = computed(() =>
+  uniqueAdministrativeValues(publicSignRegionRecords.value.map((item) => item.division)),
+)
+const publicSignRegimentOptions = computed(() =>
+  uniqueAdministrativeValues(
+    publicSignRegionRecords.value
+      .filter((item) => item.division === publicSignDivision.division)
+      .map((item) => item.regiment),
+  ),
+)
+const publicSignCompanyOptions = computed(() =>
+  uniqueAdministrativeValues(
+    publicSignRegionRecords.value
+      .filter(
+        (item) =>
+          item.division === publicSignDivision.division &&
+          item.regiment === publicSignDivision.regiment,
+      )
+      .map((item) => item.company),
+  ),
+)
 const createDefaultPublicSignForm = (): PublicSignFormState => ({
   code: '',
   name: '',
@@ -911,6 +953,17 @@ const personnelFilteredUsers = computed(() => {
     ),
   )
 })
+const selectedChiefUsers = computed(() =>
+  rows.users.filter((user) => selectedChiefIds.value.includes(String(user.id))),
+)
+const selectedPatrolUsers = computed(() =>
+  rows.users.filter((user) => selectedPatrolIds.value.includes(String(user.id))),
+)
+const isPersonnelSelected = (userId: string) =>
+  selectedChiefIds.value.includes(userId) || selectedPatrolIds.value.includes(userId)
+const personnelAvailableUsers = computed(() =>
+  personnelFilteredUsers.value.filter((user) => !isPersonnelSelected(String(user.id))),
+)
 const selectedPersonnelCount = computed(
   () => selectedChiefIds.value.length + selectedPatrolIds.value.length,
 )
@@ -1079,37 +1132,36 @@ const openRow = (row: AdminTableRow, mode: 'edit' | 'view') => {
 const personnelBindingFor = (rowId: string): PersonnelBinding =>
   personnelBindings[rowId] ?? { chiefs: [], patrols: [] }
 
-const personnelBindingTotal = (rowId: string) => {
-  const binding = personnelBindingFor(rowId)
-  return binding.chiefs.length + binding.patrols.length
-}
-
 const openPersonnel = (row: AdminTableRow) => {
   personnelRiver.value = row
   personnelSearch.value = ''
-  personnelTab.value = 'chief'
   const binding = personnelBindingFor(row.id)
   selectedChiefIds.value = [...binding.chiefs]
   selectedPatrolIds.value = [...binding.patrols]
   personnelOpen.value = true
 }
 
-const togglePersonnelSelection = (userId: string) => {
-  if (personnelTab.value === 'chief') {
-    selectedChiefIds.value = selectedChiefIds.value.includes(userId)
-      ? selectedChiefIds.value.filter((id) => id !== userId)
-      : [...selectedChiefIds.value, userId]
+const addPersonnelBinding = (userId: string, role: 'chief' | 'patrol') => {
+  if (role === 'chief') {
+    selectedPatrolIds.value = selectedPatrolIds.value.filter((id) => id !== userId)
+    if (!selectedChiefIds.value.includes(userId)) {
+      selectedChiefIds.value = [...selectedChiefIds.value, userId]
+    }
     return
   }
-  selectedPatrolIds.value = selectedPatrolIds.value.includes(userId)
-    ? selectedPatrolIds.value.filter((id) => id !== userId)
-    : [...selectedPatrolIds.value, userId]
+  selectedChiefIds.value = selectedChiefIds.value.filter((id) => id !== userId)
+  if (!selectedPatrolIds.value.includes(userId)) {
+    selectedPatrolIds.value = [...selectedPatrolIds.value, userId]
+  }
 }
 
-const isPersonnelSelected = (userId: string) =>
-  personnelTab.value === 'chief'
-    ? selectedChiefIds.value.includes(userId)
-    : selectedPatrolIds.value.includes(userId)
+const removePersonnelBinding = (userId: string, role: 'chief' | 'patrol') => {
+  if (role === 'chief') {
+    selectedChiefIds.value = selectedChiefIds.value.filter((id) => id !== userId)
+    return
+  }
+  selectedPatrolIds.value = selectedPatrolIds.value.filter((id) => id !== userId)
+}
 
 const savePersonnelBinding = () => {
   if (!personnelRiver.value) return
@@ -1119,17 +1171,41 @@ const savePersonnelBinding = () => {
     patrols: [...selectedPatrolIds.value],
   }
   const firstChief = rows.users.find((user) => user.id === selectedChiefIds.value[0])
-  if (firstChief) row.chief = String(firstChief.name)
+  row.chief = firstChief ? String(firstChief.name) : '待落实'
   showToast('河湖长和巡河人员绑定已保存')
   personnelOpen.value = false
 }
-
-const publicSignCount = (rowId: string) => (publicSignStore[rowId] ? 1 : 0)
 
 const syncPublicSignPointFromForm = () => {
   publicSignPoint.value.longitude = publicSignForm.longitude
   publicSignPoint.value.latitude = publicSignForm.latitude
   syncRiverPointFromCoordinates(publicSignPoint.value)
+}
+
+const syncPublicSignRegion = () => {
+  publicSignForm.region = publicSignDivision.division
+    ? formatAdministrativeDivision(
+        [
+          publicSignDivision.corps,
+          publicSignDivision.division,
+          publicSignDivision.regiment,
+          publicSignDivision.company,
+        ]
+          .filter(Boolean)
+          .join(' / '),
+      )
+    : ''
+}
+
+const handlePublicSignDivisionChange = () => {
+  publicSignDivision.regiment = ''
+  publicSignDivision.company = ''
+  syncPublicSignRegion()
+}
+
+const handlePublicSignRegimentChange = () => {
+  publicSignDivision.company = ''
+  syncPublicSignRegion()
 }
 
 const openPublicSign = (row: AdminTableRow) => {
@@ -1145,6 +1221,11 @@ const openPublicSign = (row: AdminTableRow) => {
       contact: String(row.chief ?? ''),
     },
   )
+  Object.assign(
+    publicSignDivision,
+    parseAdministrativeDivision(publicSignForm.region || String(row.division ?? '')),
+  )
+  syncPublicSignRegion()
   syncPublicSignPointFromForm()
   publicSignOpen.value = true
 }
@@ -1183,6 +1264,15 @@ const validatePublicSign = () => {
   const longitude = Number(publicSignForm.longitude)
   const latitude = Number(publicSignForm.latitude)
   if (
+    !publicSignDivision.corps ||
+    !publicSignDivision.division ||
+    !publicSignDivision.regiment ||
+    !publicSignDivision.company
+  ) {
+    showToast('请完整选择兵团、师、团、连行政区划')
+    return false
+  }
+  if (
     !publicSignForm.code.trim() ||
     !publicSignForm.name.trim() ||
     !publicSignForm.region.trim() ||
@@ -1209,6 +1299,7 @@ const validatePublicSign = () => {
 
 const savePublicSign = () => {
   if (!publicSignRiver.value || !validatePublicSign()) return
+  syncPublicSignRegion()
   publicSignStore[publicSignRiver.value.id] = {
     ...publicSignForm,
     longitude: formatCoordinate(publicSignForm.longitude),
@@ -1738,7 +1829,6 @@ watch(
                     :title="config.editable === false ? '查看详情' : '编辑'"
                     @click="openRow(row, config.editable === false ? 'view' : 'edit')"
                   >
-                    <EditIcon />
                     {{ config.editable === false ? '查看' : '编辑' }}
                   </button>
                   <button
@@ -1748,11 +1838,7 @@ watch(
                     title="绑定河湖长和巡河人员"
                     @click="openPersonnel(row)"
                   >
-                    <UserIcon />
                     管理人员
-                    <span v-if="personnelBindingTotal(row.id)" class="row-action-count">
-                      {{ personnelBindingTotal(row.id) }}
-                    </span>
                   </button>
                   <button
                     v-if="isRiverEditor"
@@ -1761,9 +1847,7 @@ watch(
                     title="维护河湖长公示牌信息"
                     @click="openPublicSign(row)"
                   >
-                    <FlagIcon />
                     公示牌设置
-                    <span v-if="publicSignCount(row.id)" class="row-action-dot"></span>
                   </button>
                 </div>
               </td>
@@ -1817,7 +1901,7 @@ watch(
 
     <div v-if="modalOpen" class="dialog-backdrop" @click.self="modalOpen = false">
       <form
-        class="admin-dialog"
+        class="admin-dialog app-dialog"
         :class="{ 'river-editor-dialog': isStructuredEditor }"
         @submit.prevent="saveForm"
       >
@@ -2589,7 +2673,7 @@ watch(
     </div>
 
     <div v-if="personnelOpen" class="dialog-backdrop" @click.self="personnelOpen = false">
-      <form class="admin-dialog personnel-dialog" @submit.prevent="savePersonnelBinding">
+      <form class="admin-dialog personnel-dialog app-dialog" @submit.prevent="savePersonnelBinding">
         <header class="dialog-head">
           <div>
             <h2>管理人员</h2>
@@ -2607,66 +2691,125 @@ watch(
           <span>{{ personnelRiver?.division }}</span>
         </div>
 
-        <nav class="personnel-tabs" aria-label="人员类型">
-          <button
-            type="button"
-            :class="{ 'is-active': personnelTab === 'chief' }"
-            @click="personnelTab = 'chief'"
-          >
-            <UserIcon />
-            河湖长
-            <span>{{ selectedChiefIds.length }}</span>
-          </button>
-          <button
-            type="button"
-            :class="{ 'is-active': personnelTab === 'patrol' }"
-            @click="personnelTab = 'patrol'"
-          >
-            <LocationIcon />
-            巡河员
-            <span>{{ selectedPatrolIds.length }}</span>
-          </button>
-        </nav>
+        <div class="personnel-body">
+          <section class="personnel-bound-panel" aria-label="已绑定人员">
+            <header class="personnel-panel-head">
+              <div>
+                <strong>已绑定人员</strong>
+                <small>解除后将从当前河段责任人中移除，保存后生效</small>
+              </div>
+              <span>共 {{ selectedPersonnelCount }} 人</span>
+            </header>
 
-        <div class="personnel-toolbar">
-          <label>
-            <SearchIcon />
-            <input
-              v-model="personnelSearch"
-              type="search"
-              placeholder="搜索用户姓名、账号、机构或角色..."
-            />
-          </label>
-          <span>人员信息来源于用户列表</span>
-        </div>
+            <div class="personnel-bound-groups">
+              <section class="personnel-bound-group">
+                <header>
+                  <UserIcon />
+                  <strong>河湖长</strong>
+                  <span>{{ selectedChiefUsers.length }} 人</span>
+                </header>
+                <div class="personnel-selected-list">
+                  <article v-for="user in selectedChiefUsers" :key="user.id" class="personnel-selected-row">
+                    <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
+                    <span class="personnel-user-copy">
+                      <strong>{{ user.name }}</strong>
+                      <small>{{ user.organization }} · {{ user.role }}</small>
+                    </span>
+                    <span class="personnel-role-tag is-chief">河湖长</span>
+                    <button
+                      type="button"
+                      class="personnel-remove-action"
+                      @click="removePersonnelBinding(String(user.id), 'chief')"
+                    >
+                      解除
+                    </button>
+                  </article>
+                  <div v-if="!selectedChiefUsers.length" class="personnel-group-empty">
+                    暂未绑定河湖长
+                  </div>
+                </div>
+              </section>
 
-        <div class="personnel-user-list">
-          <label
-            v-for="user in personnelFilteredUsers"
-            :key="user.id"
-            class="personnel-user-option"
-            :class="{ 'is-selected': isPersonnelSelected(user.id) }"
-          >
-            <input
-              type="checkbox"
-              :checked="isPersonnelSelected(user.id)"
-              @change="togglePersonnelSelection(user.id)"
-            />
-            <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
-            <span class="personnel-user-copy">
-              <strong>{{ user.name }}</strong>
-              <small>{{ user.organization }} · {{ user.role }}</small>
-            </span>
-            <span class="personnel-user-account">{{ user.account }}</span>
-            <span class="personnel-user-phone">{{ user.phone }}</span>
-          </label>
-          <div v-if="!personnelFilteredUsers.length" class="personnel-empty">
-            未找到匹配的用户
-          </div>
+              <section class="personnel-bound-group">
+                <header>
+                  <LocationIcon />
+                  <strong>巡河员</strong>
+                  <span>{{ selectedPatrolUsers.length }} 人</span>
+                </header>
+                <div class="personnel-selected-list">
+                  <article v-for="user in selectedPatrolUsers" :key="user.id" class="personnel-selected-row">
+                    <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
+                    <span class="personnel-user-copy">
+                      <strong>{{ user.name }}</strong>
+                      <small>{{ user.organization }} · {{ user.role }}</small>
+                    </span>
+                    <span class="personnel-role-tag is-patrol">巡河员</span>
+                    <button
+                      type="button"
+                      class="personnel-remove-action"
+                      @click="removePersonnelBinding(String(user.id), 'patrol')"
+                    >
+                      解除
+                    </button>
+                  </article>
+                  <div v-if="!selectedPatrolUsers.length" class="personnel-group-empty">
+                    暂未绑定巡河员
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="personnel-add-panel" aria-label="添加人员">
+            <header class="personnel-panel-head">
+              <div>
+                <strong>添加人员</strong>
+                <small>从用户列表中选择绑定类型，人员会加入左侧已绑定列表</small>
+              </div>
+              <span>{{ personnelAvailableUsers.length }} 人可添加</span>
+            </header>
+
+            <div class="personnel-toolbar">
+              <label>
+                <SearchIcon />
+                <input
+                  v-model="personnelSearch"
+                  type="search"
+                  placeholder="搜索可添加人员姓名、账号、机构或角色..."
+                />
+              </label>
+            </div>
+
+            <div class="personnel-user-list">
+              <article
+                v-for="user in personnelAvailableUsers"
+                :key="user.id"
+                class="personnel-user-option"
+              >
+                <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
+                <span class="personnel-user-copy">
+                  <strong>{{ user.name }}</strong>
+                  <small>{{ user.organization }} · {{ user.role }}</small>
+                </span>
+                <span class="personnel-user-account">{{ user.account }}</span>
+                <div class="personnel-add-actions">
+                  <button type="button" @click="addPersonnelBinding(String(user.id), 'chief')">
+                    添加河湖长
+                  </button>
+                  <button type="button" @click="addPersonnelBinding(String(user.id), 'patrol')">
+                    添加巡河员
+                  </button>
+                </div>
+              </article>
+              <div v-if="!personnelAvailableUsers.length" class="personnel-empty">
+                {{ personnelSearch ? '未找到匹配的可添加人员' : '暂无未绑定人员' }}
+              </div>
+            </div>
+          </section>
         </div>
 
         <footer class="dialog-foot personnel-foot">
-          <span>已选择 {{ selectedPersonnelCount }} 人，可同时绑定多名河湖长和巡河员</span>
+          <span>河湖长 {{ selectedChiefUsers.length }} 人 · 巡河员 {{ selectedPatrolUsers.length }} 人</span>
           <div>
             <button type="button" class="secondary-action" @click="personnelOpen = false">取消</button>
             <button type="submit" class="primary-action">保存绑定</button>
@@ -2676,7 +2819,7 @@ watch(
     </div>
 
     <div v-if="publicSignOpen" class="dialog-backdrop" @click.self="publicSignOpen = false">
-      <form class="admin-dialog public-sign-dialog" @submit.prevent="savePublicSign">
+      <form class="admin-dialog public-sign-dialog app-dialog" @submit.prevent="savePublicSign">
         <header class="dialog-head">
           <div>
             <h2>公示牌设置</h2>
@@ -2705,10 +2848,70 @@ watch(
                 <span>公示牌名称 <b>*</b></span>
                 <input v-model="publicSignForm.name" placeholder="请输入公示牌名称" />
               </label>
-              <label class="is-wide">
+              <div class="public-sign-region">
                 <span>所在地区 <b>*</b></span>
-                <input v-model="publicSignForm.region" placeholder="兵团 / 师 / 团 / 连" />
-              </label>
+                <div class="public-sign-region-grid">
+                  <label>
+                    <span>兵团</span>
+                    <select v-model="publicSignDivision.corps" disabled aria-label="兵团">
+                      <option :value="BINGTUAN_CORPS">{{ BINGTUAN_CORPS }}</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>师</span>
+                    <select
+                      v-model="publicSignDivision.division"
+                      aria-label="师"
+                      @change="handlePublicSignDivisionChange"
+                    >
+                      <option value="">请选择师</option>
+                      <option
+                        v-for="option in publicSignDivisionOptions"
+                        :key="option"
+                        :value="option"
+                      >
+                        {{ option }}
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>团</span>
+                    <select
+                      v-model="publicSignDivision.regiment"
+                      :disabled="!publicSignDivision.division"
+                      aria-label="团"
+                      @change="handlePublicSignRegimentChange"
+                    >
+                      <option value="">请选择团</option>
+                      <option
+                        v-for="option in publicSignRegimentOptions"
+                        :key="option"
+                        :value="option"
+                      >
+                        {{ option }}
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>连</span>
+                    <select
+                      v-model="publicSignDivision.company"
+                      :disabled="!publicSignDivision.regiment"
+                      aria-label="连"
+                      @change="syncPublicSignRegion"
+                    >
+                      <option value="">请选择连</option>
+                      <option
+                        v-for="option in publicSignCompanyOptions"
+                        :key="option"
+                        :value="option"
+                      >
+                        {{ option }}
+                      </option>
+                    </select>
+                  </label>
+                </div>
+              </div>
               <label>
                 <span>经度 <b>*</b></span>
                 <input
@@ -2847,8 +3050,8 @@ watch(
 }
 
 .river-action-column {
-  width: 296px !important;
-  min-width: 296px !important;
+  width: 240px !important;
+  min-width: 240px !important;
 }
 
 .river-row-actions {
@@ -2858,7 +3061,6 @@ watch(
 
 .river-row-actions .data-list-row-action {
   padding: 0 7px;
-  font-size: 11px;
 }
 
 .data-list-row-action.is-utility {
@@ -2877,28 +3079,6 @@ watch(
 .data-list-row-action.is-sign:hover {
   border-color: #e4d3a9;
   background: #fbf7eb;
-}
-
-.row-action-count {
-  display: inline-grid;
-  min-width: 17px;
-  height: 17px;
-  place-items: center;
-  padding: 0 4px;
-  border-radius: 9px;
-  color: #fff;
-  background: #558ca3;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
-}
-
-.row-action-dot {
-  width: 6px;
-  height: 6px;
-  margin-left: 1px;
-  border-radius: 50%;
-  background: #2c9a6b;
-  box-shadow: 0 0 0 2px rgba(44, 154, 107, 0.12);
 }
 
 .stats-grid {
@@ -3965,7 +4145,7 @@ watch(
 
 .personnel-dialog {
   display: flex;
-  width: min(820px, calc(100vw - 36px));
+  width: min(1180px, calc(100vw - 36px));
   max-height: calc(100vh - 36px);
   flex-direction: column;
 }
@@ -4006,63 +4186,177 @@ watch(
   white-space: nowrap;
 }
 
-.personnel-tabs {
+.personnel-body {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: minmax(360px, 0.9fr) minmax(520px, 1.1fr);
+  gap: 14px;
+  padding: 14px 18px;
+  overflow: hidden;
+}
+
+.personnel-bound-panel,
+.personnel-add-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+  border: 1px solid #d8e5e9;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.personnel-panel-head {
   display: flex;
   flex: 0 0 auto;
-  gap: 7px;
-  padding: 12px 18px 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-bottom: 1px solid #e0eaed;
+  background: #f6fafb;
 }
 
-.personnel-tabs button {
-  display: inline-flex;
-  height: 34px;
+.personnel-panel-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.personnel-panel-head strong {
+  color: #29464e;
+  font-weight: 650;
+}
+
+.personnel-panel-head small {
+  color: #7a8b91;
+  line-height: 1.45;
+}
+
+.personnel-panel-head > span {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 11px;
+  color: #52727c;
+  background: #e7f1f4;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.personnel-bound-groups {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  overflow: auto;
+  background: #f8fbfc;
+}
+
+.personnel-bound-group {
+  overflow: hidden;
+  border: 1px solid #dbe7ea;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.personnel-bound-group > header {
+  display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 11px;
-  border: 1px solid #cfdee2;
-  border-radius: 4px;
-  color: #526970;
-  background: #f8fbfc;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 9px 11px;
+  border-bottom: 1px solid #e3ecef;
+  color: #466069;
+  background: #f3f8f9;
 }
 
-.personnel-tabs button > span {
-  display: inline-grid;
-  min-width: 18px;
-  height: 18px;
-  place-items: center;
-  padding: 0 4px;
-  border-radius: 9px;
-  color: #59747c;
-  background: #e5eef0;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
-}
-
-.personnel-tabs button.is-active {
-  border-color: var(--water-primary);
-  color: #fff;
-  background: var(--water-primary);
-}
-
-.personnel-tabs button.is-active > span {
+.personnel-bound-group > header svg {
   color: var(--water-primary);
-  background: #fff;
+  font-size: 15px;
+}
+
+.personnel-bound-group > header strong {
+  font-weight: 650;
+}
+
+.personnel-bound-group > header span {
+  margin-left: auto;
+  color: #7c8d93;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 12px !important;
+}
+
+.personnel-selected-row {
+  display: grid;
+  min-height: 55px;
+  grid-template-columns: 34px minmax(0, 1fr) auto 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #edf2f4;
+}
+
+.personnel-selected-row:last-child {
+  border-bottom: 0;
+}
+
+.personnel-role-tag {
+  padding: 3px 7px;
+  border-radius: 10px;
+  font-size: 12px !important;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.personnel-role-tag.is-chief {
+  color: #176d7f;
+  background: #e2f2f5;
+}
+
+.personnel-role-tag.is-patrol {
+  color: #356b98;
+  background: #e8f1fa;
+}
+
+.personnel-remove-action {
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid #e5cccc;
+  border-radius: 4px;
+  color: #a34848;
+  background: #fff8f8;
+  font-size: 12px !important;
+}
+
+.personnel-remove-action:hover {
+  border-color: #ca8c8c;
+  background: #fff1f1;
+}
+
+.personnel-group-empty {
+  display: grid;
+  min-height: 78px;
+  place-items: center;
+  color: #89999f;
+  background: #fbfdfe;
 }
 
 .personnel-toolbar {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 11px 18px;
+  padding: 10px 12px;
 }
 
 .personnel-toolbar label {
   display: flex;
-  width: min(360px, 100%);
+  width: 100%;
   height: 34px;
   align-items: center;
   gap: 6px;
@@ -4080,53 +4374,35 @@ watch(
   outline: 0;
   color: #30484f;
   background: transparent;
-  font-size: 11px;
-}
-
-.personnel-toolbar > span {
-  color: #87969b;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .personnel-user-list {
-  min-height: 250px;
   flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  margin: 0 18px 14px;
+  margin: 0 12px 12px;
   border: 1px solid #dbe7ea;
   border-radius: 4px;
 }
 
 .personnel-user-option {
   display: grid;
-  grid-template-columns: 18px 34px minmax(0, 1fr) 105px 105px;
+  min-height: 56px;
+  grid-template-columns: 34px minmax(120px, 1fr) 92px auto;
   align-items: center;
   gap: 9px;
-  min-height: 56px;
   padding: 8px 11px;
   border-bottom: 1px solid #e6edef;
   background: #fff;
-  cursor: pointer;
 }
 
 .personnel-user-option:last-child {
   border-bottom: 0;
 }
 
-.personnel-user-option:hover,
-.personnel-user-option.is-selected {
-  background: #f1f9fa;
-}
-
-.personnel-user-option.is-selected {
-  box-shadow: inset 3px 0 var(--water-primary);
-}
-
-.personnel-user-option > input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--water-primary);
+.personnel-user-option:hover {
+  background: #f7fbfc;
 }
 
 .personnel-avatar {
@@ -4162,8 +4438,7 @@ watch(
   white-space: nowrap;
 }
 
-.personnel-user-account,
-.personnel-user-phone {
+.personnel-user-account {
   overflow: hidden;
   color: #61777e;
   font-family: "Cascadia Mono", "Consolas", monospace;
@@ -4172,12 +4447,40 @@ watch(
   white-space: nowrap;
 }
 
+.personnel-add-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.personnel-add-actions button {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid #bcd5dd;
+  border-radius: 4px;
+  color: #176d7f;
+  background: #f2fafb;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.personnel-add-actions button:last-child {
+  border-color: #c4d6e8;
+  color: #356b98;
+  background: #f2f7fc;
+}
+
+.personnel-add-actions button:hover {
+  border-color: var(--water-primary);
+  background: #e8f6f8;
+}
+
 .personnel-empty {
   display: grid;
-  min-height: 180px;
+  min-height: 190px;
   place-items: center;
   color: #88989e;
-  font-size: 10px;
 }
 
 .personnel-foot {
@@ -4275,11 +4578,41 @@ watch(
   font-weight: 600;
 }
 
+.public-sign-region {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.public-sign-region > span {
+  color: #53666d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.public-sign-region-grid {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.public-sign-region-grid label {
+  gap: 4px;
+}
+
+.public-sign-region-grid label > span {
+  color: #6d7f86;
+  font-weight: 500;
+}
+
 .public-sign-form b {
   color: var(--water-danger);
 }
 
-.public-sign-form input {
+.public-sign-form input,
+.public-sign-form select {
   width: 100%;
   height: 34px;
   padding: 0 9px;
@@ -4291,9 +4624,16 @@ watch(
   font-size: 11px;
 }
 
-.public-sign-form input:focus {
+.public-sign-form input:focus,
+.public-sign-form select:focus {
   border-color: var(--water-primary);
   box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.07);
+}
+
+.public-sign-form select:disabled {
+  color: #5f747b;
+  background: #edf5f7;
+  opacity: 1;
 }
 
 .public-sign-image {
@@ -4533,16 +4873,37 @@ watch(
     min-height: 340px;
   }
 
-  .personnel-user-option {
-    grid-template-columns: 18px 34px minmax(0, 1fr) 100px;
+  .personnel-body {
+    align-content: start;
+    grid-template-columns: 1fr;
+    grid-auto-rows: max-content;
+    overflow: auto;
   }
 
-  .personnel-user-phone {
-    display: none;
+  .personnel-bound-panel {
+    min-height: auto;
+    flex: none;
+  }
+
+  .personnel-add-panel {
+    min-height: 430px;
+  }
+
+  .personnel-bound-groups {
+    flex: none;
+    overflow: visible;
+  }
+
+  .personnel-user-option {
+    grid-template-columns: 34px minmax(120px, 1fr) 92px auto;
   }
 }
 
 @media (max-width: 760px) {
+  .public-sign-region-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .admin-page {
     padding: 14px 12px 16px;
   }
@@ -4676,6 +5037,17 @@ watch(
     max-width: 100%;
   }
 
+  .personnel-body {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .personnel-panel-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
   .personnel-toolbar {
     align-items: stretch;
     flex-direction: column;
@@ -4691,12 +5063,25 @@ watch(
   }
 
   .personnel-user-option {
-    grid-template-columns: 18px 32px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr);
     padding-right: 8px;
     padding-left: 8px;
   }
 
+  .personnel-add-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
   .personnel-user-account {
+    display: none;
+  }
+
+  .personnel-selected-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+
+  .personnel-role-tag {
     display: none;
   }
 
@@ -4735,6 +5120,10 @@ watch(
 }
 
 @media (max-width: 480px) {
+  .public-sign-region-grid {
+    grid-template-columns: 1fr;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
   }

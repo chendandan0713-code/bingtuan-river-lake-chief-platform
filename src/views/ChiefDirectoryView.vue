@@ -297,7 +297,7 @@ const managedWaterEntries = (chief: ChiefEntry) =>
     </div>
 
     <div v-if="detailChief" class="dialog-backdrop" @click.self="detailChief = null">
-      <div class="chief-detail-dialog" role="dialog" aria-modal="true" aria-label="河湖长信息">
+      <div class="chief-detail-dialog app-dialog" role="dialog" aria-modal="true" aria-label="河湖长信息">
         <div class="dialog-head">
           <div>
             <span>河湖长档案</span>

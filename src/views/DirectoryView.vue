@@ -16,6 +16,7 @@ import {
   reservoirEntries,
   riverEntries,
   type LakeSection,
+  type ManagementLevel,
   type ReservoirStatEntry,
   type RiverSection,
   type WaterEntry,
@@ -48,11 +49,16 @@ const riverStats = [
   { level: '连级', rivers: 1, sections: 665 },
 ]
 
-const lakeStats = {
-  total: 1,
-  sections: 2,
-  dominantLevel: '连级',
-}
+const lakeLevelDefinitions: Array<{
+  level: ManagementLevel
+  label: string
+  color: string
+}> = [
+  { level: '兵团级', label: '兵团级', color: '#00677d' },
+  { level: '师级', label: '师级', color: '#2790a5' },
+  { level: '团级', label: '团级', color: '#58a9b8' },
+  { level: '连级', label: '连级', color: '#91c6ce' },
+]
 
 const reservoirTypes: ReservoirStatEntry['topography'][] = ['山区', '平原']
 const reservoirBarColors = [
@@ -130,6 +136,46 @@ const filteredEntries = computed(() => {
     )
     return matchText && matchLevel && matchAdministrative
   })
+})
+
+const lakeStats = computed(() => {
+  const levelCounts = new Map<ManagementLevel, number>(
+    lakeLevelDefinitions.map(({ level }) => [level, 0]),
+  )
+  let sectionCount = 0
+
+  lakes.value.forEach((lake) => {
+    levelCounts.set(lake.managementLevel, (levelCounts.get(lake.managementLevel) ?? 0) + 1)
+    ;(lake.lakeSections ?? []).forEach((section) => {
+      levelCounts.set(
+        section.managementLevel,
+        (levelCounts.get(section.managementLevel) ?? 0) + 1,
+      )
+      sectionCount += 1
+    })
+  })
+
+  const total = lakes.value.length + sectionCount
+  const levels = lakeLevelDefinitions.map((definition) => ({
+    ...definition,
+    count: levelCounts.get(definition.level) ?? 0,
+  }))
+  let angle = 0
+  const segments = levels
+    .filter((item) => item.count > 0)
+    .map((item) => {
+      const start = angle
+      angle += (item.count / total) * 360
+      return `${item.color} ${start.toFixed(2)}deg ${angle.toFixed(2)}deg`
+    })
+
+  return {
+    total,
+    lakes: lakes.value.length,
+    sections: sectionCount,
+    levels,
+    background: segments.length ? `conic-gradient(${segments.join(', ')})` : '#e5eef1',
+  }
 })
 
 const filteredReservoirDirectoryEntries = computed(() => {
@@ -584,28 +630,32 @@ const exportDirectory = () => {
           <header class="metric-chart-head">
             <div>
               <small>湖泊与湖片统计</small>
-              <span>{{ lakeStats.total }} 个湖泊 · {{ lakeStats.sections }} 个湖片</span>
+              <span>{{ lakeStats.lakes }} 个湖泊 · {{ lakeStats.sections }} 个湖片</span>
             </div>
-            <strong>{{ lakeStats.total }}<em>个</em></strong>
+            <strong>{{ lakeStats.total }}<em>项</em></strong>
           </header>
 
           <div class="lake-chart-wrap">
-            <div class="lake-donut">
+            <div
+              class="lake-donut"
+              :style="{ background: lakeStats.background }"
+              aria-label="按管理级别统计湖泊与湖片"
+            >
               <div class="donut-center">
                 <strong>{{ lakeStats.total }}</strong>
-                <span>个湖泊</span>
+                <span>湖泊与湖片</span>
               </div>
             </div>
             <div class="lake-legend">
-              <span class="lake-legend-item">
-                <i class="legend-dot lake-dot"></i>
-                {{ lakeStats.total }} 个湖泊
+              <span
+                v-for="item in lakeStats.levels"
+                :key="item.level"
+                class="lake-legend-item"
+              >
+                <i class="legend-dot" :style="{ backgroundColor: item.color }"></i>
+                <b>{{ item.label }}</b>
+                <strong>{{ item.count }}</strong>
               </span>
-              <span class="lake-legend-item">
-                <i class="legend-dot lake-section-dot"></i>
-                {{ lakeStats.sections }} 个湖片
-              </span>
-              <strong>{{ lakeStats.dominantLevel }}</strong>
             </div>
           </div>
 
@@ -1080,7 +1130,7 @@ const exportDirectory = () => {
       :aria-label="previewImage.title"
       @click.self="previewImage = null"
     >
-      <div class="image-preview-dialog">
+      <div class="image-preview-dialog app-dialog">
         <button
           type="button"
           class="image-preview-close"
@@ -1306,10 +1356,6 @@ const exportDirectory = () => {
   place-items: center;
   justify-self: center;
   border-radius: 50%;
-  background: conic-gradient(
-    rgba(47, 138, 245, 0.76) 0 120deg,
-    rgba(82, 196, 26, 0.68) 120deg 360deg
-  );
   box-shadow: 0 7px 18px rgba(47, 138, 245, 0.1);
 }
 
@@ -1344,19 +1390,21 @@ const exportDirectory = () => {
 }
 
 .lake-legend {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 7px;
+  align-items: center;
+  gap: 7px 10px;
   color: #5d6d74;
   font-size: 9px;
 }
 
 .lake-legend-item {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
   gap: 5px;
+  min-width: 0;
 }
 
 .legend-dot {
@@ -1365,20 +1413,22 @@ const exportDirectory = () => {
   border-radius: 50%;
 }
 
-.lake-dot {
-  background: rgba(47, 138, 245, 0.76);
+.lake-legend-item b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lake-section-dot {
-  background: rgba(82, 196, 26, 0.68);
-}
-
-.lake-legend strong {
-  padding: 2px 7px;
-  border-radius: 10px;
-  color: #367e2a;
-  background: rgba(82, 196, 26, 0.1);
+.lake-legend-item strong {
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  color: #365b65;
+  background: #edf5f7;
+  font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 9px;
+  text-align: center;
 }
 
 .reservoir-stat-controls {

@@ -1,6 +1,8 @@
+import { nextTick } from 'vue'
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import MobileAppLayout from '@/layouts/MobileAppLayout.vue'
 import AdminManagementView from '@/views/admin/AdminManagementView.vue'
 import AdminPlaceholderView from '@/views/admin/AdminPlaceholderView.vue'
 import ChiefDirectoryView from '@/views/ChiefDirectoryView.vue'
@@ -8,6 +10,14 @@ import DirectoryView from '@/views/DirectoryView.vue'
 import OverviewView from '@/views/OverviewView.vue'
 import PatrolTaskView from '@/views/PatrolTaskView.vue'
 import RiverProjectView from '@/views/RiverProjectView.vue'
+import MobileDirectoryView from '@/views/mobile/MobileDirectoryView.vue'
+import MobileHomeView from '@/views/mobile/MobileHomeView.vue'
+import MobileLoginView from '@/views/mobile/MobileLoginView.vue'
+import MobileMessagesView from '@/views/mobile/MobileMessagesView.vue'
+import MobilePatrolStatsView from '@/views/mobile/MobilePatrolStatsView.vue'
+import MobilePatrolView from '@/views/mobile/MobilePatrolView.vue'
+import MobileProfileView from '@/views/mobile/MobileProfileView.vue'
+import { hasMobileSession } from '@/utils/mobileSession'
 
 const router = createRouter({
   history: import.meta.env.PROD
@@ -128,15 +138,93 @@ const router = createRouter({
       ],
     },
     {
+      path: '/mobile',
+      component: MobileAppLayout,
+      redirect: '/mobile/home',
+      children: [
+        {
+          path: 'login',
+          name: 'mobile-login',
+          component: MobileLoginView,
+          meta: { title: '账号登录', hideTabbar: true },
+        },
+        {
+          path: 'home',
+          name: 'mobile-home',
+          component: MobileHomeView,
+          meta: { title: '首页', mobileTab: 'home' },
+        },
+        {
+          path: 'messages',
+          name: 'mobile-messages',
+          component: MobileMessagesView,
+          meta: { title: '消息', mobileTab: 'messages' },
+        },
+        {
+          path: 'profile',
+          name: 'mobile-profile',
+          component: MobileProfileView,
+          meta: { title: '我的', mobileTab: 'profile' },
+        },
+        {
+          path: 'directory',
+          name: 'mobile-directory',
+          component: MobileDirectoryView,
+          meta: { title: '河湖库名录', mobileTab: 'home' },
+        },
+        {
+          path: 'patrol',
+          name: 'mobile-patrol',
+          component: MobilePatrolView,
+          meta: { title: '河湖巡河', mobileTab: 'home' },
+        },
+        {
+          path: 'patrol-stats',
+          name: 'mobile-patrol-stats',
+          component: MobilePatrolStatsView,
+          meta: { title: '巡河统计', mobileTab: 'home' },
+        },
+      ],
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/overview',
     },
   ],
 })
 
-router.afterEach((to) => {
+router.afterEach(async (to) => {
   const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : '综合管理'
-  document.title = `${pageTitle} - 新疆生产建设兵团河湖长制综合管理信息平台`
+  document.title = to.path.startsWith('/mobile')
+    ? `${pageTitle} - 兵团河湖长制移动端`
+    : `${pageTitle} - 新疆生产建设兵团河湖长制综合管理信息平台`
+
+  if (to.path.startsWith('/mobile')) {
+    await nextTick()
+    document
+      .querySelectorAll<HTMLElement>('.mobile-page-scroll')
+      .forEach((element) => {
+        element.scrollTop = 0
+      })
+  }
+})
+
+router.beforeEach((to) => {
+  if (!to.path.startsWith('/mobile')) return true
+
+  const authenticated = hasMobileSession()
+  if (to.path === '/mobile/login') {
+    return authenticated ? '/mobile/home' : true
+  }
+
+  if (!authenticated) {
+    return {
+      path: '/mobile/login',
+      query: { redirect: to.fullPath },
+    }
+  }
+
+  return true
 })
 
 export default router

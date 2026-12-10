@@ -725,7 +725,7 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="issueDialogOpen" class="dialog-backdrop" @click.self="closeDialog('issue')">
-      <div class="task-dialog issue-dialog" role="dialog" aria-modal="true" aria-label="下发巡河巡湖任务">
+      <div class="task-dialog issue-dialog app-dialog" role="dialog" aria-modal="true" aria-label="下发巡河巡湖任务">
         <header class="dialog-head">
           <div>
             <span>巡河巡湖任务调度</span>
@@ -793,7 +793,7 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="detailDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('detail')">
-      <div class="task-dialog detail-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle">
+      <div class="task-dialog detail-dialog app-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle">
         <header class="detail-hero">
           <div>
             <span class="detail-code">{{ activeTask.id }}</span>
@@ -901,7 +901,7 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="historyDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('history')">
-      <div class="task-dialog history-dialog" role="dialog" aria-modal="true" aria-label="任务操作记录">
+      <div class="task-dialog history-dialog app-dialog" role="dialog" aria-modal="true" aria-label="任务操作记录">
         <header class="dialog-head">
           <div>
             <span>{{ activeTask.id }}</span>
@@ -939,7 +939,7 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="reportDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('report')">
-      <div class="task-dialog report-dialog" role="dialog" aria-modal="true" aria-label="上传任务执行情况">
+      <div class="task-dialog report-dialog app-dialog" role="dialog" aria-modal="true" aria-label="上传任务执行情况">
         <header class="dialog-head">
           <div>
             <span>移动端任务执行</span>

@@ -581,7 +581,7 @@ const conclusionClass = (conclusion: ApprovalConclusion) => {
     </div>
 
     <div v-if="dialogOpen" class="project-dialog-backdrop" @click.self="closeDialog">
-      <section class="project-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle">
+      <section class="project-dialog app-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle">
         <header class="project-dialog-head">
           <div>
             <span>{{ dialogMode === 'view' ? '项目档案' : '项目信息登记' }}</span>
@@ -712,7 +712,7 @@ const conclusionClass = (conclusion: ApprovalConclusion) => {
     </div>
 
     <div v-if="pendingDelete" class="project-dialog-backdrop" @click.self="pendingDelete = null">
-      <section class="project-confirm-dialog" role="alertdialog" aria-modal="true" aria-label="删除涉河项目">
+      <section class="project-confirm-dialog app-dialog" role="alertdialog" aria-modal="true" aria-label="删除涉河项目">
         <h2>确认删除该项目？</h2>
         <p>{{ pendingDelete.name }}</p>
         <div class="project-confirm-actions">

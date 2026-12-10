@@ -1,0 +1,50 @@
+/*
+ * Shared typography contract for application dialogs.
+ * Add the `app-dialog` class to every new dialog container.
+ */
+.app-dialog {
+  --app-dialog-title-size: 16px;
+  --app-dialog-body-size: 14px;
+  --app-dialog-small-size: 12px;
+  font-size: var(--app-dialog-body-size) !important;
+}
+
+.app-dialog :is(div, section, header, footer, nav, form, label, p, span, strong, b, em, i, small, dt, dd, ul, li, table, thead, tbody, tr, th, td, input, select, textarea, button, a) {
+  font-size: var(--app-dialog-body-size) !important;
+}
+
+.app-dialog h2 {
+  font-size: var(--app-dialog-title-size) !important;
+  line-height: 1.35;
+}
+
+.app-dialog small,
+.app-dialog em,
+.app-dialog .dialog-head span,
+.app-dialog .project-dialog-head span,
+.app-dialog .notice-board-head span,
+.app-dialog .detail-code,
+.app-dialog .detail-tags span,
+.app-dialog .section-title > span,
+.app-dialog .report-meta,
+.app-dialog .report-meta span,
+.app-dialog .history-summary small,
+.app-dialog .timeline-item span,
+.app-dialog .timeline-card small,
+.app-dialog .project-form-error,
+.app-dialog .river-form-section-head small,
+.app-dialog .river-form-section-head > span,
+.app-dialog .river-point-panel > header small,
+.app-dialog .river-map-status,
+.app-dialog .river-map-tip,
+.app-dialog .personnel-river-context small,
+.app-dialog .personnel-river-context > span,
+.app-dialog .personnel-toolbar > span,
+.app-dialog .personnel-user-copy small,
+.app-dialog .personnel-user-account,
+.app-dialog .personnel-foot > span,
+.app-dialog .public-sign-context small,
+.app-dialog .public-sign-map > header small,
+.app-dialog .public-sign-map > header span {
+  font-size: var(--app-dialog-small-size) !important;
+}

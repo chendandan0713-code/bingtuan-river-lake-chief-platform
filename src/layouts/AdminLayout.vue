@@ -17,6 +17,7 @@ import {
   MenuFoldIcon,
   MenuUnfoldIcon,
   MenuIcon,
+  MobileIcon,
   SystemLogIcon,
   SystemSettingIcon,
   UserIcon,
@@ -218,6 +219,15 @@ onBeforeUnmount(() => {
         <button type="button" class="platform-link" @click="returnToPlatform">
           <MapInformationIcon />
           返回一张图
+        </button>
+        <button
+          type="button"
+          class="prototype-mobile-link"
+          title="原型阶段快速进入移动端"
+          @click="router.push('/mobile/home')"
+        >
+          <MobileIcon />
+          <span>移动端</span>
         </button>
         <div class="admin-account">
           <span>陈</span>
@@ -516,6 +526,31 @@ onBeforeUnmount(() => {
 .platform-link:hover {
   border-color: var(--water-primary);
   color: var(--water-primary);
+  background: #fff;
+}
+
+.prototype-mobile-link {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px dashed #79aeb9;
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: #eef8fa;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prototype-mobile-link svg {
+  font-size: 15px;
+}
+
+.prototype-mobile-link:hover {
+  border-style: solid;
+  border-color: var(--water-primary);
   background: #fff;
 }
 
@@ -932,6 +967,16 @@ onBeforeUnmount(() => {
 
   .brand-mark,
   .platform-link {
+    display: none;
+  }
+
+  .prototype-mobile-link {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .prototype-mobile-link span {
     display: none;
   }
 
