@@ -28,10 +28,16 @@ interface DirectoryItem {
   metricValue: string
   chief: string
   description: string
+  parentRiver?: string
 }
 
+const riverSectionCount = riverEntries.reduce(
+  (total, item) => total + (item.profile?.sections.length || 1),
+  0,
+)
+
 const tabs: Array<{ key: DirectoryType; label: string; icon: Component; count: number }> = [
-  { key: '河流', label: '河流', icon: MapIcon, count: riverEntries.length },
+  { key: '河流', label: '河流', icon: MapIcon, count: riverSectionCount },
   { key: '湖泊', label: '湖泊', icon: EarthIcon, count: lakeEntries.length },
   { key: '水库', label: '水库', icon: DataBaseIcon, count: reservoirEntries.length },
 ]
@@ -43,18 +49,39 @@ const visibleCount = ref(20)
 
 const directoryItems = computed<DirectoryItem[]>(() => {
   if (activeType.value === '河流') {
-    return riverEntries.map((item) => ({
-      id: item.id,
-      type: '河流',
-      name: item.name,
-      code: item.sectionCode,
-      level: item.managementLevel,
-      division: item.division,
-      metricLabel: '河段长度',
-      metricValue: item.length,
-      chief: item.chief,
-      description: item.profile?.status || `${item.name}${item.sectionName || ''}责任河段。`,
-    }))
+    return riverEntries.flatMap((item) => {
+      const sections = item.profile?.sections ?? []
+
+      if (!sections.length) {
+        return [{
+          id: item.id,
+          type: '河流' as const,
+          name: item.name,
+          code: item.code,
+          level: item.managementLevel,
+          division: item.division,
+          metricLabel: '河段长度',
+          metricValue: item.length,
+          chief: item.chief,
+          description: `${item.name}${item.sectionName || ''}责任河段。`,
+          parentRiver: item.name,
+        }]
+      }
+
+      return sections.map((section) => ({
+        id: section.id,
+        type: '河流' as const,
+        name: section.name,
+        code: section.sectionCode,
+        level: section.managementLevel,
+        division: item.division,
+        metricLabel: '河段长度',
+        metricValue: section.length,
+        chief: section.chief,
+        description: `所属河流为${item.name}，${item.profile?.status || `${item.name}纳入兵团河湖长制管理。`}`,
+        parentRiver: item.name,
+      }))
+    })
   }
 
   if (activeType.value === '湖泊') {
@@ -90,7 +117,14 @@ const filteredItems = computed(() => {
   const normalizedKeyword = keyword.value.trim().toLowerCase()
   if (!normalizedKeyword) return directoryItems.value
   return directoryItems.value.filter((item) =>
-    [item.name, item.code, item.division, item.chief]
+    [
+      item.name,
+      item.code,
+      item.division,
+      item.chief,
+      item.parentRiver,
+    ]
+      .filter(Boolean)
       .join(' ')
       .toLowerCase()
       .includes(normalizedKeyword),
@@ -161,38 +195,49 @@ watch([activeType, keyword], () => {
 
     <div class="mobile-page-scroll directory-scroll">
       <div class="directory-summary">
-        <span>当前显示 {{ filteredItems.length }} 条{{ activeType }}记录</span>
+        <span>
+          当前显示 {{ filteredItems.length }} 条{{ activeType === '河流' ? '河段' : activeType }}记录
+        </span>
         <strong>名录版本 BT-2026.12</strong>
       </div>
 
       <div v-if="displayedItems.length" class="directory-list">
-        <button
+        <article
           v-for="item in displayedItems"
           :key="item.id"
-          type="button"
-          class="directory-item"
-          @click="selectedItem = item"
+          class="directory-card"
         >
-          <span class="directory-type-icon" :class="`type-${item.type}`">
-            <MapIcon v-if="item.type === '河流'" />
-            <EarthIcon v-else-if="item.type === '湖泊'" />
-            <DataBaseIcon v-else />
-          </span>
-          <span class="directory-item-copy">
-            <span class="directory-item-title">
-              <strong>{{ item.name }}</strong>
-              <i class="mobile-level-badge" :class="levelClass(item.level)">
-                {{ item.level }}
-              </i>
+          <button
+            type="button"
+            class="directory-item"
+            @click="selectedItem = item"
+          >
+            <span class="directory-type-icon" :class="`type-${item.type}`">
+              <MapIcon v-if="item.type === '河流'" />
+              <EarthIcon v-else-if="item.type === '湖泊'" />
+              <DataBaseIcon v-else />
             </span>
-            <small>{{ item.code }}</small>
-            <span>
-              <em>{{ item.division }}</em>
-              <b>{{ item.metricLabel }} {{ item.metricValue }}</b>
+            <span class="directory-item-copy">
+              <span class="directory-item-title">
+                <strong>{{ item.name }}</strong>
+                <i class="mobile-level-badge" :class="levelClass(item.level)">
+                  {{ item.level }}
+                </i>
+              </span>
+              <small>{{ item.code }}</small>
+              <span class="directory-item-meta">
+                <em v-if="item.parentRiver">所属河流 {{ item.parentRiver }}</em>
+                <em v-else>{{ item.division }}</em>
+                <b>{{ item.metricLabel }} {{ item.metricValue }}</b>
+              </span>
+              <span v-if="item.parentRiver" class="directory-item-submeta">
+                <em>行政区划 {{ item.division }}</em>
+                <b>河段长 {{ item.chief }}</b>
+              </span>
             </span>
-          </span>
-          <ChevronRightIcon />
-        </button>
+            <ChevronRightIcon />
+          </button>
+        </article>
       </div>
 
       <div v-else class="mobile-empty-state">

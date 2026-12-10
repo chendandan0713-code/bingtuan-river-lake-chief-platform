@@ -106,8 +106,8 @@ const createInitialTasks = (): PatrolTask[] => [
         id: 'log-007-1',
         time: '2026-12-08 09:30',
         operator: '兵团河长办',
-        action: '任务下发',
-        detail: '任务下发给陈志远，要求 2026-12-11 18:00 前完成。',
+        action: '工单下发',
+        detail: '工单下发给陈志远，要求 2026-12-11 18:00 前完成。',
       },
     ],
   },
@@ -128,8 +128,8 @@ const createInitialTasks = (): PatrolTask[] => [
         id: 'log-006-1',
         time: '2026-12-08 16:10',
         operator: '兵团河长办',
-        action: '任务下发',
-        detail: '任务下发给王海涛，要求 2026-12-13 18:00 前完成。',
+        action: '工单下发',
+        detail: '工单下发给王海涛，要求 2026-12-13 18:00 前完成。',
       },
     ],
   },
@@ -166,8 +166,8 @@ const createInitialTasks = (): PatrolTask[] => [
         id: 'log-005-1',
         time: '2026-12-07 11:45',
         operator: '第一师河长办',
-        action: '任务下发',
-        detail: '任务下发给李建军，要求 2026-12-10 17:30 前完成。',
+        action: '工单下发',
+        detail: '工单下发给李建军，要求 2026-12-10 17:30 前完成。',
       },
     ],
   },
@@ -198,7 +198,7 @@ const createInitialTasks = (): PatrolTask[] => [
         time: '2026-12-07 14:40',
         operator: '王海涛',
         action: '完成上报',
-        detail: '任务进度更新为 100%，复核结论为整改完成。',
+        detail: '工单进度更新为 100%，复核结论为整改完成。',
       },
       {
         id: 'log-004-2',
@@ -211,8 +211,8 @@ const createInitialTasks = (): PatrolTask[] => [
         id: 'log-004-1',
         time: '2026-12-04 09:20',
         operator: '第二师河长办',
-        action: '任务下发',
-        detail: '任务下发给王海涛，要求 2026-12-07 16:00 前完成。',
+        action: '工单下发',
+        detail: '工单下发给王海涛，要求 2026-12-07 16:00 前完成。',
       },
     ],
   },
@@ -249,8 +249,8 @@ const createInitialTasks = (): PatrolTask[] => [
         id: 'log-003-1',
         time: '2026-12-05 10:00',
         operator: '第十师河长办',
-        action: '任务下发',
-        detail: '任务下发给赵刚，要求 2026-12-08 18:00 前完成。',
+        action: '工单下发',
+        detail: '工单下发给赵刚，要求 2026-12-08 18:00 前完成。',
       },
     ],
   },
@@ -281,14 +281,14 @@ const createInitialTasks = (): PatrolTask[] => [
         time: '2026-12-06 15:30',
         operator: '周立强',
         action: '完成上报',
-        detail: '任务进度更新为 100%，渠首闸口运行正常。',
+        detail: '工单进度更新为 100%，渠首闸口运行正常。',
       },
       {
         id: 'log-002-1',
         time: '2026-12-03 15:20',
         operator: '第八师河长办',
-        action: '任务下发',
-        detail: '任务下发给周立强，要求 2026-12-06 17:00 前完成。',
+        action: '工单下发',
+        detail: '工单下发给周立强，要求 2026-12-06 17:00 前完成。',
       },
     ],
   },
@@ -356,7 +356,7 @@ const statusCards = computed(() => {
   const definitions: Array<{ status: TaskStatus; note: string; icon: 'task' | 'mobile' | 'check' | 'history' }> = [
     { status: '待执行', note: '已下发待开始', icon: 'task' },
     { status: '执行中', note: '移动端持续更新', icon: 'mobile' },
-    { status: '已完成', note: '已形成任务闭环', icon: 'check' },
+    { status: '已完成', note: '已形成工单闭环', icon: 'check' },
     { status: '已逾期', note: '超过执行期限', icon: 'history' },
   ]
   return definitions.map((item) => ({
@@ -384,7 +384,7 @@ const currentExecutor = computed(() =>
   executors.find((executor) => executor.name === issueForm.executor),
 )
 
-const dialogTitle = computed(() => activeTask.value?.name ?? '任务详情')
+const dialogTitle = computed(() => activeTask.value?.name ?? '工单详情')
 
 watch(
   () => issueForm.type,
@@ -446,7 +446,7 @@ const closeDialog = (mode: 'issue' | 'detail' | 'history' | 'report') => {
 
 const issueTask = () => {
   if (!issueForm.name.trim()) {
-    showToast('请填写任务名称')
+    showToast('请填写工单名称')
     return
   }
   if (!issueForm.target) {
@@ -458,7 +458,7 @@ const issueTask = () => {
     return
   }
   if (!issueForm.requirement.trim()) {
-    showToast('请填写任务要求')
+    showToast('请填写工单要求')
     return
   }
 
@@ -481,8 +481,8 @@ const issueTask = () => {
         id: `log-${Date.now()}`,
         time: now,
         operator: '兵团河长办',
-        action: '任务下发',
-        detail: `任务下发给${issueForm.executor}，要求 ${formatDeadline(issueForm.deadline)} 前完成。`,
+        action: '工单下发',
+        detail: `工单下发给${issueForm.executor}，要求 ${formatDeadline(issueForm.deadline)} 前完成。`,
       },
     ],
   }
@@ -490,7 +490,7 @@ const issueTask = () => {
   nextTaskSerial.value += 1
   tasks.value.unshift(task)
   issueDialogOpen.value = false
-  showToast('巡河（湖）任务已下发')
+  showToast('巡河（湖）工单已下发')
 }
 
 const handlePhotoChange = (event: Event) => {
@@ -534,7 +534,7 @@ const submitReport = () => {
     detail: `上报执行进度 ${progress}%，问题类型：${reportForm.issue}，上传现场图片 ${reportForm.photoNames.length} 张。`,
   })
   reportDialogOpen.value = false
-  showToast(progress >= 100 ? '任务执行情况已上报，任务已完成' : '任务执行情况已上报')
+  showToast(progress >= 100 ? '工单执行情况已上报，工单已完成' : '工单执行情况已上报')
 }
 
 const resetFilters = () => {
@@ -552,20 +552,20 @@ const selectStatus = (status: TaskStatus) => {
   <section class="patrol-page">
     <header class="page-head">
       <div>
-        <span class="eyebrow">巡河巡湖 / 巡河（湖）任务</span>
+        <span class="eyebrow">巡河巡湖 / 巡河（湖）工单</span>
         <div class="title-line">
-          <h1>巡河（湖）任务</h1>
-          <span class="title-note">兵团河湖巡查任务调度</span>
+          <h1>巡河（湖）工单</h1>
+          <span class="title-note">兵团河湖巡查工单调度</span>
         </div>
       </div>
       <div class="head-actions">
         <span class="completion-note">
           <CheckCircleIcon />
-          任务完成率 <strong>{{ completionRate }}%</strong>
+          工单完成率 <strong>{{ completionRate }}%</strong>
         </span>
         <button type="button" class="primary-action" @click="openIssueDialog">
           <TaskAddIcon />
-          下发任务
+          下发工单
         </button>
       </div>
     </header>
@@ -598,8 +598,8 @@ const selectStatus = (status: TaskStatus) => {
         <div class="view-title">
           <span class="view-icon"><TaskIcon /></span>
           <div>
-            <strong>任务列表</strong>
-            <small>当前展示 {{ filteredTasks.length }} / {{ tasks.length }} 项任务</small>
+            <strong>工单列表</strong>
+            <small>当前展示 {{ filteredTasks.length }} / {{ tasks.length }} 项工单</small>
           </div>
         </div>
         <div class="filter-actions">
@@ -608,16 +608,16 @@ const selectStatus = (status: TaskStatus) => {
             <input
               v-model="searchText"
               type="search"
-              placeholder="搜索任务名称、河湖或执行人..."
-              aria-label="搜索巡河巡湖任务"
+              placeholder="搜索工单名称、河湖或执行人..."
+              aria-label="搜索巡河巡湖工单"
             />
           </label>
-          <select v-model="typeFilter" aria-label="按任务类型筛选">
+          <select v-model="typeFilter" aria-label="按工单类型筛选">
             <option>全部类型</option>
             <option>巡河</option>
             <option>巡湖</option>
           </select>
-          <select v-model="statusFilter" aria-label="按任务状态筛选">
+          <select v-model="statusFilter" aria-label="按工单状态筛选">
             <option>全部状态</option>
             <option>待执行</option>
             <option>执行中</option>
@@ -633,8 +633,8 @@ const selectStatus = (status: TaskStatus) => {
           <thead>
             <tr>
               <th class="task-index">序号</th>
-              <th>任务编号</th>
-              <th>任务名称</th>
+              <th>工单编号</th>
+              <th>工单名称</th>
               <th>类型</th>
               <th>目标河湖</th>
               <th>责任人</th>
@@ -712,35 +712,35 @@ const selectStatus = (status: TaskStatus) => {
               </td>
             </tr>
             <tr v-if="!filteredTasks.length">
-              <td colspan="10" class="empty-table">未找到匹配的巡河（湖）任务</td>
+              <td colspan="10" class="empty-table">未找到匹配的巡河（湖）工单</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <footer class="table-footer">
-        <span>任务记录：下发、执行、移动端上报全过程留痕</span>
+        <span>工单记录：下发、执行、移动端上报全过程留痕</span>
         <span>数据更新时间：2026-12-09 14:20</span>
       </footer>
     </div>
 
     <div v-if="issueDialogOpen" class="dialog-backdrop" @click.self="closeDialog('issue')">
-      <div class="task-dialog issue-dialog app-dialog" role="dialog" aria-modal="true" aria-label="下发巡河巡湖任务">
+      <div class="task-dialog issue-dialog app-dialog" role="dialog" aria-modal="true" aria-label="下发巡河巡湖工单">
         <header class="dialog-head">
           <div>
-            <span>巡河巡湖任务调度</span>
-            <h2>下发任务</h2>
+            <span>巡河巡湖工单调度</span>
+            <h2>下发工单</h2>
           </div>
           <button type="button" aria-label="关闭" @click="closeDialog('issue')"><CloseIcon /></button>
         </header>
 
         <div class="issue-form">
           <label class="full-field">
-            <span>任务名称 <b>*</b></span>
-            <input v-model="issueForm.name" placeholder="请输入任务名称" />
+            <span>工单名称 <b>*</b></span>
+            <input v-model="issueForm.name" placeholder="请输入工单名称" />
           </label>
           <label>
-            <span>任务类型</span>
+            <span>工单类型</span>
             <select v-model="issueForm.type">
               <option>巡河</option>
               <option>巡湖</option>
@@ -767,7 +767,7 @@ const selectStatus = (status: TaskStatus) => {
             <input v-model="issueForm.deadline" type="datetime-local" />
           </label>
           <label class="full-field">
-            <span>任务要求 <b>*</b></span>
+            <span>工单要求 <b>*</b></span>
             <textarea
               v-model="issueForm.requirement"
               rows="5"
@@ -830,7 +830,7 @@ const selectStatus = (status: TaskStatus) => {
           <section class="detail-section">
             <div class="section-title">
               <TaskIcon />
-              <strong>任务要求</strong>
+              <strong>工单要求</strong>
             </div>
             <p>{{ activeTask.requirement }}</p>
           </section>
@@ -901,18 +901,18 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="historyDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('history')">
-      <div class="task-dialog history-dialog app-dialog" role="dialog" aria-modal="true" aria-label="任务操作记录">
+      <div class="task-dialog history-dialog app-dialog" role="dialog" aria-modal="true" aria-label="工单操作记录">
         <header class="dialog-head">
           <div>
             <span>{{ activeTask.id }}</span>
-            <h2>任务操作记录</h2>
+            <h2>工单操作记录</h2>
           </div>
           <button type="button" aria-label="关闭" @click="closeDialog('history')"><CloseIcon /></button>
         </header>
 
         <div class="history-summary">
           <div>
-            <small>任务名称</small>
+            <small>工单名称</small>
             <strong>{{ activeTask.name }}</strong>
           </div>
           <span class="status-tag" :class="`status-${activeTask.status}`">{{ activeTask.status }}</span>
@@ -939,10 +939,10 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="reportDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('report')">
-      <div class="task-dialog report-dialog app-dialog" role="dialog" aria-modal="true" aria-label="上传任务执行情况">
+      <div class="task-dialog report-dialog app-dialog" role="dialog" aria-modal="true" aria-label="上传工单执行情况">
         <header class="dialog-head">
           <div>
-            <span>移动端任务执行</span>
+            <span>移动端工单执行</span>
             <h2>上传执行情况</h2>
           </div>
           <button type="button" aria-label="关闭" @click="closeDialog('report')"><CloseIcon /></button>
@@ -958,7 +958,7 @@ const selectStatus = (status: TaskStatus) => {
               <span><MobileIcon /></span>
               <div>
                 <strong>巡河巡湖</strong>
-                <small>任务执行上报</small>
+                <small>工单执行上报</small>
               </div>
             </div>
             <div class="mobile-task-card">

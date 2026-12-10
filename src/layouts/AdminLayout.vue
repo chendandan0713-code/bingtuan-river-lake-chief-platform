@@ -55,8 +55,20 @@ const navGroups: AdminNavGroup[] = [
     label: '基础信息',
     icon: LayersIcon,
     children: [
-      { key: 'rivers', label: '河流管理', path: '/admin/base/rivers', icon: MapIcon },
-      { key: 'lakes', label: '湖泊管理', path: '/admin/base/lakes', icon: EarthIcon },
+      { key: 'water-rivers', label: '河流管理', path: '/admin/base/rivers', icon: MapIcon },
+      { key: 'water-lakes', label: '湖泊管理', path: '/admin/base/lakes', icon: EarthIcon },
+      {
+        key: 'river-sections',
+        label: '河段管理',
+        path: '/admin/base/river-sections',
+        icon: MapIcon,
+      },
+      {
+        key: 'lake-sections',
+        label: '湖片管理',
+        path: '/admin/base/lake-sections',
+        icon: EarthIcon,
+      },
       {
         key: 'reservoirs',
         label: '水库管理',

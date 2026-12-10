@@ -8,6 +8,7 @@ import AdminPlaceholderView from '@/views/admin/AdminPlaceholderView.vue'
 import ChiefDirectoryView from '@/views/ChiefDirectoryView.vue'
 import DirectoryView from '@/views/DirectoryView.vue'
 import OverviewView from '@/views/OverviewView.vue'
+import PatrolOperationsView from '@/views/PatrolOperationsView.vue'
 import PatrolTaskView from '@/views/PatrolTaskView.vue'
 import RiverProjectView from '@/views/RiverProjectView.vue'
 import MobileDirectoryView from '@/views/mobile/MobileDirectoryView.vue'
@@ -57,10 +58,34 @@ const router = createRouter({
           meta: { title: '涉河项目', section: '涉河项目' },
         },
         {
+          path: 'patrol/stats',
+          name: 'patrol-stats',
+          component: PatrolOperationsView,
+          meta: { title: '巡河（湖）统计', section: '巡河巡湖', patrolModule: 'stats' },
+        },
+        {
+          path: 'patrol/completion',
+          name: 'patrol-completion',
+          component: PatrolOperationsView,
+          meta: { title: '巡河（湖）情况', section: '巡河巡湖', patrolModule: 'completion' },
+        },
+        {
+          path: 'patrol/plans',
+          name: 'patrol-plan',
+          component: PatrolOperationsView,
+          meta: { title: '巡河（湖）计划', section: '巡河巡湖', patrolModule: 'plans' },
+        },
+        {
           path: 'patrol/tasks',
           name: 'patrol-task',
           component: PatrolTaskView,
-          meta: { title: '巡河（湖）任务', section: '巡河巡湖' },
+          meta: { title: '巡河（湖）工单', section: '巡河巡湖' },
+        },
+        {
+          path: 'patrol/issues',
+          name: 'patrol-issue',
+          component: PatrolOperationsView,
+          meta: { title: '巡河（湖）问题', section: '巡河巡湖', patrolModule: 'issues' },
         },
       ],
     },
@@ -115,13 +140,25 @@ const router = createRouter({
           path: 'base/rivers',
           name: 'admin-rivers',
           component: AdminManagementView,
-          meta: { title: '河流管理', section: '基础信息', module: 'rivers' },
+          meta: { title: '河流管理', section: '基础信息', module: 'water-rivers' },
         },
         {
           path: 'base/lakes',
           name: 'admin-lakes',
           component: AdminManagementView,
-          meta: { title: '湖泊管理', section: '基础信息', module: 'lakes' },
+          meta: { title: '湖泊管理', section: '基础信息', module: 'water-lakes' },
+        },
+        {
+          path: 'base/river-sections',
+          name: 'admin-river-sections',
+          component: AdminManagementView,
+          meta: { title: '河段管理', section: '基础信息', module: 'rivers' },
+        },
+        {
+          path: 'base/lake-sections',
+          name: 'admin-lake-sections',
+          component: AdminManagementView,
+          meta: { title: '湖片管理', section: '基础信息', module: 'lakes' },
         },
         {
           path: 'base/reservoirs',

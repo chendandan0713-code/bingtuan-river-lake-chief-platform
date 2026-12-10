@@ -52,7 +52,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="mobile-preview-shell">
-    <div class="mobile-device" :class="{ 'is-login': route.path === '/mobile/login' }">
+    <div
+      class="mobile-device"
+      :class="{
+        'is-login': route.path === '/mobile/login',
+        'is-mobile-home': route.path === '/mobile/home',
+      }"
+    >
       <div class="mobile-runtime-bar">
         <strong>{{ currentTime }}</strong>
         <span>兵团河湖长制</span>

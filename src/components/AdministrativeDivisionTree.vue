@@ -136,6 +136,32 @@ watch(
   { immediate: true },
 )
 
+watch(
+  selection,
+  (value) => {
+    if (!value.division) {
+      selectedNodeId.value = 'corps'
+      return
+    }
+    const nodeId = value.company
+      ? `company:${value.division}:${value.regiment}:${value.company}`
+      : value.regiment
+        ? `regiment:${value.division}:${value.regiment}`
+        : `division:${value.division}`
+    if (!findNode(divisionTree.value, nodeId)) return
+    selectedNodeId.value = nodeId
+    expandedNodeIds.value = [
+      ...new Set([
+        ...expandedNodeIds.value,
+        'corps',
+        `division:${value.division}`,
+        ...(value.regiment ? [`regiment:${value.division}:${value.regiment}`] : []),
+      ]),
+    ]
+  },
+  { deep: true },
+)
+
 const expandedIdSet = computed(() => new Set(expandedNodeIds.value))
 const searchKeyword = computed(() => searchText.value.trim().toLowerCase())
 

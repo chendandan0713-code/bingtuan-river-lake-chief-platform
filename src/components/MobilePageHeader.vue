@@ -14,9 +14,18 @@ const props = withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  back: []
+}>()
+
 const router = useRouter()
 
 const goBack = () => {
+  if (!props.backTo) {
+    emit('back')
+    return
+  }
+
   router.push(props.backTo)
 }
 </script>

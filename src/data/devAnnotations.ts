@@ -42,9 +42,11 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         title: '地图底图与河湖要素',
         selector: '.overview-view .map-viewport',
         source:
-          '卫星底图来自 src/assets/xinjiang-satellite.png；河流、湖泊、水库和专题要素来自 src/data/platform.ts 的原型数据。',
+          '卫星底图来自 src/assets/xinjiang-satellite.png；河流、湖泊、水库和专题要素来自 src/data/platform.ts 的原型数据，岸线功能区为 OverviewView.vue 中的面矢量原型。',
         points: [
           '当前缩放、平移和点位均为前端模拟，不依赖真实 GIS 服务。',
+          '岸线功能区按临水边界线与管理范围线之间的带状区域描绘，当前以浅蓝绿色面统一展示。',
+          '湖泊使用面矢量显示水域范围，并在外缘叠加河湖管理范围线。',
           '正式接入时应保留底图适配层，并统一 CGCS2000 或业务约定的坐标转换规则。',
         ],
         images: [
@@ -187,23 +189,23 @@ export const devAnnotationPages: DevAnnotationPage[] = [
   },
   {
     routeNames: ['patrol-task'],
-    title: '巡河（湖）任务',
+    title: '巡河（湖）工单',
     items: [
       {
         id: 'patrol-header',
-        title: '任务调度入口',
+        title: '工单调度入口',
         selector: '.patrol-page .page-head',
-        source: '任务完成率和下发入口由 PatrolTaskView.vue 本地任务状态计算。',
+        source: '工单完成率和下发入口由 PatrolTaskView.vue 本地工单状态计算。',
         points: [
-          '下发任务当前只更新前端状态，未与移动端进行真实同步。',
-          '正式接入应明确任务编号生成规则、签收超时和撤回机制。',
+          '下发工单当前只更新前端状态，未与移动端进行真实同步。',
+          '正式接入应明确工单编号生成规则、签收超时和撤回机制。',
         ],
       },
       {
         id: 'patrol-metrics',
         title: '状态统计卡',
         selector: '.patrol-page .status-metrics',
-        source: '待执行、执行中、已完成和已逾期数量由任务数组计算。',
+        source: '待执行、执行中、已完成和已逾期数量由工单数组计算。',
         points: [
           '统计卡点击后同时作为状态筛选项使用。',
           '状态变更需要服务端时间戳，不能依赖浏览器本地时间。',
@@ -211,18 +213,24 @@ export const devAnnotationPages: DevAnnotationPage[] = [
       },
       {
         id: 'patrol-table',
-        title: '任务列表与进度',
+        title: '工单列表与进度',
         selector: '.patrol-page .task-card',
-        source: '任务记录来自 createInitialTasks() 的原型数据。',
+        source: '工单记录来自 createInitialTasks() 的原型数据。',
         points: [
-          '详情、历史和上报弹窗均围绕当前任务对象展开。',
-          '正式版本需要将轨迹、照片、问题单和整改结果纳入同一任务链路。',
+          '详情、历史和上报弹窗均围绕当前工单对象展开。',
+          '正式版本需要将轨迹、照片、问题单和整改结果纳入同一工单链路。',
         ],
       },
     ],
   },
   {
-    routeNames: ['admin-rivers', 'admin-lakes', 'admin-reservoirs'],
+    routeNames: [
+      'admin-rivers',
+      'admin-lakes',
+      'admin-river-sections',
+      'admin-lake-sections',
+      'admin-reservoirs',
+    ],
     title: '管理后台 · 河湖库台账',
     items: [
       {
@@ -231,7 +239,8 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         selector: '.admin-page .data-list-toolbar',
         source: '查询条件和新增入口由 AdminManagementView.vue 的模块配置生成。',
         points: [
-          '河流、湖泊和水库共用列表框架，但编辑弹窗使用不同字段模型。',
+          '河流、湖泊基础档案与河段、湖片业务档案共用列表框架，但编辑弹窗使用不同字段模型。',
+          '河流、湖泊基础档案参考全国河湖基本信息调查表组织字段，并保留新增、编辑入口。',
           '正式接入需为查询条件定义接口参数和行政区划数据权限。',
         ],
       },

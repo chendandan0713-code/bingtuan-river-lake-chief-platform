@@ -306,25 +306,9 @@ const managedWaterEntries = (chief: ChiefEntry) =>
           <button type="button" aria-label="关闭" @click="detailChief = null">×</button>
         </div>
         <dl class="chief-detail-grid">
-          <div>
+          <div class="wide">
             <dt>河（湖）长名称</dt>
             <dd>{{ detailChief.name }}</dd>
-          </div>
-          <div>
-            <dt>河长编码</dt>
-            <dd class="mono">{{ detailChief.code }}</dd>
-          </div>
-          <div>
-            <dt>级别</dt>
-            <dd>{{ detailChief.level }}</dd>
-          </div>
-          <div>
-            <dt>类型</dt>
-            <dd>{{ detailChief.type }}</dd>
-          </div>
-          <div class="wide">
-            <dt>行政区划</dt>
-            <dd>{{ formatAdministrativeDivision(detailChief.region) }}</dd>
           </div>
           <div class="wide managed-water-field">
             <dt>所管辖河段/湖片</dt>
@@ -334,8 +318,8 @@ const managedWaterEntries = (chief: ChiefEntry) =>
                 <table class="managed-water-table">
                   <thead>
                     <tr>
-                      <th>河（湖）名称</th>
-                      <th>河（湖）编码</th>
+                      <th>河湖段（片）名称</th>
+                      <th>河湖段（片）编码</th>
                       <th>行政区划</th>
                     </tr>
                   </thead>

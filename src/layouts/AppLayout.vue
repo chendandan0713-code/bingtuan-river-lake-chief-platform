@@ -26,7 +26,19 @@ const isOverview = computed(() => route.name === 'overview')
 const isDirectory = computed(() => route.name === 'river-lake-directory')
 const isChiefDirectory = computed(() => route.name === 'chief-directory')
 const isRiverProject = computed(() => route.name === 'river-project')
+const isPatrolStats = computed(() => route.name === 'patrol-stats')
+const isPatrolCompletion = computed(() => route.name === 'patrol-completion')
+const isPatrolPlan = computed(() => route.name === 'patrol-plan')
 const isPatrolTask = computed(() => route.name === 'patrol-task')
+const isPatrolIssue = computed(() => route.name === 'patrol-issue')
+const isPatrolSection = computed(
+  () =>
+    isPatrolStats.value ||
+    isPatrolCompletion.value ||
+    isPatrolPlan.value ||
+    isPatrolTask.value ||
+    isPatrolIssue.value,
+)
 
 const navigate = (path: string) => {
   userMenuOpen.value = false
@@ -200,7 +212,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="nav-item nav-parent"
-              :class="{ active: isPatrolTask }"
+              :class="{ active: isPatrolSection }"
               :aria-expanded="patrolExpanded"
               @click="patrolExpanded = !patrolExpanded"
             >
@@ -213,11 +225,47 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="sub-nav-item"
+                :class="{ active: isPatrolStats }"
+                @click="navigate('/patrol/stats')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）统计</span>
+              </button>
+              <button
+                type="button"
+                class="sub-nav-item"
+                :class="{ active: isPatrolCompletion }"
+                @click="navigate('/patrol/completion')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）情况</span>
+              </button>
+              <button
+                type="button"
+                class="sub-nav-item"
+                :class="{ active: isPatrolPlan }"
+                @click="navigate('/patrol/plans')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）计划</span>
+              </button>
+              <button
+                type="button"
+                class="sub-nav-item"
                 :class="{ active: isPatrolTask }"
                 @click="navigate('/patrol/tasks')"
               >
                 <span class="sub-line"></span>
-                <span>巡河（湖）任务</span>
+                <span>巡河（湖）工单</span>
+              </button>
+              <button
+                type="button"
+                class="sub-nav-item"
+                :class="{ active: isPatrolIssue }"
+                @click="navigate('/patrol/issues')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）问题</span>
               </button>
             </div>
           </nav>
@@ -233,13 +281,13 @@ onBeforeUnmount(() => {
     <footer class="status-strip">
       <div>
         <span v-if="isOverview">中心坐标：E 86°04'52" · N 43°52'18"</span>
-        <span v-else-if="isPatrolTask">任务同步：移动端 / PC 端实时同步　任务留痕：下发 / 执行 / 上报</span>
+        <span v-else-if="isPatrolSection">巡护协同：计划编排 / 工单执行 / 问题闭环　数据同步：移动端 / PC 端</span>
         <span v-else-if="isRiverProject">项目监管：许可申请 / 批复结论 / 建设状态全流程留痕</span>
         <span v-else>名录版本：BT-2026.12　行政区划标准：兵 / 师 / 团 / 连四级编码</span>
       </div>
       <div>
         <span v-if="isOverview">坐标系：CGCS2000 / 高斯-克吕格</span>
-        <span v-else-if="isPatrolTask">数据更新时间：2026-12-09 14:20</span>
+        <span v-else-if="isPatrolSection">数据更新时间：2026-12-09 14:20</span>
         <span v-else-if="isRiverProject">台账更新时间：2026-12-09 16:40</span>
         <span v-else>数据更新时间：2026-12-08 14:20</span>
       </div>
@@ -623,6 +671,8 @@ onBeforeUnmount(() => {
   color: #5c6c73;
   background: transparent;
   font-size: 14px;
+  font-weight: 600;
+  line-height: 34px;
 }
 
 .sub-line {
@@ -641,7 +691,6 @@ onBeforeUnmount(() => {
   color: var(--water-primary);
   background: #fff;
   box-shadow: 0 3px 9px rgba(0, 103, 125, 0.07);
-  font-weight: 650;
 }
 
 .sub-nav-item.active .sub-line {

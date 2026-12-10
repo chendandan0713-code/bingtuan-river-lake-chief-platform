@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, onBeforeUnmount, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CalendarIcon,
   ChartBarIcon,
-  CheckCircleIcon,
   ChevronRightIcon,
+  ChatBubbleErrorIcon,
+  ClearIcon,
   DesktopIcon,
   MapIcon,
   NotificationIcon,
+  ScanIcon,
   TaskLocationIcon,
 } from 'tdesign-icons-vue-next'
 import { mobileAnnouncements } from '@/data/mobile'
@@ -18,18 +20,12 @@ interface WorkItem {
   title: string
   path: string
   icon: Component
-  tone: 'teal' | 'green' | 'blue'
+  tone: 'teal' | 'green' | 'blue' | 'orange'
 }
 
 const router = useRouter()
-const currentDate = computed(() =>
-  new Intl.DateTimeFormat('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-    timeZone: 'Asia/Shanghai',
-  }).format(new Date()),
-)
+const notice = ref('')
+let noticeTimer: number | undefined
 
 const workItems: WorkItem[] = [
   {
@@ -53,6 +49,27 @@ const workItems: WorkItem[] = [
     icon: ChartBarIcon,
     tone: 'blue',
   },
+  {
+    key: 'complaint',
+    title: '问题记录',
+    path: '',
+    icon: ChatBubbleErrorIcon,
+    tone: 'orange',
+  },
+  {
+    key: 'sanluan',
+    title: '清四乱',
+    path: '',
+    icon: ClearIcon,
+    tone: 'green',
+  },
+  {
+    key: 'image-review',
+    title: '图斑复核',
+    path: '',
+    icon: ScanIcon,
+    tone: 'blue',
+  },
 ]
 
 const unreadCount = computed(
@@ -65,82 +82,97 @@ const openMessages = (category?: string) => {
     query: category ? { category } : undefined,
   })
 }
+
+const openWorkItem = (item: WorkItem) => {
+  if (item.path) {
+    router.push(item.path)
+    return
+  }
+
+  notice.value = `${item.title}功能待接入`
+  if (noticeTimer) window.clearTimeout(noticeTimer)
+  noticeTimer = window.setTimeout(() => {
+    notice.value = ''
+  }, 1800)
+}
+
+onBeforeUnmount(() => {
+  if (noticeTimer) window.clearTimeout(noticeTimer)
+})
 </script>
 
 <template>
   <div class="mobile-page mobile-home-page">
     <div class="mobile-page-scroll">
-      <header class="mobile-home-header">
-        <div class="mobile-home-brand">
-          <span class="mobile-home-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-              <path d="M2 12c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2.2 5-2.1" />
-              <path d="M2 17c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2.2 5-2.1" />
-              <circle cx="12" cy="6" r="2.4" />
-            </svg>
-          </span>
-          <div>
-            <strong>兵团河湖长制</strong>
-            <small>移动工作台</small>
+      <section class="home-hero-panel">
+        <header class="mobile-home-header">
+          <div class="mobile-home-brand">
+            <span class="mobile-home-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M2 12c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2.2 5-2.1" />
+                <path d="M2 17c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2.2 5-2.1" />
+                <circle cx="12" cy="6" r="2.4" />
+              </svg>
+            </span>
+            <div>
+              <strong>兵团河湖长制</strong>
+              <small>移动工作台</small>
+            </div>
           </div>
-        </div>
-        <div class="mobile-home-actions">
-          <button
-            type="button"
-            class="mobile-admin-entry"
-            title="原型阶段快速进入管理端"
-            @click="router.push('/admin/system/users')"
-          >
-            <DesktopIcon />
-            <span>管理端</span>
-          </button>
-          <button
-            type="button"
-            class="mobile-icon-button home-notification"
-            aria-label="查看消息"
-            @click="openMessages()"
-          >
-            <NotificationIcon />
-            <i v-if="unreadCount">{{ unreadCount }}</i>
-          </button>
-        </div>
-      </header>
+          <div class="mobile-home-actions">
+            <button
+              type="button"
+              class="mobile-admin-entry"
+              title="原型阶段快速进入管理端"
+              @click="router.push('/admin/system/users')"
+            >
+              <DesktopIcon />
+              <span>管理端</span>
+            </button>
+            <button
+              type="button"
+              class="mobile-icon-button home-notification"
+              aria-label="查看消息"
+              @click="openMessages()"
+            >
+              <NotificationIcon />
+              <i v-if="unreadCount">{{ unreadCount }}</i>
+            </button>
+          </div>
+        </header>
 
-      <section class="home-brief">
-        <div class="home-brief-top">
-          <div class="home-greeting">
-            <span>{{ currentDate }}</span>
-            <h1>陈志远，上午好</h1>
-            <p>兵团级河湖长 · 兵团河长办</p>
+        <section class="home-brief">
+          <div class="home-brief-top">
+            <div class="home-greeting">
+              <h1>陈志远，上午好</h1>
+              <p>兵团级河湖长 · 兵团河长办</p>
+            </div>
           </div>
-          <div class="home-avatar">陈</div>
-        </div>
 
-        <div class="home-duty">
-          <span><CheckCircleIcon /> 今日履职正常</span>
-          <small>责任河湖 2 处</small>
-        </div>
-
-        <div class="home-metrics">
-          <div>
-            <strong>18</strong>
-            <span>本月巡河 / 次</span>
+          <div class="home-stats-card">
+            <div class="home-stat-item">
+              <strong>2<small>处</small></strong>
+              <span>责任河湖</span>
+            </div>
+            <div class="home-stat-item">
+              <strong>18<small>次</small></strong>
+              <span>本月巡河</span>
+            </div>
+            <div class="home-stat-item">
+              <strong>6<small>项</small></strong>
+              <span>发现问题</span>
+            </div>
+            <div class="home-stat-item">
+              <strong>83<small>%</small></strong>
+              <span>问题办结率</span>
+            </div>
           </div>
-          <div>
-            <strong>6</strong>
-            <span>发现问题 / 项</span>
-          </div>
-          <div>
-            <strong>83<small>%</small></strong>
-            <span>问题办结率</span>
-          </div>
-        </div>
+        </section>
       </section>
 
       <section class="mobile-section work-section">
         <div class="mobile-section-head">
           <div>
-            <span class="section-kicker">WORKSPACE</span>
             <h2>工作区</h2>
           </div>
         </div>
@@ -152,7 +184,7 @@ const openMessages = (category?: string) => {
             type="button"
             class="work-entry"
             :class="`tone-${item.tone}`"
-            @click="router.push(item.path)"
+            @click="openWorkItem(item)"
           >
             <span class="work-entry-icon">
               <component :is="item.icon" />
@@ -165,7 +197,6 @@ const openMessages = (category?: string) => {
       <section class="mobile-section announcement-section">
         <div class="mobile-section-head">
           <div>
-            <span class="section-kicker">ANNOUNCEMENT</span>
             <h2>公告</h2>
           </div>
           <button type="button" class="section-link" @click="openMessages()">
@@ -208,5 +239,9 @@ const openMessages = (category?: string) => {
         <button type="button" @click="openMessages('巡河提醒')">查看</button>
       </section>
     </div>
+
+    <Transition name="mobile-toast">
+      <div v-if="notice" class="mobile-toast">{{ notice }}</div>
+    </Transition>
   </div>
 </template>

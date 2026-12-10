@@ -819,8 +819,7 @@ const exportDirectory = () => {
             <thead>
               <tr v-if="currentTab === 'river'">
                 <th class="directory-index">序号</th>
-                <th>河流名称</th>
-                <th>河流编码</th>
+                <th>河流名称 / 编码</th>
                 <th>河段名称</th>
                 <th>河段编码</th>
                 <th>管理级别</th>
@@ -830,8 +829,7 @@ const exportDirectory = () => {
               </tr>
               <tr v-else-if="currentTab === 'lake'">
                 <th class="directory-index">序号</th>
-                <th>湖泊名称</th>
-                <th>湖泊编号</th>
+                <th>湖泊名称 / 编号</th>
                 <th>湖片名称</th>
                 <th>湖片编号</th>
                 <th>管理级别</th>
@@ -872,11 +870,11 @@ const exportDirectory = () => {
                           <ChevronDownIcon :class="{ open: isRiverExpanded(entry.id) }" />
                           <span class="river-name-copy">
                             <strong>{{ entry.name }}</strong>
+                            <small class="directory-code">{{ entry.code }}</small>
                           </span>
                         </button>
                       </div>
                     </td>
-                    <td class="mono">{{ entry.code }}</td>
                     <td>
                       <span class="river-section-summary">
                         {{ getVisibleRiverSections(entry).length }} 个河段
@@ -905,9 +903,9 @@ const exportDirectory = () => {
                       <td>
                         <span class="river-section-parent">
                           <span class="river-section-parent-name">{{ entry.name }}</span>
+                          <small class="directory-code">{{ entry.code }}</small>
                         </span>
                       </td>
-                      <td class="mono">{{ entry.code }}</td>
                       <td>
                         <span class="river-section-name">
                           <strong>{{ section.name }}</strong>
@@ -939,7 +937,7 @@ const exportDirectory = () => {
                       </td>
                     </tr>
                     <tr v-if="!getVisibleRiverSections(entry).length">
-                      <td colspan="9" class="river-section-empty">
+                      <td colspan="8" class="river-section-empty">
                         当前管理级别下暂无河段
                       </td>
                     </tr>
@@ -965,11 +963,11 @@ const exportDirectory = () => {
                           <ChevronDownIcon :class="{ open: isLakeExpanded(entry.id) }" />
                           <span class="lake-name-copy">
                             <strong>{{ entry.name }}</strong>
+                            <small class="directory-code">{{ entry.code }}</small>
                           </span>
                         </button>
                       </div>
                     </td>
-                    <td class="mono">{{ entry.code }}</td>
                     <td>
                       <span class="lake-section-summary">
                         {{ getVisibleLakeSections(entry).length }} 个湖片
@@ -996,9 +994,11 @@ const exportDirectory = () => {
                         {{ childRowNumber(entryIndex, sectionIndex) }}
                       </td>
                       <td class="lake-tree-child-cell">
-                        <span class="lake-section-parent-name">{{ entry.name }}</span>
+                        <span class="lake-section-parent">
+                          <span class="lake-section-parent-name">{{ entry.name }}</span>
+                          <small class="directory-code">{{ entry.code }}</small>
+                        </span>
                       </td>
-                      <td class="mono">{{ entry.code }}</td>
                       <td>
                         <span class="lake-section-name">
                           <strong>{{ section.name }}</strong>
@@ -1030,7 +1030,7 @@ const exportDirectory = () => {
                       </td>
                     </tr>
                     <tr v-if="!getVisibleLakeSections(entry).length">
-                      <td colspan="9" class="lake-section-empty">
+                      <td colspan="8" class="lake-section-empty">
                         当前管理级别下暂无湖片
                       </td>
                     </tr>
@@ -1736,34 +1736,30 @@ const exportDirectory = () => {
 }
 
 .directory-table.river-table th:nth-child(2) {
-  width: 160px;
+  width: 265px;
 }
 
 .directory-table.river-table th:nth-child(3) {
-  width: 125px;
-}
-
-.directory-table.river-table th:nth-child(4) {
   width: 160px;
 }
 
-.directory-table.river-table th:nth-child(5) {
+.directory-table.river-table th:nth-child(4) {
   width: 135px;
 }
 
-.directory-table.river-table th:nth-child(6) {
+.directory-table.river-table th:nth-child(5) {
   width: 80px;
 }
 
-.directory-table.river-table th:nth-child(7) {
+.directory-table.river-table th:nth-child(6) {
   width: 95px;
 }
 
-.directory-table.river-table th:nth-child(8) {
+.directory-table.river-table th:nth-child(7) {
   width: 145px;
 }
 
-.directory-table.river-table th:nth-child(9) {
+.directory-table.river-table th:nth-child(8) {
   width: 140px;
 }
 
@@ -1839,34 +1835,30 @@ const exportDirectory = () => {
 }
 
 .lake-table th:nth-child(2) {
-  width: 160px;
+  width: 265px;
 }
 
 .lake-table th:nth-child(3) {
-  width: 125px;
-}
-
-.lake-table th:nth-child(4) {
   width: 160px;
 }
 
-.lake-table th:nth-child(5) {
+.lake-table th:nth-child(4) {
   width: 135px;
 }
 
-.lake-table th:nth-child(6) {
+.lake-table th:nth-child(5) {
   width: 80px;
 }
 
-.lake-table th:nth-child(7) {
+.lake-table th:nth-child(6) {
   width: 95px;
 }
 
-.lake-table th:nth-child(8) {
+.lake-table th:nth-child(7) {
   width: 145px;
 }
 
-.lake-table th:nth-child(9) {
+.lake-table th:nth-child(8) {
   width: 140px;
 }
 
@@ -1923,9 +1915,10 @@ const exportDirectory = () => {
 }
 
 .directory-table td:nth-child(2) small {
-  margin-left: 6px;
+  display: block;
+  margin-top: 2px;
   color: #87949a;
-  font-size: 14px;
+  font-size: 10px;
 }
 
 .directory-index {
@@ -1995,8 +1988,9 @@ const exportDirectory = () => {
 .river-section-parent {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .river-section-parent-name {
@@ -2018,6 +2012,24 @@ const exportDirectory = () => {
   color: #52686f;
   font-size: 12px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lake-section-parent {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.directory-code {
+  overflow: hidden;
+  color: #7f8f95;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 10px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

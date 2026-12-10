@@ -24,7 +24,9 @@ type MapFeature = {
   subType: string
   x: number
   y: number
-  shape?: 'dot' | 'lake' | 'marker' | 'mining-area' | 'area' | 'issue'
+  shape?: 'dot' | 'lake' | 'lake-area' | 'marker' | 'mining-area' | 'area' | 'issue'
+  areaPath?: string
+  managementAreaPath?: string
   detail?: string
   riverId?: string
 }
@@ -51,6 +53,11 @@ type RiverBoundaryLine = {
   path: string
   label?: string
   labelOffset?: string
+}
+
+type ShorelineFunctionalZone = {
+  id: string
+  path: string
 }
 
 type PublicNoticeBoard = {
@@ -92,7 +99,7 @@ const layerGroups = [
   { name: '涉河建设项目', items: ['已建设', '待建设', '拟建设'] },
   { name: '采砂管理', items: ['可采区', '禁采区', '保留区', '采砂点'] },
   { name: '清四乱', items: ['乱占', '乱堆', '乱建', '乱采'] },
-  { name: '河湖管理范围', items: ['管理范围线', '临水边界线'] },
+  { name: '河湖管理范围', items: ['管理范围线', '临水边界线', '岸线功能区'] },
   { name: '河湖长制标识', items: ['公示牌'] },
   { name: '遥感图斑', items: ['遥感图斑'] },
 ] as const
@@ -105,9 +112,31 @@ const mapFeatures: MapFeature[] = [
   { id: 'm1', name: '玛纳斯河', category: '河湖库', subType: '河流', x: 486, y: 345, shape: 'dot', detail: '第八师 · 143团', riverId: 'rv-659001' },
   { id: 'm2', name: '塔里木河', category: '河湖库', subType: '河流', x: 470, y: 680, shape: 'dot', detail: '第一师 · 10团', riverId: 'rv-659002' },
   { id: 'm3', name: '孔雀河', category: '河湖库', subType: '河流', x: 754, y: 590, shape: 'dot', detail: '第二师 · 29团', riverId: 'rv-659005' },
-  { id: 'm4', name: '乌伦古湖', category: '河湖库', subType: '湖泊', x: 865, y: 230, shape: 'lake', detail: '水域面积 827 km²' },
+  {
+    id: 'm4',
+    name: '乌伦古湖',
+    category: '河湖库',
+    subType: '湖泊',
+    x: 865,
+    y: 230,
+    shape: 'lake-area',
+    areaPath: 'M -56 -3 C -48 -24 -29 -31 -8 -25 C 12 -32 33 -24 45 -8 C 56 7 55 24 39 31 C 20 37 5 27 -8 24 C -27 31 -47 22 -54 8 C -58 3 -58 -2 -56 -3 Z',
+    managementAreaPath: 'M -72 -7 C -65 -36 -35 -47 -7 -39 C 17 -47 45 -35 60 -12 C 76 10 70 36 47 45 C 20 55 1 40 -14 37 C -39 46 -66 32 -73 10 C -78 3 -77 -2 -72 -7 Z',
+    detail: '水域面积 827 km²',
+  },
   { id: 'm5', name: '团结水库', category: '河湖库', subType: '水库', x: 940, y: 435, shape: 'lake', detail: '库容 4,800 万m³' },
-  { id: 'm6', name: '博斯腾湖', category: '河湖库', subType: '湖泊', x: 823, y: 620, shape: 'lake', detail: '水域面积 988 km²' },
+  {
+    id: 'm6',
+    name: '博斯腾湖',
+    category: '河湖库',
+    subType: '湖泊',
+    x: 823,
+    y: 620,
+    shape: 'lake-area',
+    areaPath: 'M -62 -2 C -55 -21 -31 -31 -7 -26 C 17 -34 42 -20 55 -2 C 66 13 58 31 37 34 C 17 39 2 28 -13 31 C -35 38 -58 19 -62 2 C -63 1 -63 0 -62 -2 Z',
+    managementAreaPath: 'M -78 -8 C -69 -33 -35 -46 -8 -38 C 20 -50 53 -30 70 -7 C 86 18 75 43 46 49 C 18 58 -2 43 -19 45 C -47 51 -72 30 -79 8 C -81 2 -80 -3 -78 -8 Z',
+    detail: '水域面积 988 km²',
+  },
   { id: 'm7', name: '石河子控制断面', category: '监测断面', subType: '河流', x: 611, y: 377, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
   { id: 'm8', name: '阿拉尔04断面', category: '监测断面', subType: '河流', x: 426, y: 682, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
   { id: 'm9', name: '射犁东侧断面', category: '监测断面', subType: '河流', x: 831, y: 701, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
@@ -293,6 +322,81 @@ const managementBoundaryLines = riverBoundaryLines.filter(
 const waterfrontBoundaryLines = riverBoundaryLines.filter(
   (line) => line.kind === 'waterfront',
 )
+
+const shorelineFunctionalZones: ShorelineFunctionalZone[] = [
+  {
+    id: 'mns-north-protection',
+    path: 'M 376 338 C 410 326, 443 321, 467 320 L 461 329 C 440 331, 413 337, 385 345 Z',
+  },
+  {
+    id: 'mns-north-controlled',
+    path: 'M 467 320 C 507 318, 545 329, 576 346 L 566 352 C 536 338, 500 327, 461 329 Z',
+  },
+  {
+    id: 'mns-north-development',
+    path: 'M 576 346 C 615 367, 666 362, 740 340 L 726 350 C 657 370, 607 372, 566 352 Z',
+  },
+  {
+    id: 'mns-south-reserve',
+    path: 'M 378 368 C 410 358, 440 352, 464 350 L 462 344 C 439 346, 413 351, 387 359 Z',
+  },
+  {
+    id: 'mns-south-controlled',
+    path: 'M 464 350 C 502 348, 540 360, 571 374 L 567 365 C 536 353, 500 342, 462 344 Z',
+  },
+  {
+    id: 'mns-south-protection',
+    path: 'M 571 374 C 612 392, 662 389, 730 368 L 726 361 C 657 381, 607 383, 567 365 Z',
+  },
+  {
+    id: 'tlm-north-protection',
+    path: 'M 326 687 C 405 665, 480 649, 547 642 L 546 653 C 480 660, 410 675, 335 695 Z',
+  },
+  {
+    id: 'tlm-north-reserve',
+    path: 'M 547 642 C 622 638, 692 633, 764 633 L 761 644 C 690 644, 621 649, 546 653 Z',
+  },
+  {
+    id: 'tlm-north-controlled',
+    path: 'M 764 633 C 829 636, 885 632, 951 618 L 945 630 C 881 643, 826 647, 761 644 Z',
+  },
+  {
+    id: 'tlm-south-reserve',
+    path: 'M 329 713 C 410 693, 481 679, 549 672 L 547 663 C 481 670, 411 685, 336 705 Z',
+  },
+  {
+    id: 'tlm-south-development',
+    path: 'M 549 672 C 622 668, 692 663, 765 663 L 762 654 C 691 654, 622 659, 547 663 Z',
+  },
+  {
+    id: 'tlm-south-reserve-east',
+    path: 'M 765 663 C 830 666, 886 662, 953 648 L 946 640 C 882 653, 827 657, 762 654 Z',
+  },
+  {
+    id: 'kqh-west-protection',
+    path: 'M 741 601 C 768 578, 790 555, 809 528 L 817 522 C 798 548, 776 570, 749 592 Z',
+  },
+  {
+    id: 'kqh-west-controlled',
+    path: 'M 809 528 C 829 493, 852 465, 880 452 L 885 451 C 859 462, 836 489, 817 522 Z',
+  },
+  {
+    id: 'kqh-west-development',
+    path: 'M 880 452 C 896 445, 907 442, 920 439 L 916 441 C 909 443, 899 445, 885 451 Z',
+  },
+  {
+    id: 'kqh-east-reserve',
+    path: 'M 768 609 C 794 587, 816 563, 835 537 L 827 527 C 808 553, 786 576, 760 598 Z',
+  },
+  {
+    id: 'kqh-east-controlled',
+    path: 'M 835 537 C 855 505, 874 480, 899 467 L 893 458 C 868 470, 847 494, 827 527 Z',
+  },
+  {
+    id: 'kqh-east-reserve-tip',
+    path: 'M 899 467 C 910 461, 918 458, 925 454 L 919 447 C 913 450, 904 453, 893 458 Z',
+  },
+]
 
 const publicNoticeBoards: PublicNoticeBoard[] = [
   {
@@ -763,6 +867,21 @@ onMounted(() => {
         </div>
 
         <svg class="hydro-overlay" viewBox="0 0 1280 820" preserveAspectRatio="xMidYMid slice" aria-label="河湖水系与专题要素">
+          <g
+            v-show="visibleLayers['岸线功能区']"
+            class="shoreline-functional-layer"
+            aria-label="岸线功能区面矢量"
+          >
+            <path
+              v-for="zone in shorelineFunctionalZones"
+              :key="zone.id"
+              :d="zone.path"
+              class="shoreline-zone"
+            >
+              <title>岸线功能区</title>
+            </path>
+          </g>
+
           <g v-show="visibleLayers['河流']" class="river-network">
             <g
               v-for="riverPath in riverPaths"
@@ -906,6 +1025,20 @@ onMounted(() => {
               />
               <text y="13" text-anchor="middle">{{ feature.name }}</text>
             </template>
+            <template v-else-if="feature.shape === 'lake-area'">
+              <path
+                v-if="visibleLayers['管理范围线']"
+                class="lake-management-boundary"
+                :d="feature.managementAreaPath"
+              />
+              <path class="lake-area-shape" :d="feature.areaPath" />
+              <path
+                v-if="visibleLayers['临水边界线']"
+                class="lake-waterfront-boundary"
+                :d="feature.areaPath"
+              />
+              <text x="0" y="5" text-anchor="middle">{{ feature.name }}</text>
+            </template>
             <template v-else-if="feature.shape === 'marker'">
               <image
                 :href="sandMiningMarker"
@@ -983,13 +1116,17 @@ onMounted(() => {
             <img :src="activeRiverDetail.image || satelliteImage" :alt="activeRiverDetail.name" />
             <div>
               <strong>{{ activeRiverDetail.name }}</strong>
-              <span>{{ activeRiverDetail.division }}</span>
+              <span class="river-detail-code">{{ activeRiverDetail.code }}</span>
             </div>
+            <button type="button" class="river-detail-more" @click="openRiverRecord">
+              河流详情
+              <ChevronRightIcon />
+            </button>
           </div>
 
           <dl class="river-detail-facts">
             <div>
-              <dt>所在地区</dt>
+              <dt>流经行政区</dt>
               <dd>{{ activeRiverDetail.division }}</dd>
             </div>
             <div>
@@ -999,14 +1136,6 @@ onMounted(() => {
             <div>
               <dt>流域面积</dt>
               <dd>{{ activeRiverDetail.profile?.basinArea ?? '待复核' }}</dd>
-            </div>
-            <div>
-              <dt>河（段）长</dt>
-              <dd>{{ activeRiverDetail.chief }}</dd>
-            </div>
-            <div>
-              <dt>副河（段）长</dt>
-              <dd>{{ activeRiverDetail.profile?.deputyChief ?? '待补充' }}</dd>
             </div>
           </dl>
 
@@ -1109,7 +1238,7 @@ onMounted(() => {
             <img :src="item.image || satelliteImage" :alt="item.name" />
             <span class="river-card-copy">
               <strong>{{ item.name }}</strong>
-              <span>{{ item.division }}</span>
+              <span class="river-card-code">{{ item.code }}</span>
             </span>
             <ChevronRightIcon class="river-card-arrow" />
           </button>
@@ -1609,6 +1738,19 @@ onMounted(() => {
   overflow: visible;
 }
 
+.shoreline-functional-layer {
+  pointer-events: none;
+}
+
+.shoreline-zone {
+  fill: rgba(22, 143, 129, 0.38);
+  stroke: rgba(13, 116, 105, 0.72);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transition: opacity 180ms ease;
+}
+
 .river-network path {
   fill: none;
   stroke: #16a3c6;
@@ -1816,6 +1958,61 @@ onMounted(() => {
   stroke: #fff;
   stroke-width: 3px;
   stroke-linejoin: round;
+}
+
+.map-feature .lake-management-boundary {
+  fill: none;
+  stroke: #f3b544;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  filter:
+    drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 1px 1px rgba(24, 50, 56, 0.28));
+}
+
+.map-feature .lake-area-shape {
+  fill: rgba(35, 153, 182, 0.58);
+  stroke: rgba(12, 105, 132, 0.8);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  filter:
+    drop-shadow(0 0 3px rgba(255, 255, 255, 0.35))
+    drop-shadow(0 2px 2px rgba(13, 58, 68, 0.24));
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease,
+    filter 180ms ease;
+}
+
+.map-feature .lake-waterfront-boundary {
+  fill: none;
+  stroke: #36d0ad;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 4;
+  stroke-linejoin: round;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+  filter:
+    drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 1px 1px rgba(24, 50, 56, 0.28));
+}
+
+.map-feature.feature-lake-area text {
+  fill: #073f52;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.map-feature.feature-lake-area:hover .lake-area-shape,
+.map-feature.feature-lake-area:focus-visible .lake-area-shape {
+  fill: rgba(46, 174, 201, 0.72);
+  stroke: #0a718d;
+  filter:
+    drop-shadow(0 0 4px rgba(255, 255, 255, 0.6))
+    drop-shadow(0 3px 4px rgba(13, 58, 68, 0.28));
 }
 
 .map-feature .label-box {
@@ -2110,6 +2307,11 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+.river-card-code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  letter-spacing: 0;
+}
+
 .river-card-arrow {
   position: absolute;
   top: 50%;
@@ -2223,6 +2425,7 @@ onMounted(() => {
 
 .river-detail-hero > div {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
@@ -2240,6 +2443,38 @@ onMounted(() => {
   color: #65777d;
   font-size: 10px;
   line-height: 16px;
+}
+
+.river-detail-code {
+  overflow: hidden;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.river-detail-more {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 28px;
+  align-items: center;
+  gap: 2px;
+  padding: 0 7px;
+  border: 1px solid #b9d7dd;
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: rgba(255, 255, 255, 0.86);
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.river-detail-more:hover {
+  border-color: var(--water-primary);
+  background: #fff;
+}
+
+.river-detail-more svg {
+  font-size: 12px;
 }
 
 .river-detail-facts {
