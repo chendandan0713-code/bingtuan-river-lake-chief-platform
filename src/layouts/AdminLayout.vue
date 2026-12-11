@@ -4,6 +4,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
   ApplicationIcon,
   BookOpenIcon,
+  CheckCircleIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -74,6 +75,12 @@ const navGroups: AdminNavGroup[] = [
         label: '水库管理',
         path: '/admin/base/reservoirs',
         icon: DataBaseIcon,
+      },
+      {
+        key: 'reviews',
+        label: '数据审核',
+        path: '/admin/base/reviews',
+        icon: CheckCircleIcon,
       },
     ],
   },

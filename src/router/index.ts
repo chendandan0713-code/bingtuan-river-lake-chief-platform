@@ -167,6 +167,12 @@ const router = createRouter({
           meta: { title: '水库管理', section: '基础信息', module: 'reservoirs' },
         },
         {
+          path: 'base/reviews',
+          name: 'admin-reviews',
+          component: AdminManagementView,
+          meta: { title: '数据审核', section: '基础信息', module: 'reviews' },
+        },
+        {
           path: 'sand-mining',
           name: 'admin-sand-mining',
           component: AdminPlaceholderView,
