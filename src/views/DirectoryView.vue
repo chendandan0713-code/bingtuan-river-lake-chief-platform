@@ -41,6 +41,11 @@ const expandedLakeIds = ref<string[]>([])
 const administrativeFilter = ref<AdministrativeDivisionFilterValue>(
   emptyAdministrativeDivisionFilter(),
 )
+const appliedSearchText = ref('')
+const appliedLevelFilter = ref('全部管理级别')
+const appliedAdministrativeFilter = ref<AdministrativeDivisionFilterValue>(
+  emptyAdministrativeDivisionFilter(),
+)
 
 const riverStats = [
   { level: '兵团级', rivers: 0, sections: 9 },
@@ -99,8 +104,24 @@ const currentAdministrativeRegions = computed(() =>
 const currentPage = ref(1)
 const pageSize = 5
 
+const applyFilters = () => {
+  appliedSearchText.value = searchText.value.trim()
+  appliedLevelFilter.value = levelFilter.value
+  appliedAdministrativeFilter.value = { ...administrativeFilter.value }
+  currentPage.value = 1
+  expandedRiverIds.value = []
+  expandedLakeIds.value = []
+}
+
+const resetFilters = () => {
+  searchText.value = ''
+  levelFilter.value = '全部管理级别'
+  administrativeFilter.value = emptyAdministrativeDivisionFilter()
+  applyFilters()
+}
+
 const filteredEntries = computed(() => {
-  const keyword = searchText.value.trim().toLowerCase()
+  const keyword = appliedSearchText.value.trim().toLowerCase()
   return currentEntries.value.filter((entry) => {
     const riverSections = entry.profile?.sections ?? []
     const lakeSections = entry.lakeSections ?? []
@@ -124,15 +145,19 @@ const filteredEntries = computed(() => {
       !keyword ||
       searchValues.some((value) => value.toLowerCase().includes(keyword))
     const matchLevel =
-      levelFilter.value === '全部管理级别' ||
-      entry.managementLevel === levelFilter.value ||
+      appliedLevelFilter.value === '全部管理级别' ||
+      entry.managementLevel === appliedLevelFilter.value ||
       (entry.type === '河流' &&
-        riverSections.some((section) => section.managementLevel === levelFilter.value)) ||
+        riverSections.some(
+          (section) => section.managementLevel === appliedLevelFilter.value,
+        )) ||
       (entry.type === '湖泊' &&
-        lakeSections.some((section) => section.managementLevel === levelFilter.value))
+        lakeSections.some(
+          (section) => section.managementLevel === appliedLevelFilter.value,
+        ))
     const matchAdministrative = matchesAdministrativeDivision(
       entry.division,
-      administrativeFilter.value,
+      appliedAdministrativeFilter.value,
     )
     return matchText && matchLevel && matchAdministrative
   })
@@ -179,7 +204,7 @@ const lakeStats = computed(() => {
 })
 
 const filteredReservoirDirectoryEntries = computed(() => {
-  const keyword = searchText.value.trim().toLowerCase()
+  const keyword = appliedSearchText.value.trim().toLowerCase()
   return reservoirEntries.filter((entry) => {
     const matchText =
       !keyword ||
@@ -198,10 +223,11 @@ const filteredReservoirDirectoryEntries = computed(() => {
         entry.topography,
       ].some((value) => value.toLowerCase().includes(keyword))
     const matchLevel =
-      levelFilter.value === '全部管理级别' || entry.managementLevel === levelFilter.value
+      appliedLevelFilter.value === '全部管理级别' ||
+      entry.managementLevel === appliedLevelFilter.value
     const matchAdministrative = matchesAdministrativeDivision(
       entry.division,
-      administrativeFilter.value,
+      appliedAdministrativeFilter.value,
     )
     return matchText && matchLevel && matchAdministrative
   })
@@ -240,25 +266,18 @@ watch(
     searchText.value = ''
     levelFilter.value = '全部管理级别'
     administrativeFilter.value = emptyAdministrativeDivisionFilter()
+    appliedSearchText.value = ''
+    appliedLevelFilter.value = '全部管理级别'
+    appliedAdministrativeFilter.value = emptyAdministrativeDivisionFilter()
     floodControlFilter.value = '有防洪任务'
   },
 )
 
-watch([searchText, levelFilter, currentTab], () => {
+watch(currentTab, () => {
   currentPage.value = 1
   expandedRiverIds.value = []
   expandedLakeIds.value = []
 })
-
-watch(
-  administrativeFilter,
-  () => {
-    currentPage.value = 1
-    expandedRiverIds.value = []
-    expandedLakeIds.value = []
-  },
-  { deep: true },
-)
 
 watch(currentPage, () => {
   expandedRiverIds.value = []
@@ -277,7 +296,7 @@ const filteredReservoirs = computed(() =>
         : !entry.floodControlTask
     const matchAdministrative = matchesAdministrativeDivision(
       entry.division,
-      administrativeFilter.value,
+      appliedAdministrativeFilter.value,
     )
     return matchFloodControl && matchAdministrative
   }),
@@ -800,6 +819,12 @@ const exportDirectory = () => {
             >
               <option v-for="level in managementLevels" :key="level" :value="level">{{ level }}</option>
             </select>
+            <button type="button" class="list-query-action" @click="applyFilters">
+              查询
+            </button>
+            <button type="button" class="list-reset-action" @click="resetFilters">
+              重置
+            </button>
             <button type="button" class="secondary-action" @click="exportDirectory">
               <ExportIcon />
               导出名录表
@@ -1713,6 +1738,39 @@ const exportDirectory = () => {
   color: #33444b;
   background: #f5fafb;
   font-size: 14px;
+}
+
+.list-query-action,
+.list-reset-action {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--water-line);
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.list-query-action {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.list-query-action:hover {
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
+}
+
+.list-reset-action {
+  color: #5f737a;
+  background: #f5fafb;
+}
+
+.list-reset-action:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+  background: #fff;
 }
 
 .table-scroll {
@@ -2698,7 +2756,9 @@ const exportDirectory = () => {
   }
 
   .level-filter,
-  .list-actions .secondary-action {
+  .list-actions .secondary-action,
+  .list-query-action,
+  .list-reset-action {
     flex: 1;
   }
 

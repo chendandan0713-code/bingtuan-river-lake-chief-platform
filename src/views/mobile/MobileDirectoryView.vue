@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ChevronRightIcon,
   CloseIcon,
@@ -36,10 +36,10 @@ const riverSectionCount = riverEntries.reduce(
   0,
 )
 
-const tabs: Array<{ key: DirectoryType; label: string; icon: Component; count: number }> = [
-  { key: '河流', label: '河流', icon: MapIcon, count: riverSectionCount },
-  { key: '湖泊', label: '湖泊', icon: EarthIcon, count: lakeEntries.length },
-  { key: '水库', label: '水库', icon: DataBaseIcon, count: reservoirEntries.length },
+const tabs: Array<{ key: DirectoryType; label: string; count: number }> = [
+  { key: '河流', label: '河流', count: riverSectionCount },
+  { key: '湖泊', label: '湖泊', count: lakeEntries.length },
+  { key: '水库', label: '水库', count: reservoirEntries.length },
 ]
 
 const activeType = ref<DirectoryType>('河流')
@@ -152,15 +152,7 @@ watch([activeType, keyword], () => {
 
 <template>
   <div class="mobile-page mobile-directory-page">
-    <MobilePageHeader
-      title="河湖库名录"
-      subtitle="兵团河湖基础信息"
-      back-to="/mobile/home"
-    >
-      <template #actions>
-        <span class="directory-total">{{ directoryItems.length }} 条</span>
-      </template>
-    </MobilePageHeader>
+    <MobilePageHeader title="河湖库名录" back-to="/mobile/home" />
 
     <div class="directory-toolbar">
       <label class="mobile-search">
@@ -186,7 +178,6 @@ watch([activeType, keyword], () => {
           :class="{ active: activeType === tab.key }"
           @click="selectType(tab.key)"
         >
-          <component :is="tab.icon" />
           {{ tab.label }}
           <span>{{ tab.count }}</span>
         </button>
@@ -198,7 +189,6 @@ watch([activeType, keyword], () => {
         <span>
           当前显示 {{ filteredItems.length }} 条{{ activeType === '河流' ? '河段' : activeType }}记录
         </span>
-        <strong>名录版本 BT-2026.12</strong>
       </div>
 
       <div v-if="displayedItems.length" class="directory-list">

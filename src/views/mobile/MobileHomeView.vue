@@ -52,7 +52,7 @@ const workItems: WorkItem[] = [
   {
     key: 'complaint',
     title: '问题记录',
-    path: '',
+    path: '/mobile/issues',
     icon: ChatBubbleErrorIcon,
     tone: 'orange',
   },

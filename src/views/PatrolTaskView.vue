@@ -298,6 +298,9 @@ const tasks = ref<PatrolTask[]>(createInitialTasks())
 const searchText = ref('')
 const statusFilter = ref<TaskStatus | '全部状态'>('全部状态')
 const typeFilter = ref<PatrolType | '全部类型'>('全部类型')
+const appliedSearchText = ref('')
+const appliedStatusFilter = ref<TaskStatus | '全部状态'>('全部状态')
+const appliedTypeFilter = ref<PatrolType | '全部类型'>('全部类型')
 const issueDialogOpen = ref(false)
 const detailDialogOpen = ref(false)
 const historyDialogOpen = ref(false)
@@ -334,7 +337,7 @@ const waterOptions = computed(() =>
 )
 
 const filteredTasks = computed(() => {
-  const keyword = searchText.value.trim().toLowerCase()
+  const keyword = appliedSearchText.value.trim().toLowerCase()
   return tasks.value.filter((task) => {
     const matchText =
       !keyword ||
@@ -346,8 +349,10 @@ const filteredTasks = computed(() => {
         task.division,
         task.requirement,
       ].some((value) => value.toLowerCase().includes(keyword))
-    const matchStatus = statusFilter.value === '全部状态' || task.status === statusFilter.value
-    const matchType = typeFilter.value === '全部类型' || task.type === typeFilter.value
+    const matchStatus =
+      appliedStatusFilter.value === '全部状态' || task.status === appliedStatusFilter.value
+    const matchType =
+      appliedTypeFilter.value === '全部类型' || task.type === appliedTypeFilter.value
     return matchText && matchStatus && matchType
   })
 })
@@ -537,10 +542,17 @@ const submitReport = () => {
   showToast(progress >= 100 ? '工单执行情况已上报，工单已完成' : '工单执行情况已上报')
 }
 
+const applyFilters = () => {
+  appliedSearchText.value = searchText.value.trim()
+  appliedStatusFilter.value = statusFilter.value
+  appliedTypeFilter.value = typeFilter.value
+}
+
 const resetFilters = () => {
   searchText.value = ''
   statusFilter.value = '全部状态'
   typeFilter.value = '全部类型'
+  applyFilters()
 }
 
 const selectStatus = (status: TaskStatus) => {
@@ -624,6 +636,7 @@ const selectStatus = (status: TaskStatus) => {
             <option>已完成</option>
             <option>已逾期</option>
           </select>
+          <button type="button" class="filter-query" @click="applyFilters">查询</button>
           <button type="button" class="filter-reset" @click="resetFilters">重置</button>
         </div>
       </div>
@@ -1414,9 +1427,34 @@ const selectStatus = (status: TaskStatus) => {
 
 .filter-reset {
   height: 34px;
+  padding: 0 12px;
   border: 1px solid transparent;
   color: #64777f;
   background: transparent;
+}
+
+.filter-query {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--water-primary);
+  border-radius: 4px;
+  color: #fff;
+  background: var(--water-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.filter-query:hover {
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
+}
+
+.filter-reset {
+  border: 1px solid #cbd9de;
+  border-radius: 4px;
+  background: #f6f9fa;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .filter-reset:hover {
@@ -2734,6 +2772,7 @@ const selectStatus = (status: TaskStatus) => {
   }
 
   .filter-actions select,
+  .filter-query,
   .filter-reset {
     flex: 1;
   }

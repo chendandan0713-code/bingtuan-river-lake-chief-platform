@@ -31,6 +31,7 @@ import {
 import riverImageFallback from '@/assets/rivers/river-manas.jpg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
+import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
 import {
   BINGTUAN_CORPS,
   emptyAdministrativeDivisionFilter,
@@ -103,6 +104,7 @@ interface AdminModuleConfig {
   eyebrow: string
   description: string
   listSummary?: string
+  hideStats?: boolean
   icon: Component
   nameKey: string
   codeKey: string
@@ -115,6 +117,13 @@ interface AdminModuleConfig {
   editable?: boolean
 }
 
+interface ReviewHistoryEntry {
+  action: '新增申请' | '审核通过' | '审核驳回'
+  operator: string
+  operatedAt: string
+  comment: string
+}
+
 interface ReviewRequest {
   id: string
   moduleKey: ReviewModuleKey
@@ -125,10 +134,12 @@ interface ReviewRequest {
   name: string
   code: string
   submitter: string
+  appliedAt: string
   submittedAt: string
   reviewedAt: string
   reviewer: string
   comment: string
+  history: ReviewHistoryEntry[]
   previousData: Record<string, RowValue> | null
   proposedData: Record<string, RowValue>
   plotPoints?: RiverPlotPoint[]
@@ -293,13 +304,12 @@ interface PublicSignFormState {
 }
 
 interface UserFormState {
-  code: string
   name: string
   account: string
   password: string
   level: string
   position: string
-  userType: string
+  userTypes: string[]
   phone: string
   status: string
   division: string
@@ -349,7 +359,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'name', label: '用户姓名', kind: 'name', minWidth: 140 },
       { key: 'account', label: '登录账号', kind: 'mono', minWidth: 120 },
       { key: 'organization', label: '所属机构', minWidth: 150 },
-      { key: 'userType', label: '类型', minWidth: 100 },
+      { key: 'userType', label: '类型', minWidth: 150 },
       { key: 'position', label: '职务', minWidth: 150 },
       { key: 'phone', label: '手机号', minWidth: 120 },
       { key: 'status', label: '状态', kind: 'status', minWidth: 88 },
@@ -376,6 +386,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     singular: '角色',
     eyebrow: '系统管理 / 角色管理',
     description: '配置管理角色、数据范围及菜单功能权限。',
+    hideStats: true,
     icon: UsergroupIcon,
     nameKey: 'roleName',
     codeKey: 'roleCode',
@@ -399,12 +410,12 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { label: '待复核角色', value: '1', note: '基层填报员权限调整', tone: 'amber' },
     ],
     rows: [
-      { id: 'r-001', roleName: '超级管理员', roleCode: 'SUPER_ADMIN', dataScope: '全部数据', userCount: 1, permissionCount: 48, status: '启用', updateTime: '2026-12-08 10:20' },
-      { id: 'r-002', roleName: '业务管理员', roleCode: 'BUSINESS_ADMIN', dataScope: '本师及下属团连', userCount: 6, permissionCount: 36, status: '启用', updateTime: '2026-12-06 16:45' },
-      { id: 'r-003', roleName: '数据维护员', roleCode: 'DATA_EDITOR', dataScope: '授权行政区划', userCount: 12, permissionCount: 24, status: '启用', updateTime: '2026-12-05 09:12' },
-      { id: 'r-004', roleName: '基层填报员', roleCode: 'BASE_REPORTER', dataScope: '本人所属团连', userCount: 8, permissionCount: 13, status: '启用', updateTime: '2026-12-03 15:36' },
-      { id: 'r-005', roleName: '只读审计员', roleCode: 'READONLY_AUDITOR', dataScope: '全部数据', userCount: 2, permissionCount: 9, status: '启用', updateTime: '2026-11-29 11:08' },
-      { id: 'r-006', roleName: '临时协作员', roleCode: 'TEMP_COOPERATOR', dataScope: '指定河湖', userCount: 0, permissionCount: 5, status: '停用', updateTime: '2026-11-21 14:50' },
+      { id: 'r-001', roleName: '超级管理员', roleCode: 'SUPER_ADMIN', dataScope: '全部数据', remark: '拥有系统全部功能及数据访问权限', userCount: 1, permissionCount: 48, status: '启用', updateTime: '2026-12-08 10:20' },
+      { id: 'r-002', roleName: '业务管理员', roleCode: 'BUSINESS_ADMIN', dataScope: '本师及下属团连', remark: '负责本师及下属团连业务管理', userCount: 6, permissionCount: 36, status: '启用', updateTime: '2026-12-06 16:45' },
+      { id: 'r-003', roleName: '数据维护员', roleCode: 'DATA_EDITOR', dataScope: '授权行政区划', remark: '维护授权行政区划内业务数据', userCount: 12, permissionCount: 24, status: '启用', updateTime: '2026-12-05 09:12' },
+      { id: 'r-004', roleName: '基层填报员', roleCode: 'BASE_REPORTER', dataScope: '本人所属团连', remark: '填报本人所属团连业务数据', userCount: 8, permissionCount: 13, status: '启用', updateTime: '2026-12-03 15:36' },
+      { id: 'r-005', roleName: '只读审计员', roleCode: 'READONLY_AUDITOR', dataScope: '全部数据', remark: '只读查询，用于审计和监督检查', userCount: 2, permissionCount: 9, status: '启用', updateTime: '2026-11-29 11:08' },
+      { id: 'r-006', roleName: '临时协作员', roleCode: 'TEMP_COOPERATOR', dataScope: '指定河湖', remark: '临时协作用户，仅访问指定河湖', userCount: 0, permissionCount: 5, status: '停用', updateTime: '2026-11-21 14:50' },
     ],
   },
   organizations: {
@@ -848,15 +859,24 @@ const reviewRequests = ref<ReviewRequest[]>([])
 const reviewSearchText = ref('')
 const reviewModuleFilter = ref('全部业务')
 const reviewStatusFilter = ref('全部状态')
+const appliedReviewSearchText = ref('')
+const appliedReviewModuleFilter = ref('全部业务')
+const appliedReviewStatusFilter = ref('全部状态')
 const reviewCurrentPage = ref(1)
 const reviewPageSize = 8
 const reviewDialogOpen = ref(false)
 const activeReview = ref<ReviewRequest | null>(null)
 const reviewComment = ref('')
+const reviewDecision = ref<'approve' | 'reject'>('approve')
 
 const searchText = ref('')
 const activeFilters = reactive<Record<string, string>>({})
+const appliedSearchText = ref('')
+const appliedFilters = reactive<Record<string, string>>({})
 const administrativeFilter = ref<AdministrativeDivisionFilter>(
+  emptyAdministrativeDivisionFilter(),
+)
+const appliedAdministrativeFilter = ref<AdministrativeDivisionFilter>(
   emptyAdministrativeDivisionFilter(),
 )
 const currentPage = ref(1)
@@ -879,13 +899,12 @@ const nextUserCode = () => {
   return `BT-U-${String(maxCode + 1).padStart(4, '0')}`
 }
 const createDefaultUserForm = (): UserFormState => ({
-  code: nextUserCode(),
   name: '',
   account: '',
   password: '',
-  level: '科级',
+  level: '',
   position: '',
-  userType: '河长',
+  userTypes: ['河长'],
   phone: '',
   status: '启用',
   division: '',
@@ -1122,6 +1141,15 @@ const administrativeRegionRecords = computed(() =>
     ...rows.reservoirs.map((row) => String(row.division ?? '')),
   ].map(parseAdministrativeDivision),
 )
+const administrativeRegionValues = computed(() =>
+  uniqueAdministrativeValues(
+    administrativeRegionRecords.value.map((item) =>
+      [BINGTUAN_CORPS, item.division, item.regiment, item.company]
+        .filter(Boolean)
+        .join(' / '),
+    ),
+  ),
+)
 const publicSignRegionRecords = administrativeRegionRecords
 const riverDivisionOptions = computed(() =>
   uniqueAdministrativeValues(
@@ -1163,27 +1191,6 @@ const publicSignCompanyOptions = computed(() =>
         (item) =>
           item.division === publicSignDivision.division &&
           item.regiment === publicSignDivision.regiment,
-      )
-      .map((item) => item.company),
-  ),
-)
-const userDivisionOptions = computed(() =>
-  uniqueAdministrativeValues(administrativeRegionRecords.value.map((item) => item.division)),
-)
-const userRegimentOptions = computed(() =>
-  uniqueAdministrativeValues(
-    administrativeRegionRecords.value
-      .filter((item) => item.division === userDivision.division)
-      .map((item) => item.regiment),
-  ),
-)
-const userCompanyOptions = computed(() =>
-  uniqueAdministrativeValues(
-    administrativeRegionRecords.value
-      .filter(
-        (item) =>
-          item.division === userDivision.division &&
-          item.regiment === userDivision.regiment,
       )
       .map((item) => item.company),
   ),
@@ -1393,18 +1400,25 @@ const administrativeRegions = computed(() =>
   currentRows.value.map((row) => String(row.division ?? '')).filter(Boolean),
 )
 const filteredRows = computed(() => {
-  const keyword = searchText.value.trim().toLowerCase()
+  const keyword = appliedSearchText.value.trim().toLowerCase()
   return currentRows.value.filter((row) => {
     const matchesKeyword =
       !keyword ||
       Object.values(row).some((value) => String(value).toLowerCase().includes(keyword))
     const matchesFilters = (config.value.filters ?? []).every((filter) => {
-      const selected = activeFilters[filter.key]
-      return !selected || selected === filter.options[0] || String(row[filter.key]) === selected
+      const selected = appliedFilters[filter.key]
+      if (!selected || selected === filter.options[0]) return true
+      const rowValue = String(row[filter.key] ?? '')
+      return filter.key === 'userType'
+        ? rowValue.split(/[、,，]/u).map((item) => item.trim()).includes(selected)
+        : rowValue === selected
     })
     const matchesDivision =
       !showsAdministrativeDivisionTree.value ||
-      matchesAdministrativeDivision(String(row.division ?? ''), administrativeFilter.value)
+      matchesAdministrativeDivision(
+        String(row.division ?? ''),
+        appliedAdministrativeFilter.value,
+      )
     return matchesKeyword && matchesFilters && matchesDivision
   })
 })
@@ -1482,6 +1496,14 @@ const selectedPersonnelCount = computed(
   () => selectedChiefIds.value.length + selectedPatrolIds.value.length,
 )
 
+const applyFilters = () => {
+  appliedSearchText.value = searchText.value.trim()
+  appliedAdministrativeFilter.value = { ...administrativeFilter.value }
+  Object.keys(appliedFilters).forEach((key) => delete appliedFilters[key])
+  Object.assign(appliedFilters, activeFilters)
+  currentPage.value = 1
+}
+
 const resetFilters = () => {
   searchText.value = ''
   administrativeFilter.value = emptyAdministrativeDivisionFilter()
@@ -1489,7 +1511,7 @@ const resetFilters = () => {
   for (const filter of config.value.filters ?? []) {
     activeFilters[filter.key] = filter.options[0]
   }
-  currentPage.value = 1
+  applyFilters()
 }
 
 const showToast = (text: string) => {
@@ -1534,6 +1556,7 @@ const queueReview = (options: {
   const status: ReviewStatus = options.action === 'create' ? '新增待审' : '编辑待审'
   options.target.reviewStatus = status
   const moduleConfig = moduleConfigs[options.moduleKey]
+  const timestamp = reviewTimestamp()
   reviewRequests.value.unshift({
     id: `review-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
     moduleKey: options.moduleKey,
@@ -1544,10 +1567,19 @@ const queueReview = (options: {
     name: String(options.proposedData[moduleConfig.nameKey] ?? ''),
     code: String(options.proposedData[moduleConfig.codeKey] ?? ''),
     submitter: '陈志远（兵团河湖长制办公室）',
-    submittedAt: reviewTimestamp(),
+    appliedAt: timestamp,
+    submittedAt: timestamp,
     reviewedAt: '',
     reviewer: '',
     comment: '',
+    history: [
+      {
+        action: '新增申请',
+        operator: '陈志远',
+        operatedAt: timestamp,
+        comment: options.action === 'create' ? '提交新增申请' : '提交编辑申请',
+      },
+    ],
     previousData: options.previousData ?? null,
     proposedData: options.proposedData,
     plotPoints: options.plotPoints?.map((point) => ({ ...point })),
@@ -1561,7 +1593,7 @@ const isReviewPending = (status: RowValue | undefined) =>
   status === '新增待审' || status === '编辑待审'
 
 const reviewFilteredRequests = computed(() => {
-  const keyword = reviewSearchText.value.trim().toLowerCase()
+  const keyword = appliedReviewSearchText.value.trim().toLowerCase()
   return reviewRequests.value.filter((request) => {
     const matchesKeyword =
       !keyword ||
@@ -1575,11 +1607,11 @@ const reviewFilteredRequests = computed(() => {
         request.comment,
       ].some((value) => String(value).toLowerCase().includes(keyword))
     const matchesModule =
-      reviewModuleFilter.value === '全部业务' ||
-      request.moduleLabel === reviewModuleFilter.value
+      appliedReviewModuleFilter.value === '全部业务' ||
+      request.moduleLabel === appliedReviewModuleFilter.value
     const matchesStatus =
-      reviewStatusFilter.value === '全部状态' ||
-      request.status === reviewStatusFilter.value
+      appliedReviewStatusFilter.value === '全部状态' ||
+      request.status === appliedReviewStatusFilter.value
     return matchesKeyword && matchesModule && matchesStatus
   })
 })
@@ -1698,11 +1730,48 @@ const reviewFieldEntries = computed(() => {
 const activeReviewActionLabel = computed(() =>
   activeReview.value?.action === 'create' ? '新增申请' : '编辑申请',
 )
+const activeReviewHistory = computed<ReviewHistoryEntry[]>(() => {
+  const request = activeReview.value
+  if (!request) return []
+  if (request.history?.length) return request.history
+
+  const history: ReviewHistoryEntry[] = [
+    {
+      action: '新增申请',
+      operator: request.submitter,
+      operatedAt: request.submittedAt,
+      comment: request.action === 'create' ? '提交新增申请' : '提交编辑申请',
+    },
+  ]
+  if (request.reviewedAt) {
+    history.push({
+      action: request.status.includes('驳回') ? '审核驳回' : '审核通过',
+      operator: request.reviewer || '陈志远',
+      operatedAt: request.reviewedAt,
+      comment: request.comment || (request.status.includes('驳回') ? '未填写驳回原因' : '审核通过'),
+    })
+  }
+  return history
+})
 
 const openReviewDetail = (request: ReviewRequest) => {
   activeReview.value = request
-  reviewComment.value = request.comment
+  reviewDecision.value = request.status.includes('驳回') ? 'reject' : 'approve'
+  reviewComment.value = isReviewPending(request.status) ? '' : request.comment
   reviewDialogOpen.value = true
+}
+
+const appendReviewHistory = (
+  request: ReviewRequest,
+  action: ReviewHistoryEntry['action'],
+) => {
+  if (!request.history) request.history = []
+  request.history.push({
+    action,
+    operator: '陈志远',
+    operatedAt: request.reviewedAt,
+    comment: request.comment,
+  })
 }
 
 const applyReviewData = (request: ReviewRequest) => {
@@ -1741,6 +1810,7 @@ const approveReview = () => {
   request.reviewedAt = reviewTimestamp()
   request.reviewer = '陈志远'
   request.comment = reviewComment.value.trim() || '审核通过'
+  appendReviewHistory(request, '审核通过')
   reviewDialogOpen.value = false
   showToast(`${request.moduleLabel}审核通过，业务数据已更新`)
 }
@@ -1761,15 +1831,31 @@ const rejectReview = () => {
   request.reviewedAt = reviewTimestamp()
   request.reviewer = '陈志远'
   request.comment = comment
+  appendReviewHistory(request, '审核驳回')
   reviewDialogOpen.value = false
   showToast(`${request.moduleLabel}申请已驳回`)
+}
+
+const submitReview = () => {
+  if (reviewDecision.value === 'reject') {
+    rejectReview()
+    return
+  }
+  approveReview()
+}
+
+const applyReviewFilters = () => {
+  appliedReviewSearchText.value = reviewSearchText.value.trim()
+  appliedReviewModuleFilter.value = reviewModuleFilter.value
+  appliedReviewStatusFilter.value = reviewStatusFilter.value
+  reviewCurrentPage.value = 1
 }
 
 const resetReviewFilters = () => {
   reviewSearchText.value = ''
   reviewModuleFilter.value = '全部业务'
   reviewStatusFilter.value = '全部状态'
-  reviewCurrentPage.value = 1
+  applyReviewFilters()
 }
 
 watch([reviewSearchText, reviewModuleFilter, reviewStatusFilter], () => {
@@ -1870,29 +1956,26 @@ const updateRiverDivision = (
     .join(' / ')
 }
 
-const updateUserDivision = (
-  level: 'division' | 'regiment' | 'company',
-  event: Event,
-) => {
-  userDivision[level] = (event.target as HTMLSelectElement).value
-  if (level === 'division') {
-    userDivision.regiment = ''
-    userDivision.company = ''
-  } else if (level === 'regiment') {
-    userDivision.company = ''
-  }
-  userForm.division = userDivision.division
+const applyUserDivisionSelection = (value: AdministrativeDivision) => {
+  Object.assign(userDivision, value)
+  userForm.division = value.division
     ? formatAdministrativeDivision(
         [
           BINGTUAN_CORPS,
-          userDivision.division,
-          userDivision.regiment,
-          userDivision.company,
+          value.division,
+          value.regiment,
+          value.company,
         ]
           .filter(Boolean)
           .join(' / '),
       )
     : ''
+}
+
+const toggleUserType = (userType: string) => {
+  userForm.userTypes = userForm.userTypes.includes(userType)
+    ? userForm.userTypes.filter((item) => item !== userType)
+    : [...userForm.userTypes, userType]
 }
 
 const resetRiverForm = (row?: AdminTableRow) => {
@@ -2254,13 +2337,15 @@ const resetReservoirForm = (row?: AdminTableRow) => {
 const resetUserForm = (row?: AdminTableRow) => {
   Object.assign(userForm, createDefaultUserForm())
   if (row) {
-    userForm.code = String(row.code ?? nextUserCode())
     userForm.name = String(row.name ?? '')
     userForm.account = String(row.account ?? '')
     userForm.password = ''
-    userForm.level = String(row.level ?? '其他')
+    userForm.level = String(row.level ?? '')
     userForm.position = String(row.position ?? '')
-    userForm.userType = String(row.userType ?? row.role ?? '河长')
+    userForm.userTypes = String(row.userType ?? row.role ?? '河长')
+      .split(/[、,，]/u)
+      .map((item) => item.trim())
+      .filter(Boolean)
     userForm.phone = String(row.phone ?? '')
     userForm.status = String(row.status ?? '启用')
     userForm.division = String(row.division ?? '')
@@ -3188,11 +3273,12 @@ const saveReservoirForm = () => {
 const saveUserForm = () => {
   if (
     !userForm.name.trim() ||
+    !userForm.level ||
     !userForm.position.trim() ||
     !userForm.phone.trim() ||
     !userForm.division.trim()
   ) {
-    showToast('请完整填写姓名、职务、手机号和行政区划')
+    showToast('请完整填写姓名、级别、职务、手机号和行政区划')
     return
   }
   if (
@@ -3209,19 +3295,25 @@ const saveUserForm = () => {
     showToast('该用户名已存在，请更换后重试')
     return
   }
+  const userTypes = [...new Set(userForm.userTypes)]
+  if (!userTypes.length) {
+    showToast('请至少选择一个用户类型')
+    return
+  }
+  const userTypeText = userTypes.join('、')
 
   if (modalMode.value === 'create') {
     rows.users.unshift({
       id: `users-${Date.now()}`,
-      code: userForm.code || nextUserCode(),
+      code: nextUserCode(),
       name: userForm.name.trim(),
       account: userForm.account.trim(),
       password: userForm.password,
       organization: userForm.division,
-      role: userForm.userType,
+      role: userTypeText,
       level: userForm.level,
       position: userForm.position.trim(),
-      userType: userForm.userType,
+      userType: userTypeText,
       phone: userForm.phone.trim(),
       status: userForm.status,
       division: userForm.division,
@@ -3236,8 +3328,8 @@ const saveUserForm = () => {
       target.name = userForm.name.trim()
       target.level = userForm.level
       target.position = userForm.position.trim()
-      target.userType = userForm.userType
-      target.role = userForm.userType
+      target.userType = userTypeText
+      target.role = userTypeText
       target.phone = userForm.phone.trim()
       target.status = userForm.status
       target.division = userForm.division
@@ -3478,8 +3570,13 @@ watch(
                 </option>
               </select>
             </label>
+            <button type="button" class="data-list-query" @click="applyReviewFilters">
+              <SearchIcon />
+              查询
+            </button>
             <button type="button" class="data-list-reset" title="重置筛选" @click="resetReviewFilters">
               <RefreshIcon />
+              重置
             </button>
           </div>
         </div>
@@ -3489,13 +3586,13 @@ watch(
             <thead>
               <tr>
                 <th class="data-list-index">序号</th>
-                <th style="width: 92px">申请类型</th>
-                <th style="width: 88px">业务类型</th>
-                <th style="width: 200px">数据名称</th>
-                <th style="width: 155px">数据编码</th>
-                <th style="width: 112px">审核状态</th>
-                <th style="width: 220px">申请人</th>
-                <th style="width: 155px">提交时间</th>
+                <th>申请类型</th>
+                <th>业务类型</th>
+                <th>数据编码</th>
+                <th>审核状态</th>
+                <th>申请人</th>
+                <th>申请时间</th>
+                <th>提交时间</th>
                 <th class="data-list-action-column review-action-column">操作</th>
               </tr>
             </thead>
@@ -3510,7 +3607,6 @@ watch(
                   </span>
                 </td>
                 <td><span class="review-module-label">{{ request.moduleLabel }}</span></td>
-                <td><span class="data-list-name" :title="request.name">{{ request.name }}</span></td>
                 <td><code class="data-list-mono">{{ request.code }}</code></td>
                 <td>
                   <span class="data-list-status" :class="`is-${statusTone(request.status)}`">
@@ -3518,6 +3614,7 @@ watch(
                   </span>
                 </td>
                 <td><span class="data-list-text" :title="request.submitter">{{ request.submitter }}</span></td>
+                <td><span class="data-list-time">{{ request.appliedAt }}</span></td>
                 <td><span class="data-list-time">{{ request.submittedAt }}</span></td>
                 <td class="data-list-action-column review-action-column">
                   <div class="data-list-row-actions review-row-actions">
@@ -3581,7 +3678,7 @@ watch(
     </template>
 
     <template v-else>
-    <div v-if="!config.listSummary && !isUserEditor" class="stats-grid">
+    <div v-if="!config.listSummary && !config.hideStats && !isUserEditor" class="stats-grid">
       <article
         v-for="stat in config.stats"
         :key="stat.label"
@@ -3643,8 +3740,13 @@ watch(
               </option>
             </select>
           </label>
+          <button type="button" class="data-list-query" @click="applyFilters">
+            <SearchIcon />
+            查询
+          </button>
           <button type="button" class="data-list-reset" title="重置筛选" @click="resetFilters">
             <RefreshIcon />
+            重置
           </button>
           <input
             ref="userImportInput"
@@ -3774,10 +3876,10 @@ watch(
                     v-if="isUserEditor"
                     type="button"
                     class="data-list-row-action is-utility"
-                    title="绑定系统角色"
+                    title="分配系统角色"
                     @click="openRoleBinding(row)"
                   >
-                    绑定角色
+                    角色分配
                   </button>
                   <button
                     v-if="isUserEditor"
@@ -3865,7 +3967,7 @@ watch(
     >
       <form
         class="admin-dialog app-dialog review-dialog"
-        @submit.prevent="approveReview"
+        @submit.prevent="submitReview"
       >
         <header class="dialog-head">
           <div>
@@ -3878,99 +3980,157 @@ watch(
         </header>
 
         <div class="review-dialog-body">
-          <section class="review-context">
-            <div>
-              <small>业务数据</small>
-              <strong>{{ activeReview.name }}</strong>
-              <code>{{ activeReview.code }}</code>
-            </div>
-            <div>
-              <small>申请人</small>
-              <span>{{ activeReview.submitter }}</span>
-            </div>
-            <div>
-              <small>提交时间</small>
-              <span>{{ activeReview.submittedAt }}</span>
-            </div>
-            <div>
-              <small>审核状态</small>
-              <span class="data-list-status" :class="`is-${statusTone(activeReview.status)}`">
-                {{ activeReview.status }}
-              </span>
-            </div>
-          </section>
-
-          <section class="review-detail-section">
-            <header>
+          <div class="review-main-column">
+            <section class="review-context">
               <div>
-                <strong>{{ activeReview.action === 'create' ? '新增数据内容' : '编辑变更内容' }}</strong>
-                <small>
-                  {{ activeReview.action === 'create' ? '审核通过后写入业务数据页面' : `共 ${reviewFieldEntries.length} 项字段发生变更` }}
-                </small>
+                <small>业务数据</small>
+                <strong>{{ activeReview.name }}</strong>
+                <code>{{ activeReview.code }}</code>
               </div>
-            </header>
-            <div v-if="reviewFieldEntries.length" class="review-compare-table">
-              <div class="review-compare-row is-head">
-                <span>字段</span>
-                <span>{{ activeReview.action === 'create' ? '申请内容' : '变更前' }}</span>
-                <span>{{ activeReview.action === 'create' ? '' : '变更后' }}</span>
+              <div>
+                <small>申请人</small>
+                <span>{{ activeReview.submitter }}</span>
               </div>
-              <div
-                v-for="field in reviewFieldEntries"
-                :key="field.key"
-                class="review-compare-row"
-                :class="{ 'is-create': activeReview.action === 'create' }"
-              >
-                <span>{{ field.label }}</span>
-                <span :class="{ 'is-original': activeReview.action === 'edit' }">
-                  {{ activeReview.action === 'create' ? field.after : field.before }}
-                </span>
-                <span v-if="activeReview.action === 'edit'" class="is-updated">
-                  {{ field.after }}
+              <div>
+                <small>申请时间</small>
+                <span>{{ activeReview.appliedAt }}</span>
+              </div>
+              <div>
+                <small>审核状态</small>
+                <span class="data-list-status" :class="`is-${statusTone(activeReview.status)}`">
+                  {{ activeReview.status }}
                 </span>
               </div>
-            </div>
-            <div v-else class="review-no-change">本次申请未产生字段变更</div>
-          </section>
+            </section>
 
-          <section class="review-detail-section review-comment-section">
-            <header>
-              <div>
-                <strong>审核意见</strong>
-                <small>{{ isReviewPending(activeReview.status) ? '驳回时必须填写原因' : '审核处理记录' }}</small>
+            <section class="review-detail-section review-data-section">
+              <header>
+                <div>
+                  <strong>{{ activeReview.action === 'create' ? '新增数据内容' : '编辑变更内容' }}</strong>
+                  <small>
+                    {{ activeReview.action === 'create' ? '审核通过后写入业务数据页面' : `共 ${reviewFieldEntries.length} 项字段发生变更` }}
+                  </small>
+                </div>
+              </header>
+              <div v-if="reviewFieldEntries.length" class="review-compare-table">
+                <div class="review-compare-row is-head">
+                  <span>字段</span>
+                  <span>{{ activeReview.action === 'create' ? '申请内容' : '变更前' }}</span>
+                  <span>{{ activeReview.action === 'create' ? '' : '变更后' }}</span>
+                </div>
+                <div
+                  v-for="field in reviewFieldEntries"
+                  :key="field.key"
+                  class="review-compare-row"
+                  :class="{ 'is-create': activeReview.action === 'create' }"
+                >
+                  <span>{{ field.label }}</span>
+                  <span :class="{ 'is-original': activeReview.action === 'edit' }">
+                    {{ activeReview.action === 'create' ? field.after : field.before }}
+                  </span>
+                  <span v-if="activeReview.action === 'edit'" class="is-updated">
+                    {{ field.after }}
+                  </span>
+                </div>
               </div>
-            </header>
-            <label v-if="isReviewPending(activeReview.status)" class="review-comment-field">
-              <textarea
-                v-model="reviewComment"
-                rows="3"
-                placeholder="填写审核意见或驳回原因"
-              ></textarea>
-            </label>
-            <div v-else class="review-result-note">
-              <p>{{ activeReview.comment || '未填写审核意见' }}</p>
-              <span>{{ activeReview.reviewer }} · {{ activeReview.reviewedAt }}</span>
-            </div>
-          </section>
+              <div v-else class="review-no-change">本次申请未产生字段变更</div>
+            </section>
+          </div>
+
+          <aside class="review-side-column">
+            <section class="review-side-card review-decision-card">
+              <header class="review-side-head">
+                <div>
+                  <strong>审核处理</strong>
+                  <small>提交后将更新当前业务申请状态</small>
+                </div>
+              </header>
+
+              <div v-if="isReviewPending(activeReview.status)" class="review-decision-form">
+                <fieldset class="review-status-field">
+                  <legend><em>*</em>状态</legend>
+                  <div class="review-radio-row">
+                    <label :class="{ 'is-active': reviewDecision === 'approve' }">
+                      <input v-model="reviewDecision" type="radio" value="approve" />
+                      <span>通过</span>
+                    </label>
+                    <label :class="{ 'is-active': reviewDecision === 'reject' }">
+                      <input v-model="reviewDecision" type="radio" value="reject" />
+                      <span>驳回</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <label class="review-comment-field">
+                  <span>审核意见</span>
+                  <textarea
+                    v-model="reviewComment"
+                    maxlength="500"
+                    rows="6"
+                    placeholder="请输入"
+                  ></textarea>
+                  <small>{{ reviewComment.length }}/500</small>
+                </label>
+              </div>
+
+              <div v-else class="review-result-summary">
+                <div>
+                  <span>审核结果</span>
+                  <strong :class="{ 'is-rejected': activeReview.status.includes('驳回') }">
+                    {{ activeReview.status.includes('驳回') ? '已驳回' : '已通过' }}
+                  </strong>
+                </div>
+                <p>{{ activeReview.comment || '未填写审核意见' }}</p>
+                <small>{{ activeReview.reviewer }} · {{ activeReview.reviewedAt }}</small>
+              </div>
+            </section>
+
+            <section class="review-side-card review-history-card">
+              <header class="review-side-head">
+                <div>
+                  <strong>审核记录</strong>
+                  <small>申请提交及审核处理节点</small>
+                </div>
+                <span>{{ activeReviewHistory.length }} 条</span>
+              </header>
+
+              <ol class="review-history-list">
+                <li
+                  v-for="(entry, index) in activeReviewHistory"
+                  :key="`${entry.action}-${entry.operatedAt}-${index}`"
+                  :class="{
+                    'is-approved': entry.action === '审核通过',
+                    'is-rejected': entry.action === '审核驳回',
+                  }"
+                >
+                  <i></i>
+                  <div>
+                    <header>
+                      <strong>{{ entry.action }}</strong>
+                      <time>{{ entry.operatedAt }}</time>
+                    </header>
+                    <span>操作人：{{ entry.operator }}</span>
+                    <p>意见：{{ entry.comment || '无' }}</p>
+                  </div>
+                </li>
+              </ol>
+            </section>
+          </aside>
         </div>
 
         <footer class="dialog-foot review-dialog-foot">
           <span v-if="isReviewPending(activeReview.status)" class="review-foot-hint">
-            审核通过后将立即更新对应业务数据
+            {{ reviewDecision === 'reject' ? '驳回后申请人可补充修改并重新提交' : '审核通过后将立即更新对应业务数据' }}
           </span>
           <button type="button" class="secondary-action" @click="reviewDialogOpen = false">
             {{ isReviewPending(activeReview.status) ? '取消' : '关闭' }}
           </button>
           <button
             v-if="isReviewPending(activeReview.status)"
-            type="button"
-            class="review-reject-action"
-            @click="rejectReview"
+            type="submit"
+            :class="reviewDecision === 'reject' ? 'review-reject-action' : 'primary-action'"
           >
-            驳回申请
-          </button>
-          <button v-if="isReviewPending(activeReview.status)" type="submit" class="primary-action">
-            审核通过
+            {{ reviewDecision === 'reject' ? '驳回申请' : '审核通过' }}
           </button>
         </footer>
       </form>
@@ -4024,16 +4184,13 @@ watch(
         <template v-if="isUserEditor">
           <div class="dialog-form user-editor-form">
             <label>
-              <span>用户编码</span>
-              <input :value="userForm.code" readonly aria-label="系统生成用户编码" />
-            </label>
-            <label>
               <span>姓名 <b>*</b></span>
               <input v-model="userForm.name" placeholder="请输入姓名" />
             </label>
             <label>
-              <span>级别</span>
+              <span>级别 <b>*</b></span>
               <select v-model="userForm.level">
+                <option value="" disabled>请选择级别</option>
                 <option v-for="option in USER_LEVEL_OPTIONS" :key="option" :value="option">
                   {{ option }}
                 </option>
@@ -4043,14 +4200,23 @@ watch(
               <span>职务 <b>*</b></span>
               <input v-model="userForm.position" placeholder="请输入职务" />
             </label>
-            <label>
+            <div class="user-form-field user-type-field">
               <span>类型</span>
-              <select v-model="userForm.userType">
-                <option v-for="option in USER_TYPE_OPTIONS" :key="option" :value="option">
-                  {{ option }}
-                </option>
-              </select>
-            </label>
+              <div class="user-type-options" role="group" aria-label="选择用户类型">
+                <button
+                  v-for="option in USER_TYPE_OPTIONS"
+                  :key="option"
+                  type="button"
+                  class="user-type-option"
+                  :class="{ 'is-selected': userForm.userTypes.includes(option) }"
+                  :aria-pressed="userForm.userTypes.includes(option)"
+                  @click="toggleUserType(option)"
+                >
+                  <CheckCircleIcon v-if="userForm.userTypes.includes(option)" />
+                  <span>{{ option }}</span>
+                </button>
+              </div>
+            </div>
             <label>
               <span>手机号 <b>*</b></span>
               <input v-model="userForm.phone" type="tel" placeholder="请输入手机号" />
@@ -4063,57 +4229,13 @@ watch(
                 <option>锁定</option>
               </select>
             </label>
-            <div class="full-field user-division-field">
+            <div class="full-field user-form-field user-division-field">
               <span>行政区划 <b>*</b></span>
-              <div class="user-division-grid">
-                <label>
-                  <span>兵团</span>
-                  <select :value="BINGTUAN_CORPS" disabled aria-label="兵团">
-                    <option :value="BINGTUAN_CORPS">{{ BINGTUAN_CORPS }}</option>
-                  </select>
-                </label>
-                <label>
-                  <span>师</span>
-                  <select
-                    :value="userDivision.division"
-                    aria-label="选择师级行政区划"
-                    @change="updateUserDivision('division', $event)"
-                  >
-                    <option value="">请选择师</option>
-                    <option v-for="option in userDivisionOptions" :key="option" :value="option">
-                      {{ option }}
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  <span>团</span>
-                  <select
-                    :value="userDivision.regiment"
-                    :disabled="!userDivision.division"
-                    aria-label="选择团级行政区划"
-                    @change="updateUserDivision('regiment', $event)"
-                  >
-                    <option value="">请选择团</option>
-                    <option v-for="option in userRegimentOptions" :key="option" :value="option">
-                      {{ option }}
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  <span>连</span>
-                  <select
-                    :value="userDivision.company"
-                    :disabled="!userDivision.regiment"
-                    aria-label="选择连级行政区划"
-                    @change="updateUserDivision('company', $event)"
-                  >
-                    <option value="">请选择连</option>
-                    <option v-for="option in userCompanyOptions" :key="option" :value="option">
-                      {{ option }}
-                    </option>
-                  </select>
-                </label>
-              </div>
+              <AdministrativeDivisionTreeSelect
+                :model-value="userDivision"
+                :regions="administrativeRegionValues"
+                @update:model-value="applyUserDivisionSelection"
+              />
             </div>
             <label v-if="modalMode === 'create'">
               <span>用户名 <b>*</b></span>
@@ -6129,50 +6251,57 @@ watch(
       <form class="admin-dialog user-action-dialog app-dialog" @submit.prevent="saveRoleBinding">
         <header class="dialog-head">
           <div>
-            <span>用户权限</span>
-            <h2>绑定角色</h2>
+            <h2>角色分配</h2>
           </div>
           <button type="button" aria-label="关闭" @click="roleBindingOpen = false">
             <CloseIcon />
           </button>
         </header>
 
-        <div class="user-action-context">
-          <div>
-            <strong>{{ roleBindingUser?.name }}</strong>
-            <small>
-              {{ roleBindingUser?.code }} · {{ roleBindingUser?.account }} ·
-              {{ roleBindingUser?.organization }}
-            </small>
-          </div>
-          <span>已选 {{ roleBindingSelection.length }} 个角色</span>
+        <div class="role-assignment-list">
+          <table class="role-assignment-table">
+            <thead>
+              <tr>
+                <th class="role-assignment-check" aria-label="选择角色"></th>
+                <th>角色名称</th>
+                <th>编码</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="role in rows.roles"
+                :key="role.id"
+                :class="{ 'is-selected': roleBindingSelection.includes(String(role.id)) }"
+                @click="toggleRoleBinding(String(role.id))"
+              >
+                <td class="role-assignment-check">
+                  <input
+                    type="checkbox"
+                    :checked="roleBindingSelection.includes(String(role.id))"
+                    :aria-label="`选择${role.roleName}`"
+                    @click.stop
+                    @change="toggleRoleBinding(String(role.id))"
+                  />
+                </td>
+                <td>
+                  <strong>{{ role.roleName }}</strong>
+                </td>
+                <td>
+                  <code>{{ role.roleCode }}</code>
+                </td>
+                <td>{{ role.remark }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <div class="role-binding-list">
-          <label
-            v-for="role in rows.roles"
-            :key="role.id"
-            class="role-binding-option"
-            :class="{ 'is-selected': roleBindingSelection.includes(String(role.id)) }"
-          >
-            <input
-              type="checkbox"
-              :checked="roleBindingSelection.includes(String(role.id))"
-              @change="toggleRoleBinding(String(role.id))"
-            />
-            <span>
-              <strong>{{ role.roleName }}</strong>
-              <small>{{ role.roleCode }} · {{ role.dataScope }}</small>
-            </span>
-            <em :class="statusTone(role.status)">{{ role.status }}</em>
-          </label>
-        </div>
-
-        <footer class="dialog-foot">
+        <footer class="dialog-foot role-assignment-footer">
+          <span aria-live="polite">已选 {{ roleBindingSelection.length }} 个角色</span>
           <button type="button" class="secondary-action" @click="roleBindingOpen = false">
             取消
           </button>
-          <button type="submit" class="primary-action">保存绑定</button>
+          <button type="submit" class="primary-action">保存角色</button>
         </footer>
       </form>
     </div>
@@ -6365,7 +6494,7 @@ watch(
 }
 
 .user-action-dialog {
-  width: min(620px, calc(100vw - 36px));
+  width: min(720px, calc(100vw - 36px));
 }
 
 .review-list-card {
@@ -6373,12 +6502,47 @@ watch(
 }
 
 .review-table {
-  min-width: 1280px;
+  min-width: 980px;
+  table-layout: fixed;
+}
+
+.review-table th:nth-child(1) {
+  width: 54px;
+}
+
+.review-table th:nth-child(2) {
+  width: 86px;
+}
+
+.review-table th:nth-child(3) {
+  width: 76px;
+}
+
+.review-table th:nth-child(4) {
+  width: 132px;
+}
+
+.review-table th:nth-child(5) {
+  width: 100px;
+}
+
+.review-table th:nth-child(6) {
+  width: 160px;
+}
+
+.review-table th:nth-child(7),
+.review-table th:nth-child(8) {
+  width: 135px;
+}
+
+.review-table .data-list-time {
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .review-action-column {
-  width: 148px !important;
-  min-width: 148px !important;
+  width: 120px !important;
+  min-width: 120px !important;
 }
 
 .review-row-actions {
@@ -6431,21 +6595,33 @@ watch(
   background: #e4f4eb;
 }
 
-.review-dialog {
-  width: min(980px, calc(100vw - 40px));
+.admin-dialog.review-dialog {
+  width: min(1160px, calc(100vw - 40px));
   max-height: calc(100vh - 42px);
 }
 
 .review-dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 14px;
   min-height: 0;
   overflow: auto;
   padding: 16px 18px 18px;
   background: #f5fafb;
 }
 
+.review-main-column,
+.review-side-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .review-context {
   display: grid;
-  grid-template-columns: minmax(240px, 1.5fr) minmax(200px, 1fr) minmax(160px, 0.9fr) 120px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
   border: 1px solid #dce8eb;
@@ -6488,8 +6664,11 @@ watch(
   line-height: 1.5;
 }
 
+.review-context .data-list-status {
+  align-self: flex-start;
+}
+
 .review-detail-section {
-  margin-top: 12px;
   border: 1px solid #dce8eb;
   border-radius: 4px;
   background: #fff;
@@ -6600,13 +6779,27 @@ watch(
 }
 
 .review-comment-field {
-  display: block;
-  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0;
+}
+
+.review-comment-field > span {
+  color: #40575f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.review-comment-field > span::before {
+  margin-right: 3px;
+  color: #b64c4c;
+  content: "*";
 }
 
 .review-comment-field textarea {
   width: 100%;
-  min-height: 76px;
+  min-height: 132px;
   padding: 9px 10px;
   border: 1px solid #d5e2e6;
   border-radius: 4px;
@@ -6619,29 +6812,247 @@ watch(
   resize: vertical;
 }
 
+.review-comment-field > small {
+  align-self: flex-end;
+  color: #8a999f;
+  font-size: 10px;
+}
+
 .review-comment-field textarea:focus {
   border-color: var(--water-primary);
   box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
 }
 
-.review-result-note {
+.review-side-card {
+  overflow: hidden;
+  border: 1px solid #dce8eb;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.review-side-head {
   display: flex;
+  min-height: 52px;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  padding: 9px 13px;
+  border-bottom: 1px solid #e4edef;
+  background: #f9fcfc;
+}
+
+.review-side-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.review-side-head strong {
+  color: #29444c;
+  font-size: 13px;
+}
+
+.review-side-head small {
+  color: #839299;
+  font-size: 10px;
+}
+
+.review-side-head > span {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 10px;
+  color: var(--water-primary);
+  background: #eaf4f7;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.review-decision-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
   padding: 14px;
 }
 
-.review-result-note p {
+.review-status-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
   margin: 0;
-  color: #445a62;
+  padding: 0;
+  border: 0;
+}
+
+.review-status-field legend {
+  padding: 0;
+  color: #40575f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.review-status-field legend em {
+  margin-right: 3px;
+  color: #b64c4c;
+  font-style: normal;
+}
+
+.review-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 38px;
+}
+
+.review-radio-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #4d6269;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-radio-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--water-primary);
+}
+
+.review-radio-row label.is-active > span {
+  color: #1f5964;
+  font-weight: 650;
+}
+
+.review-result-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+}
+
+.review-result-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #edf2f4;
+}
+
+.review-result-summary > div span {
+  color: #6f8188;
+  font-size: 11px;
+}
+
+.review-result-summary > div strong {
+  color: #1d7652;
+  font-size: 13px;
+}
+
+.review-result-summary > div strong.is-rejected {
+  color: #aa3f3f;
+}
+
+.review-result-summary p {
+  margin: 0;
+  color: #40575f;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.review-result-summary > small {
+  color: #89979c;
+  font-size: 10px;
+  text-align: right;
+}
+
+.review-history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 16px 14px 16px 34px;
+  list-style: none;
+}
+
+.review-history-list li {
+  position: relative;
+  min-height: 80px;
+  padding: 0 0 16px 22px;
+  border-left: 1px solid #d8e6ea;
+}
+
+.review-history-list li:last-child {
+  min-height: 0;
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.review-history-list li > i {
+  position: absolute;
+  top: 2px;
+  left: -6px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #83aab3;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.review-history-list li.is-approved > i {
+  border-color: #2d936a;
+  background: #dff3e9;
+}
+
+.review-history-list li.is-rejected > i {
+  border-color: #c16a65;
+  background: #f8e5e3;
+}
+
+.review-history-list li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-history-list header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-history-list header strong {
+  color: #334d55;
   font-size: 12px;
 }
 
-.review-result-note span {
-  color: #849399;
+.review-history-list li.is-approved header strong {
+  color: #1e7654;
+}
+
+.review-history-list li.is-rejected header strong {
+  color: #a74444;
+}
+
+.review-history-list time {
+  flex: 0 0 auto;
+  color: #89979c;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 9px;
+}
+
+.review-history-list li > div > span {
+  color: #71838a;
   font-size: 10px;
-  white-space: nowrap;
+}
+
+.review-history-list p {
+  margin: 0;
+  color: #536970;
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 .review-dialog-foot {
@@ -6710,87 +7121,91 @@ watch(
   background: #e7f1f4;
 }
 
-.role-binding-list {
-  display: grid;
-  max-height: min(480px, calc(100vh - 260px));
-  gap: 7px;
-  padding: 14px 18px;
+.role-assignment-list {
+  max-height: min(460px, calc(100vh - 190px));
   overflow: auto;
-  background: #f8fbfc;
+  background: #fff;
 }
 
-.role-binding-option {
-  display: grid;
-  min-height: 54px;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 11px;
-  border: 1px solid #d9e5e8;
-  border-radius: 5px;
-  background: #fff;
+.role-assignment-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.role-assignment-table th {
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid #dfe9ec;
+  color: #687c83;
+  background: #f5fafb;
+  font-size: 10px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.role-assignment-table th:nth-child(2) {
+  width: 150px;
+}
+
+.role-assignment-table th:nth-child(3) {
+  width: 178px;
+}
+
+.role-assignment-table td {
+  height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #edf2f4;
+  color: #536970;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.role-assignment-table tbody tr {
   cursor: pointer;
 }
 
-.role-binding-option:hover,
-.role-binding-option.is-selected {
-  border-color: #9fc8d2;
-  background: #f2f9fa;
+.role-assignment-table tbody tr:hover,
+.role-assignment-table tbody tr.is-selected {
+  background: #f1f8fa;
 }
 
-.role-binding-option input {
+.role-assignment-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.role-assignment-table strong {
+  color: #29464e;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.role-assignment-table code {
+  color: #426a77;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 10px;
+}
+
+.role-assignment-check {
+  width: 44px;
+  padding-right: 4px !important;
+  text-align: center !important;
+}
+
+.role-assignment-check input {
   width: 15px;
   height: 15px;
   accent-color: var(--water-primary);
 }
 
-.role-binding-option > span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
+.role-assignment-footer {
+  align-items: center;
 }
 
-.role-binding-option strong {
-  color: #2c484f;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.role-binding-option small {
-  overflow: hidden;
-  color: #7d8e94;
-  font-size: 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.role-binding-option em {
-  padding: 3px 8px;
-  border-radius: 10px;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 600;
-}
-
-.role-binding-option em.success {
-  color: #237b50;
-  background: #e9f6ef;
-}
-
-.role-binding-option em.warning {
-  color: #9a6813;
-  background: #fbf2df;
-}
-
-.role-binding-option em.danger {
-  color: #a53a3a;
-  background: #fbecec;
-}
-
-.role-binding-option em.neutral {
-  color: #697a81;
-  background: #eef3f5;
+.role-assignment-footer > span {
+  margin-right: auto;
+  color: #74878e;
+  font-size: 10px;
 }
 
 .reset-password-form {
@@ -6902,26 +7317,67 @@ watch(
   width: min(760px, calc(100vw - 36px));
 }
 
-.user-division-field {
+.user-form-field {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 6px;
 }
 
-.user-division-field > span {
+.user-form-field > span {
   color: #53666d;
   font-size: 10px;
   font-weight: 600;
 }
 
-.user-division-field > span b {
+.user-form-field > span b {
   color: var(--water-danger);
 }
 
-.user-division-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+.user-type-options {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid #d9e4e8;
+  border-radius: 4px;
+  background: #fbfdfe;
+}
+
+.dialog-form .user-type-option {
+  display: inline-flex;
+  min-height: 25px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid #d5e1e5;
+  border-radius: 13px;
+  color: #5d7178;
+  background: #fff;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.dialog-form .user-type-option:hover,
+.dialog-form .user-type-option.is-selected {
+  border-color: #91bdcb;
+  color: var(--water-primary);
+  background: #eff7f9;
+}
+
+.dialog-form .user-type-option svg {
+  flex: 0 0 13px;
+  color: var(--water-primary);
+  font-size: 13px;
+}
+
+.dialog-form .user-type-option > span {
+  color: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .river-editor-dialog {
@@ -8895,10 +9351,6 @@ watch(
     width: calc(100vw - 20px);
   }
 
-  .user-division-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .full-field {
     grid-column: auto;
   }
@@ -9113,6 +9565,10 @@ watch(
 }
 
 @media (max-width: 900px) {
+  .review-dialog-body {
+    grid-template-columns: 1fr;
+  }
+
   .review-context {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

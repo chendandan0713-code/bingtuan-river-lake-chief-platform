@@ -29,11 +29,17 @@ const typeFilter = ref<ChiefType | ''>('')
 const administrativeFilter = ref<AdministrativeDivisionFilterValue>(
   emptyAdministrativeDivisionFilter(),
 )
+const appliedSearchText = ref('')
+const appliedLevelFilter = ref('全部级别')
+const appliedTypeFilter = ref<ChiefType | ''>('')
+const appliedAdministrativeFilter = ref<AdministrativeDivisionFilterValue>(
+  emptyAdministrativeDivisionFilter(),
+)
 const detailChief = ref<ChiefEntry | null>(null)
 const administrativeRegions = computed(() => chiefs.value.map((chief) => chief.region))
 
 const filteredChiefs = computed(() => {
-  const keyword = searchText.value.trim().toLowerCase()
+  const keyword = appliedSearchText.value.trim().toLowerCase()
   return chiefs.value.filter((chief) => {
     const matchText =
       !keyword ||
@@ -43,15 +49,31 @@ const filteredChiefs = computed(() => {
       chief.code.toLowerCase().includes(keyword) ||
       chief.managedSections.toLowerCase().includes(keyword) ||
       chief.region.toLowerCase().includes(keyword)
-    const matchLevel = levelFilter.value === '全部级别' || chief.level === levelFilter.value
-    const matchType = !typeFilter.value || chief.type === typeFilter.value
+    const matchLevel =
+      appliedLevelFilter.value === '全部级别' || chief.level === appliedLevelFilter.value
+    const matchType = !appliedTypeFilter.value || chief.type === appliedTypeFilter.value
     const matchAdministrative = matchesAdministrativeDivision(
       chief.region,
-      administrativeFilter.value,
+      appliedAdministrativeFilter.value,
     )
     return matchText && matchLevel && matchType && matchAdministrative
   })
 })
+
+const applyFilters = () => {
+  appliedSearchText.value = searchText.value.trim()
+  appliedLevelFilter.value = levelFilter.value
+  appliedTypeFilter.value = typeFilter.value
+  appliedAdministrativeFilter.value = { ...administrativeFilter.value }
+}
+
+const resetFilters = () => {
+  searchText.value = ''
+  levelFilter.value = '全部级别'
+  typeFilter.value = ''
+  administrativeFilter.value = emptyAdministrativeDivisionFilter()
+  applyFilters()
+}
 
 const levelStats = computed(() =>
   chiefLevels.map((level) => ({
@@ -246,6 +268,8 @@ const managedWaterEntries = (chief: ChiefEntry) =>
                 <option value="">全部类型</option>
                 <option v-for="type in chiefTypes" :key="type" :value="type">{{ type }}</option>
               </select>
+              <button type="button" class="filter-query" @click="applyFilters">查询</button>
+              <button type="button" class="filter-reset" @click="resetFilters">重置</button>
             </div>
           </div>
 
@@ -306,14 +330,9 @@ const managedWaterEntries = (chief: ChiefEntry) =>
           <button type="button" aria-label="关闭" @click="detailChief = null">×</button>
         </div>
         <dl class="chief-detail-grid">
-          <div class="wide">
-            <dt>河（湖）长名称</dt>
-            <dd>{{ detailChief.name }}</dd>
-          </div>
           <div class="wide managed-water-field">
             <dt>所管辖河段/湖片</dt>
             <dd class="managed-water-detail">
-              <span>{{ detailChief.managedSections }}</span>
               <div class="managed-water-table-wrap">
                 <table class="managed-water-table">
                   <thead>
@@ -693,6 +712,38 @@ const managedWaterEntries = (chief: ChiefEntry) =>
   font-size: 14px;
 }
 
+.filter-query,
+.filter-reset {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--water-line);
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.filter-query {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.filter-query:hover {
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
+}
+
+.filter-reset {
+  color: #5f737a;
+  background: #f7fbfc;
+}
+
+.filter-reset:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+  background: #fff;
+}
+
 .table-scroll {
   min-height: 360px;
   overflow-x: auto;
@@ -933,11 +984,6 @@ const managedWaterEntries = (chief: ChiefEntry) =>
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.managed-water-detail > span {
-  color: #536a72;
-  font-weight: 500;
 }
 
 .managed-water-table-wrap {

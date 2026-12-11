@@ -19,6 +19,8 @@ interface MarkerPosition {
   top: number
 }
 
+type PanelMode = 'closed' | 'list'
+
 const props = withDefaults(defineProps<{
   pages: DevAnnotationPage[]
   currentRouteName: string
@@ -34,12 +36,14 @@ const props = withDefaults(defineProps<{
   fallbackPanelTitle: '当前页面',
 })
 
-function storedPanelVisibility() {
-  if (typeof window === 'undefined') return false
-  return window.localStorage.getItem(props.storageKey) === 'open'
+function storedMarkersVisible() {
+  if (typeof window === 'undefined') return true
+  return window.localStorage.getItem(props.storageKey) !== 'hidden'
 }
 
-const panelVisible = ref(storedPanelVisibility())
+const panelMode = ref<PanelMode>('closed')
+const markersVisible = ref(storedMarkersVisible())
+const activeItemId = ref('')
 const markerPositions = ref<Record<string, MarkerPosition>>({})
 const existingItemIds = ref<string[]>([])
 const targetElements = new Map<string, HTMLElement>()
@@ -63,6 +67,11 @@ const annotationPage = computed(() => {
 const availableItems = computed(() =>
   annotationPage.value.items.filter((item) => existingItemIds.value.includes(item.id)),
 )
+const panelOpen = computed(() => panelMode.value !== 'closed')
+
+function itemNumber(item: DevAnnotationItem) {
+  return availableItems.value.findIndex((entry) => entry.id === item.id) + 1
+}
 
 const markerItems = computed(() =>
   availableItems.value
@@ -112,7 +121,6 @@ function updateMarkerPositions() {
 
     nextExistingItemIds.push(item.id)
     targetElements.set(item.id, element)
-    if (!panelVisible.value) continue
 
     const rect = element.getBoundingClientRect()
     const visible =
@@ -122,16 +130,38 @@ function updateMarkerPositions() {
       rect.left < window.innerWidth
     if (!visible) continue
 
+    const baseLeft = Math.min(Math.max(rect.left + 10, 8), window.innerWidth - 38)
+    const baseTop = Math.min(Math.max(rect.top + 9, 74), window.innerHeight - 38)
+    let left = baseLeft
+    let top = baseTop
+    let attempt = 0
+
+    while (
+      Object.values(nextPositions).some(
+        (position) =>
+          Math.abs(position.left - left) < 28 &&
+          Math.abs(position.top - top) < 28,
+      )
+    ) {
+      top += 30
+      if (top > window.innerHeight - 38) {
+        top = baseTop
+        left += 30
+      }
+      attempt += 1
+      if (attempt > annotationPage.value.items.length) break
+    }
+
     nextPositions[item.id] = {
-      left: Math.min(Math.max(rect.left + 10, 8), window.innerWidth - 38),
-      top: Math.min(Math.max(rect.top + 9, 74), window.innerHeight - 38),
+      left: Math.min(left, window.innerWidth - 38),
+      top: Math.min(top, window.innerHeight - 38),
     }
   }
 
   if (nextExistingItemIds.join('|') !== existingItemIds.value.join('|')) {
     existingItemIds.value = nextExistingItemIds
   }
-  markerPositions.value = panelVisible.value ? nextPositions : {}
+  markerPositions.value = nextPositions
 }
 
 function scheduleMeasure() {
@@ -186,8 +216,30 @@ function focusItem(item: DevAnnotationItem) {
   window.setTimeout(scheduleMeasure, 280)
 }
 
-function togglePanel() {
-  panelVisible.value = !panelVisible.value
+function closeAllAnnotations() {
+  panelMode.value = 'closed'
+  activeItemId.value = ''
+  clearHighlight()
+  closeImagePreview()
+}
+
+function toggleMarkersVisible() {
+  markersVisible.value = !markersVisible.value
+  if (!markersVisible.value) {
+    closeAllAnnotations()
+    return
+  }
+  window.setTimeout(scheduleMeasure, 0)
+}
+
+function toggleMarkerItem(item: DevAnnotationItem) {
+  if (panelOpen.value && activeItemId.value === item.id) {
+    closeAllAnnotations()
+    return
+  }
+  activeItemId.value = item.id
+  panelMode.value = 'list'
+  focusItem(item)
 }
 
 function openImagePreview(image: DevAnnotationImage) {
@@ -201,24 +253,32 @@ function closeImagePreview() {
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && previewImage.value) {
     closeImagePreview()
+    return
   }
+  if (event.key === 'Escape' && panelOpen.value) closeAllAnnotations()
 }
 
-watch(panelVisible, (visible) => {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(props.storageKey, visible ? 'open' : 'closed')
-  }
-  if (!visible) {
+watch(panelMode, (mode) => {
+  if (mode === 'closed') {
     clearHighlight()
     closeImagePreview()
   }
   nextTick(scheduleMeasure)
 })
 
+watch(markersVisible, (visible) => {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(props.storageKey, visible ? 'visible' : 'hidden')
+  }
+  if (visible) nextTick(scheduleMeasure)
+})
+
 watch(
   () => [props.currentRouteName, props.contentSelector],
   async () => {
     clearHighlight()
+    activeItemId.value = ''
+    panelMode.value = 'closed'
     markerPositions.value = {}
     existingItemIds.value = []
     await nextTick()
@@ -251,9 +311,11 @@ onBeforeUnmount(() => {
   <button
     type="button"
     class="dev-annotation-toggle"
-    :class="{ 'is-active': panelVisible }"
-    :aria-pressed="panelVisible"
-    @click="togglePanel"
+    :class="{ 'is-active': !markersVisible }"
+    :aria-pressed="!markersVisible"
+    :title="markersVisible ? '隐藏全部开发标注' : '显示全部开发标注'"
+    :aria-label="markersVisible ? '隐藏全部开发标注' : '显示全部开发标注'"
+    @click="toggleMarkersVisible"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
@@ -264,121 +326,132 @@ onBeforeUnmount(() => {
   </button>
 
   <Teleport to="body">
-    <template v-if="panelVisible">
-      <div class="dev-annotation-marker-layer" aria-label="页面开发标注">
-        <button
-          v-for="marker in markerItems"
-          :key="marker.item.id"
-          type="button"
-          class="dev-annotation-marker"
-          :style="{
-            left: `${marker.position.left}px`,
-            top: `${marker.position.top}px`,
-          }"
-          :aria-label="`查看第 ${marker.number} 项开发标注：${marker.item.title}`"
-          @mouseenter="highlightItem(marker.item)"
-          @mouseleave="clearHighlight"
-          @click="focusItem(marker.item)"
-        >
-          {{ marker.number }}
-        </button>
-      </div>
-
-      <aside class="dev-annotation-panel" aria-label="开发标注说明">
-        <header class="dev-annotation-head">
-          <div>
-            <span class="dev-annotation-title">
-              <i />
-              {{ panelTitle }}
-            </span>
-            <strong>{{ annotationPage.title }}</strong>
-          </div>
-          <button
-            type="button"
-            class="dev-annotation-close"
-            title="隐藏开发标注"
-            aria-label="隐藏开发标注"
-            @click="togglePanel"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </header>
-
-        <div class="dev-annotation-summary">
-          <span>当前页面共 {{ availableItems.length }} 项</span>
-          <small>数据来源 · 开发要点</small>
-        </div>
-
-        <div class="dev-annotation-list">
-          <article
-            v-for="(item, index) in availableItems"
-            :key="item.id"
-            class="dev-annotation-card"
-            @mouseenter="highlightItem(item)"
-            @mouseleave="clearHighlight"
-            @click="focusItem(item)"
-          >
-            <header>
-              <span>{{ index + 1 }}</span>
-              <strong>{{ item.title }}</strong>
-            </header>
-
-            <div v-if="item.images?.length" class="dev-annotation-image-list">
-              <button
-                v-for="image in item.images"
-                :key="image.src"
-                type="button"
-                class="dev-annotation-image-card"
-                :aria-label="`放大查看：${image.caption || image.alt}`"
-                @click.stop="openImagePreview(image)"
-              >
-                <img :src="image.src" :alt="image.alt" loading="lazy" />
-                <span>{{ image.caption || '业务流程图' }} · 点击放大</span>
-              </button>
-            </div>
-
-            <section>
-              <h4>数据来源</h4>
-              <p>{{ item.source }}</p>
-            </section>
-
-            <section>
-              <h4>开发要点</h4>
-              <ul>
-                <li v-for="point in item.points" :key="point">{{ point }}</li>
-              </ul>
-            </section>
-          </article>
-        </div>
-      </aside>
-
-      <div
-        v-if="previewImage"
-        class="dev-annotation-image-preview"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="previewImage.caption || previewImage.alt"
-        @click.self="closeImagePreview"
+    <div
+      v-show="markersVisible"
+      class="dev-annotation-marker-layer"
+      aria-label="页面开发标注"
+    >
+      <button
+        v-for="marker in markerItems"
+        :key="marker.item.id"
+        type="button"
+        class="dev-annotation-marker"
+        :class="{
+          'is-active': panelOpen && activeItemId === marker.item.id,
+        }"
+        :style="{
+          left: `${marker.position.left}px`,
+          top: `${marker.position.top}px`,
+        }"
+        :aria-label="`查看全部开发标注（第 ${marker.number} 项：${marker.item.title}）`"
+        :aria-pressed="panelOpen && activeItemId === marker.item.id"
+        @mouseenter="highlightItem(marker.item)"
+        @mouseleave="clearHighlight"
+        @click="toggleMarkerItem(marker.item)"
       >
+        {{ marker.number }}
+      </button>
+    </div>
+
+    <aside
+      v-if="panelOpen"
+      class="dev-annotation-panel"
+      aria-label="开发标注说明"
+    >
+      <header class="dev-annotation-head">
+        <div>
+          <span class="dev-annotation-title">
+            <i />
+            {{ panelTitle }}
+          </span>
+          <strong>{{ annotationPage.title }}</strong>
+        </div>
         <button
           type="button"
-          class="dev-annotation-image-preview-close"
-          title="关闭业务流程图片"
-          aria-label="关闭业务流程图片"
-          @click="closeImagePreview"
+          class="dev-annotation-close"
+          title="关闭全部开发标注"
+          aria-label="关闭全部开发标注"
+          @click="closeAllAnnotations"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m6 6 12 12M18 6 6 18" />
           </svg>
         </button>
-        <div class="dev-annotation-image-preview-content">
-          <img :src="previewImage.src" :alt="previewImage.alt" />
-          <p v-if="previewImage.caption">{{ previewImage.caption }}</p>
-        </div>
+      </header>
+
+      <div class="dev-annotation-summary">
+        <span>当前页面共 {{ availableItems.length }} 项</span>
+        <small>数据来源 · 开发要点</small>
       </div>
-    </template>
+
+      <div class="dev-annotation-list">
+        <article
+          v-for="item in availableItems"
+          :key="item.id"
+          class="dev-annotation-card"
+          :class="{ 'is-active': panelOpen && activeItemId === item.id }"
+          @mouseenter="highlightItem(item)"
+          @mouseleave="clearHighlight"
+          @click="focusItem(item)"
+        >
+          <header>
+            <span>{{ itemNumber(item) }}</span>
+            <strong>{{ item.title }}</strong>
+          </header>
+
+          <div v-if="item.images?.length" class="dev-annotation-image-list">
+            <button
+              v-for="image in item.images"
+              :key="image.src"
+              type="button"
+              class="dev-annotation-image-card"
+              :aria-label="`放大查看：${image.caption || image.alt}`"
+              @click.stop="openImagePreview(image)"
+            >
+              <img :src="image.src" :alt="image.alt" loading="lazy" />
+              <span>{{ image.caption || '业务流程图' }} · 点击放大</span>
+            </button>
+          </div>
+
+          <section>
+            <h4>数据来源</h4>
+            <p>{{ item.source }}</p>
+          </section>
+
+          <section>
+            <h4>开发要点</h4>
+            <ul>
+              <li v-for="point in item.points" :key="point">{{ point }}</li>
+            </ul>
+          </section>
+        </article>
+      </div>
+    </aside>
+
+    <div
+      v-if="previewImage"
+      class="dev-annotation-image-preview"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="previewImage.caption || previewImage.alt"
+      @click.self="closeImagePreview"
+    >
+      <button
+        type="button"
+        class="dev-annotation-image-preview-close"
+        title="关闭业务流程图片"
+        aria-label="关闭业务流程图片"
+        @click="closeImagePreview"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+      <div class="dev-annotation-image-preview-content">
+        <img :src="previewImage.src" :alt="previewImage.alt" />
+        <p v-if="previewImage.caption">{{ previewImage.caption }}</p>
+      </div>
+    </div>
   </Teleport>
 </template>
 
@@ -468,6 +541,16 @@ onBeforeUnmount(() => {
 
 .dev-annotation-marker:hover {
   background: #e59e00;
+  transform: translate(-4px, -4px) scale(1.08);
+}
+
+.dev-annotation-marker.is-active {
+  color: #7a4d00;
+  background: #fff0b0;
+  border-color: #fff;
+  box-shadow:
+    0 0 0 3px rgba(229, 158, 0, 0.95),
+    0 7px 18px rgba(37, 58, 85, 0.28);
   transform: translate(-4px, -4px) scale(1.08);
 }
 
@@ -608,6 +691,12 @@ onBeforeUnmount(() => {
   border-left-color: #dfa000;
   box-shadow: 0 8px 20px rgba(35, 64, 102, 0.09);
   transform: translateY(-1px);
+}
+
+.dev-annotation-card.is-active {
+  border-color: #b9d1ef;
+  border-left-color: #e5a000;
+  box-shadow: 0 0 0 2px rgba(242, 179, 26, 0.12);
 }
 
 .dev-annotation-card > header {

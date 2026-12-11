@@ -131,16 +131,49 @@
   font-size: 14px;
 }
 
-.data-list-reset {
-  display: grid;
-  width: 34px;
+.data-list-query {
+  display: inline-flex;
   height: 34px;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid var(--water-primary);
+  border-radius: 4px;
+  color: #fff;
+  background: var(--water-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.data-list-query svg {
+  font-size: 14px;
+}
+
+.data-list-query:hover {
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
+}
+
+.data-list-reset {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
   border: 1px solid var(--water-line);
   border-radius: 4px;
   color: #60747c;
   background: #f5fafb;
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.data-list-reset svg {
+  font-size: 14px;
 }
 
 .data-list-reset:hover {

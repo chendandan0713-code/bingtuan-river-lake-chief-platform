@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   CameraIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   CloseCircleIcon,
   Edit1Icon,
   LocationIcon,
@@ -14,6 +17,15 @@ import {
 } from 'tdesign-icons-vue-next'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import MobilePageHeader from '@/components/MobilePageHeader.vue'
+import {
+  mobileIssueStatusOptions,
+  mobileIssueTypes,
+  mobilePatrolIssues,
+  type MobileIssueStatus,
+  type MobileIssueType,
+  type MobilePatrolIssue,
+} from '@/data/mobileIssues'
+import { riverEntries } from '@/data/platform'
 
 interface PatrolSummary {
   duration: string
@@ -21,39 +33,141 @@ interface PatrolSummary {
   issues: number
 }
 
-const issueTypes = ['乱占', '乱采', '乱堆', '乱建', '其他'] as const
-
-type IssueType = (typeof issueTypes)[number]
-type RecordingMode = 'voice' | 'video' | null
-type PatrolMode = 'task' | 'self'
-type PatrolScreen = 'tasks' | 'workspace' | 'issue-form' | 'issue-list'
-type IssueStatus = 'draft' | 'submitted'
-
-interface PatrolIssue {
-  id: number
-  type: IssueType | ''
+interface PatrolHistoryIssue {
+  id: string
+  type: string
   description: string
+  occurredAt: string
   address: string
-  coordinates: string
-  riverName: string
-  riverCode: string
-  uploader: string
-  photoCount: number
-  hasVoice: boolean
-  hasVideo: boolean
-  status: IssueStatus
-  createdAt: string
+  mapX: number
+  mapY: number
 }
 
-const patrolScreen = ref<PatrolScreen>('tasks')
-const patrolMode = ref<PatrolMode>('task')
+interface PatrolHistoryRecord {
+  id: string
+  workOrderNo: string
+  workOrderType: '日常任务' | '自主巡河'
+  riverName: string
+  adminDivision: string
+  startedAt: string
+  finishedAt: string
+  duration: string
+  distance: string
+  issues: PatrolHistoryIssue[]
+}
+
+const issueTypes = mobileIssueTypes
+
+type IssueType = MobileIssueType
+type RecordingMode = 'voice' | 'video' | null
+type PatrolMode = 'task' | 'self'
+type PatrolScreen =
+  | 'tasks'
+  | 'history'
+  | 'history-detail'
+  | 'workspace'
+  | 'issue-form'
+  | 'issue-detail'
+  | 'issue-list'
+
+const patrolHistoryRecords: PatrolHistoryRecord[] = [
+  {
+    id: 'patrol-history-001',
+    workOrderNo: 'XH-20261209-001',
+    workOrderType: '日常任务',
+    riverName: '玛纳斯河 · 石河子段',
+    adminDivision: '第八师 / 143团 / 3连',
+    startedAt: '2026-12-09 10:23',
+    finishedAt: '2026-12-09 11:35',
+    duration: '1小时12分',
+    distance: '4.8 km',
+    issues: [
+      {
+        id: 'history-issue-001',
+        type: '乱占',
+        description: '岸线旁发现临时堆放物料，占用巡河步道，已现场记录并通知清理。',
+        occurredAt: '2026-12-09 10:48',
+        address: '第八师 / 143团 / 3连沿岸 · 86.0411°E, 44.3058°N',
+        mapX: 46,
+        mapY: 54,
+      },
+      {
+        id: 'history-issue-002',
+        type: '乱堆',
+        description: '河道管理范围内发现少量枯枝杂物，已联系责任单位清运。',
+        occurredAt: '2026-12-09 11:06',
+        address: '第八师 / 143团 / 3连下游 · 86.0386°E, 44.3021°N',
+        mapX: 68,
+        mapY: 36,
+      },
+    ],
+  },
+  {
+    id: 'patrol-history-002',
+    workOrderNo: 'ZZ-20261207-003',
+    workOrderType: '自主巡河',
+    riverName: '玛纳斯河 · 红山嘴段',
+    adminDivision: '第八师 / 143团 / 2连',
+    startedAt: '2026-12-07 15:24',
+    finishedAt: '2026-12-07 16:20',
+    duration: '56分',
+    distance: '3.6 km',
+    issues: [
+      {
+        id: 'history-issue-003',
+        type: '岸边垃圾',
+        description: '岸坡发现零散生活垃圾，已完成现场拍照并提交属地处置。',
+        occurredAt: '2026-12-07 15:52',
+        address: '第八师 / 143团 / 2连岸段 · 86.0517°E, 44.3114°N',
+        mapX: 58,
+        mapY: 45,
+      },
+    ],
+  },
+  {
+    id: 'patrol-history-003',
+    workOrderNo: 'XH-20261205-002',
+    workOrderType: '日常任务',
+    riverName: '玛纳斯河 · 下野地段',
+    adminDivision: '第八师 / 143团 / 5连',
+    startedAt: '2026-12-05 08:40',
+    finishedAt: '2026-12-05 10:08',
+    duration: '1小时28分',
+    distance: '5.4 km',
+    issues: [],
+  },
+]
+
+const route = useRoute()
+const router = useRouter()
+const isSelfPatrolPage = computed(() => route.name === 'mobile-self-patrol')
+const isIssueRecordPage = computed(() => route.name === 'mobile-issues')
+
+const patrolScreen = ref<PatrolScreen>(
+  isIssueRecordPage.value
+    ? 'issue-list'
+    : isSelfPatrolPage.value
+      ? 'workspace'
+      : 'tasks',
+)
+const patrolMode = ref<PatrolMode>(isSelfPatrolPage.value ? 'self' : 'task')
 const isPatrolling = ref(false)
 const elapsedSeconds = ref(0)
-const issues = ref<PatrolIssue[]>([])
+const issues = ref<MobilePatrolIssue[]>(mobilePatrolIssues)
+const issueStatusFilter = ref<MobileIssueStatus | ''>('')
+const issueStartDate = ref('')
+const issueEndDate = ref('')
+const draftIssueStartDate = ref('')
+const draftIssueEndDate = ref('')
+const activeIssueFilterPanel = ref<'status' | 'date' | null>(null)
+const editingIssueId = ref<number | null>(null)
+const selectedIssue = ref<MobilePatrolIssue | null>(null)
 const photoCount = ref(0)
 const recordingMode = ref<RecordingMode>(null)
 const actionNotice = ref('')
 const lastSummary = ref<PatrolSummary | null>(null)
+const selectedHistoryRecord = ref<PatrolHistoryRecord | null>(null)
+const selectedHistoryIssue = ref<PatrolHistoryIssue | null>(null)
 const issueType = ref<IssueType | ''>('')
 const issueDescription = ref('')
 const issueAddress = ref('新疆维吾尔自治区石河子市 · 143团3连沿岸')
@@ -63,6 +177,28 @@ const issueHasVoice = ref(false)
 const issueHasVideo = ref(false)
 const issueMediaMode = ref<RecordingMode>(null)
 const issueFormError = ref('')
+const selfPatrolRivers = riverEntries.flatMap((river) => {
+  const sections = river.profile?.sections ?? []
+
+  if (!sections.length) {
+    return [{
+      id: river.id,
+      name: river.name,
+      code: river.sectionCode,
+      chief: river.chief,
+      length: river.length,
+    }]
+  }
+
+  return sections.map((section) => ({
+    id: section.id,
+    name: section.name,
+    code: section.sectionCode,
+    chief: section.chief,
+    length: section.length,
+  }))
+})
+const selectedRiverId = ref(selfPatrolRivers[0]?.id ?? '')
 let patrolTimer: number | undefined
 
 const formatDuration = (seconds: number) => {
@@ -79,34 +215,93 @@ const formatIssueTimestamp = (date: Date) => {
   ].join(' ')
 }
 
+const issueStatusLabel = (status: MobileIssueStatus) => (
+  mobileIssueStatusOptions.find((option) => option.value === status)?.label ?? status
+)
+
+const createIssueRecordNumbers = (date: Date) => {
+  const stamp = formatIssueTimestamp(date).replace(/\D/g, '').slice(0, 12)
+  return {
+    workOrderNo: `XH-${stamp}`,
+    issueNo: `WT-${stamp}`,
+  }
+}
+
 const elapsedLabel = computed(() => formatDuration(elapsedSeconds.value))
 const distanceLabel = computed(() => (elapsedSeconds.value * 0.005).toFixed(2))
 const issueCount = computed(() => issues.value.length)
-const currentRiver = computed(() => (
-  patrolMode.value === 'self'
-    ? {
-        name: '玛纳斯河 · 下野地段',
-        code: 'BT-RS-659001-02',
-      }
-    : {
-        name: '玛纳斯河 · 石河子段',
-        code: 'BT-RS-659001-01',
-      }
+const hasIssueFilters = computed(() => Boolean(
+  issueStatusFilter.value || issueStartDate.value || issueEndDate.value,
 ))
+const issueStatusFilterLabel = computed(() => (
+  issueStatusFilter.value
+    ? issueStatusLabel(issueStatusFilter.value)
+    : '全部状态'
+))
+const selectedIssueAttachmentCount = computed(() => {
+  if (!selectedIssue.value) return 0
+  return selectedIssue.value.photoCount
+    + (selectedIssue.value.hasVoice ? 1 : 0)
+    + (selectedIssue.value.hasVideo ? 1 : 0)
+})
+const issueDateFilterLabel = computed(() => {
+  if (!issueStartDate.value && !issueEndDate.value) return '全部日期'
+
+  const formatDate = (value: string) => value.slice(5).replace('-', '.')
+  const start = issueStartDate.value ? formatDate(issueStartDate.value) : '不限'
+  const end = issueEndDate.value ? formatDate(issueEndDate.value) : '不限'
+  return `${start} - ${end}`
+})
+const filteredIssues = computed(() => issues.value.filter((issue) => {
+  if (issueStatusFilter.value && issue.status !== issueStatusFilter.value) return false
+
+  const patrolDate = issue.patrolTime.slice(0, 10)
+  if (issueStartDate.value && patrolDate < issueStartDate.value) return false
+  if (issueEndDate.value && patrolDate > issueEndDate.value) return false
+  return true
+}))
+const selectedSelfRiver = computed(() => (
+  selfPatrolRivers.find((river) => river.id === selectedRiverId.value)
+  ?? selfPatrolRivers[0]
+))
+const currentRiver = computed(() => {
+  if (patrolMode.value === 'self') {
+    return {
+      name: selectedSelfRiver.value?.name ?? '请选择巡河河湖（段）',
+      code: selectedSelfRiver.value?.code ?? '--',
+    }
+  }
+
+  return {
+    name: '玛纳斯河 · 石河子段',
+    code: 'BT-RS-659001-01',
+  }
+})
 const isPatrolWorkspace = computed(() => patrolScreen.value !== 'tasks')
 const headerTitle = computed(() => {
   if (patrolScreen.value === 'issue-form') return '问题记录'
+  if (patrolScreen.value === 'issue-detail') return '问题详情'
   if (patrolScreen.value === 'issue-list') return '问题列表'
-  return isPatrolWorkspace.value ? '河湖巡河' : '巡河任务'
+  if (patrolScreen.value === 'history') return '巡河记录'
+  if (patrolScreen.value === 'history-detail') return '巡河详情'
+  if (!isPatrolWorkspace.value) return '巡河任务'
+  return isSelfPatrolPage.value ? '自主巡河' : '河湖巡河'
 })
 const headerSubtitle = computed(() => {
   if (patrolScreen.value === 'issue-form') return '现场问题上报'
+  if (patrolScreen.value === 'issue-detail') return '查看上报内容与现场附件'
   if (patrolScreen.value === 'issue-list') return '本次巡河问题记录'
+  if (patrolScreen.value === 'history') return ''
+  if (patrolScreen.value === 'history-detail') return '巡河轨迹与关联问题'
   return isPatrolWorkspace.value ? '地图巡河与现场记录' : '任务接收与巡河办理'
 })
 const headerActionText = computed(() => {
-  if (patrolScreen.value === 'tasks') return '待巡 1'
+  if (isIssueRecordPage.value) return '巡河中'
   return isPatrolling.value ? '巡河中' : '待开始'
+})
+const patrolTaskStatus = computed(() => {
+  if (isPatrolling.value) return '巡查中'
+  return lastSummary.value ? '已巡查' : '待巡查'
 })
 
 const stopPatrolTimer = () => {
@@ -124,7 +319,6 @@ const startPatrol = () => {
   stopPatrolTimer()
   isPatrolling.value = true
   elapsedSeconds.value = 0
-  issues.value = []
   photoCount.value = 0
   recordingMode.value = null
   actionNotice.value = '巡河已开始，正在记录当前位置'
@@ -157,7 +351,6 @@ const cancelPatrol = () => {
   recordingMode.value = null
   isPatrolling.value = false
   elapsedSeconds.value = 0
-  issues.value = []
   photoCount.value = 0
   actionNotice.value = ''
   lastSummary.value = null
@@ -165,14 +358,78 @@ const cancelPatrol = () => {
 }
 
 const enterPatrolWorkspace = (mode: PatrolMode) => {
+  if (mode === 'self') {
+    router.push('/mobile/self-patrol')
+    return
+  }
+
   cancelPatrol()
   patrolMode.value = mode
   patrolScreen.value = 'workspace'
 }
 
+const openPatrolHistory = () => {
+  activeIssueFilterPanel.value = null
+  patrolScreen.value = 'history'
+}
+
+const openHistoryDetail = (record: PatrolHistoryRecord) => {
+  selectedHistoryRecord.value = record
+  selectedHistoryIssue.value = null
+  patrolScreen.value = 'history-detail'
+}
+
+const openHistoryIssue = (issue: PatrolHistoryIssue) => {
+  selectedHistoryIssue.value = issue
+}
+
+const closeHistoryIssue = () => {
+  selectedHistoryIssue.value = null
+}
+
+const continueActivePatrol = () => {
+  patrolMode.value = 'task'
+  patrolScreen.value = 'workspace'
+  startPatrol()
+}
+
 const handleHeaderBack = () => {
+  if (patrolScreen.value === 'issue-detail') {
+    selectedIssue.value = null
+    patrolScreen.value = 'issue-list'
+    return
+  }
+
+  if (isIssueRecordPage.value) {
+    if (patrolScreen.value === 'issue-form') {
+      editingIssueId.value = null
+      patrolScreen.value = 'issue-list'
+      return
+    }
+
+    router.push('/mobile/home')
+    return
+  }
+
   if (patrolScreen.value === 'issue-form' || patrolScreen.value === 'issue-list') {
     patrolScreen.value = 'workspace'
+    return
+  }
+
+  if (patrolScreen.value === 'history-detail') {
+    selectedHistoryIssue.value = null
+    patrolScreen.value = 'history'
+    return
+  }
+
+  if (patrolScreen.value === 'history') {
+    patrolScreen.value = 'tasks'
+    return
+  }
+
+  if (isSelfPatrolPage.value) {
+    if (isPatrolling.value) cancelPatrol()
+    router.push('/mobile/patrol')
     return
   }
 
@@ -184,6 +441,7 @@ const handleHeaderBack = () => {
 }
 
 const openIssueForm = () => {
+  editingIssueId.value = null
   issueType.value = ''
   issueDescription.value = ''
   issuePhotoCount.value = 0
@@ -194,7 +452,74 @@ const openIssueForm = () => {
   patrolScreen.value = 'issue-form'
 }
 
+const editIssue = (issue: MobilePatrolIssue) => {
+  editingIssueId.value = issue.id
+  issueType.value = issue.type
+  issueDescription.value = issue.description
+  issueAddress.value = issue.address
+  issueCoordinates.value = issue.coordinates
+  issuePhotoCount.value = issue.photoCount
+  issueHasVoice.value = issue.hasVoice
+  issueHasVideo.value = issue.hasVideo
+  issueMediaMode.value = null
+  issueFormError.value = ''
+  patrolScreen.value = 'issue-form'
+}
+
+const openIssueDetail = (issue: MobilePatrolIssue) => {
+  selectedIssue.value = issue
+  patrolScreen.value = 'issue-detail'
+}
+
+const submitIssue = (issue: MobilePatrolIssue) => {
+  issue.status = 'pending-confirm'
+  actionNotice.value = '问题已提交，等待确认'
+}
+
+const openIssueFilter = (panel: 'status' | 'date') => {
+  if (activeIssueFilterPanel.value === panel) {
+    activeIssueFilterPanel.value = null
+    return
+  }
+
+  if (panel === 'date') {
+    draftIssueStartDate.value = issueStartDate.value
+    draftIssueEndDate.value = issueEndDate.value
+  }
+  activeIssueFilterPanel.value = panel
+}
+
+const closeIssueFilter = () => {
+  activeIssueFilterPanel.value = null
+}
+
+const selectIssueStatusFilter = (status: MobileIssueStatus | '') => {
+  issueStatusFilter.value = status
+  closeIssueFilter()
+}
+
+const clearDraftIssueDates = () => {
+  draftIssueStartDate.value = ''
+  draftIssueEndDate.value = ''
+}
+
+const applyIssueDateFilter = () => {
+  issueStartDate.value = draftIssueStartDate.value
+  issueEndDate.value = draftIssueEndDate.value
+  closeIssueFilter()
+}
+
+const resetIssueFilters = () => {
+  issueStatusFilter.value = ''
+  issueStartDate.value = ''
+  issueEndDate.value = ''
+  draftIssueStartDate.value = ''
+  draftIssueEndDate.value = ''
+  closeIssueFilter()
+}
+
 const openIssueList = () => {
+  selectedIssue.value = null
   patrolScreen.value = 'issue-list'
 }
 
@@ -218,31 +543,54 @@ const toggleIssueRecording = (mode: Exclude<RecordingMode, null>) => {
   issueMediaMode.value = mode
 }
 
-const saveIssue = (status: IssueStatus) => {
-  if (status === 'submitted' && !issueType.value) {
+const saveIssue = (status: MobileIssueStatus) => {
+  if (status !== 'pending-submit' && !issueType.value) {
     issueFormError.value = '请选择问题类型后再提交'
     return
   }
 
-  issues.value.push({
-    id: Date.now(),
-    type: issueType.value,
-    description: issueDescription.value.trim(),
-    address: issueAddress.value,
-    coordinates: issueCoordinates.value,
-    riverName: currentRiver.value.name,
-    riverCode: currentRiver.value.code,
-    uploader: '陈志远',
-    photoCount: issuePhotoCount.value,
-    hasVoice: issueHasVoice.value,
-    hasVideo: issueHasVideo.value,
-    status,
-    createdAt: formatIssueTimestamp(new Date()),
-  })
+  const existingIssue = editingIssueId.value === null
+    ? undefined
+    : issues.value.find((issue) => issue.id === editingIssueId.value)
+
+  if (existingIssue) {
+    existingIssue.type = issueType.value
+    existingIssue.description = issueDescription.value.trim()
+    existingIssue.address = issueAddress.value
+    existingIssue.coordinates = issueCoordinates.value
+    existingIssue.photoCount = issuePhotoCount.value
+    existingIssue.hasVoice = issueHasVoice.value
+    existingIssue.hasVideo = issueHasVideo.value
+    existingIssue.status = status
+  } else {
+    const now = new Date()
+    const numbers = createIssueRecordNumbers(now)
+    issues.value.push({
+      id: Date.now(),
+      ...numbers,
+      type: issueType.value,
+      description: issueDescription.value.trim(),
+      address: issueAddress.value,
+      coordinates: issueCoordinates.value,
+      riverName: currentRiver.value.name,
+      riverCode: currentRiver.value.code,
+      patrolTime: formatIssueTimestamp(now),
+      patrolPerson: '陈志远',
+      photoCount: issuePhotoCount.value,
+      hasVoice: issueHasVoice.value,
+      hasVideo: issueHasVideo.value,
+      status,
+    })
+  }
 
   issueFormError.value = ''
-  actionNotice.value = status === 'draft' ? '问题已暂存，可稍后继续处理' : '问题已提交'
-  patrolScreen.value = 'workspace'
+  actionNotice.value = existingIssue
+    ? '问题记录已更新'
+    : status === 'pending-submit'
+      ? '问题已保存为待提交'
+      : '问题已提交，等待确认'
+  editingIssueId.value = null
+  patrolScreen.value = isIssueRecordPage.value ? 'issue-list' : 'workspace'
 }
 
 const takePhoto = () => {
@@ -260,6 +608,25 @@ const toggleRecording = (mode: Exclude<RecordingMode, null>) => {
   setActionNotice(mode === 'voice' ? '语音录制中，再次点击即可保存' : '视频录制中，再次点击即可保存')
 }
 
+watch(
+  () => route.name,
+  (routeName) => {
+    cancelPatrol()
+    if (routeName === 'mobile-issues') {
+      patrolMode.value = 'task'
+      selectedIssue.value = null
+      patrolScreen.value = 'issue-list'
+      closeIssueFilter()
+      return
+    }
+
+    const selfPatrol = routeName === 'mobile-self-patrol'
+    patrolMode.value = selfPatrol ? 'self' : 'task'
+    selectedIssue.value = null
+    patrolScreen.value = selfPatrol ? 'workspace' : 'tasks'
+  },
+)
+
 onBeforeUnmount(stopPatrolTimer)
 </script>
 
@@ -272,7 +639,21 @@ onBeforeUnmount(stopPatrolTimer)
       @back="handleHeaderBack"
     >
       <template #actions>
+        <button
+          v-if="patrolScreen === 'tasks'"
+          type="button"
+          class="patrol-history-link"
+          @click="openPatrolHistory"
+        >
+          巡河记录
+          <ChevronRightIcon />
+        </button>
         <span
+          v-else-if="
+            patrolScreen === 'workspace'
+              || patrolScreen === 'issue-form'
+              || patrolScreen === 'issue-list'
+          "
           class="patrol-pending-badge"
           :class="{ 'is-live': isPatrolling }"
         >
@@ -281,7 +662,7 @@ onBeforeUnmount(stopPatrolTimer)
       </template>
     </MobilePageHeader>
 
-    <div v-if="!isPatrolWorkspace" class="mobile-page-scroll patrol-scroll">
+    <div v-if="patrolScreen === 'tasks'" class="mobile-page-scroll patrol-scroll">
       <section class="patrol-placeholder-hero patrol-task-hero">
         <span class="patrol-hero-icon">
           <TaskLocationIcon />
@@ -290,41 +671,97 @@ onBeforeUnmount(stopPatrolTimer)
         <h1>今日巡河任务</h1>
         <p>接收任务后进入地图巡河，沿途记录轨迹、现场问题和影像资料。</p>
         <div class="patrol-hero-line"></div>
-        <span><i class="is-active"></i> 1 项任务待开始</span>
+        <span><i class="is-active"></i> 1 项任务巡河中 · 1 项待开始</span>
+      </section>
+
+      <section class="patrol-self-entry">
+        <button type="button" @click="enterPatrolWorkspace('self')">
+          <span class="patrol-self-entry-icon">
+            <LocationIcon />
+          </span>
+          <span class="patrol-self-entry-copy">
+            <strong>自主巡河</strong>
+            <small>选择河湖（段）后开始巡河</small>
+          </span>
+          <span class="patrol-self-entry-action">
+            进入
+            <PlayCircleIcon />
+          </span>
+        </button>
+      </section>
+
+      <section class="patrol-task-card patrol-task-card-main patrol-task-card-active">
+        <header>
+          <div>
+            <span>工单编码</span>
+            <strong>XH-20261210-002</strong>
+          </div>
+          <i class="patrol-task-status is-live">巡查中</i>
+        </header>
+
+        <div class="patrol-task-route">
+          <div>
+            <strong>玛纳斯河 · 石河子段</strong>
+          </div>
+        </div>
+
+        <div class="patrol-task-meta">
+          <div>
+            <span>行政区划</span>
+            <strong>第八师 / 143团 / 3连</strong>
+          </div>
+          <div>
+            <span>工单类型</span>
+            <strong>自主巡河</strong>
+          </div>
+          <div>
+            <span>截止时间</span>
+            <strong>2026-12-11 23:59</strong>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="patrol-task-start-button patrol-task-resume-button"
+          @click="continueActivePatrol"
+        >
+          <PlayCircleIcon />
+          继续巡河
+        </button>
       </section>
 
       <section class="patrol-task-card patrol-task-card-main">
         <header>
           <div>
-            <span>待巡任务</span>
-            <strong>玛纳斯河石河子段冬季岸线巡查</strong>
+            <span>工单编码</span>
+            <strong>XH-20261211-001</strong>
           </div>
-          <i>12月12日截止</i>
+          <i
+            class="patrol-task-status"
+            :class="{ 'is-live': isPatrolling, 'is-done': lastSummary && !isPatrolling }"
+          >
+            {{ patrolTaskStatus }}
+          </i>
         </header>
 
         <div class="patrol-task-route">
-          <LocationIcon />
           <div>
-            <span>巡查河段</span>
             <strong>玛纳斯河 · 石河子段</strong>
-            <small>BT-RS-659001-01 · 第八师 / 143团 / 3连</small>
           </div>
         </div>
 
-        <div class="patrol-flow">
+        <div class="patrol-task-meta">
           <div>
-            <span><LocationIcon /></span>
-            <strong>到达签到</strong>
+            <span>行政区划</span>
+            <strong>第八师 / 143团 / 3连</strong>
           </div>
-          <i></i>
           <div>
-            <span><CameraIcon /></span>
-            <strong>现场记录</strong>
+            <span>工单类型</span>
+            <strong>日常任务</strong>
           </div>
-          <i></i>
           <div>
-            <span><Edit1Icon /></span>
-            <strong>问题上报</strong>
+            <span>截止时间</span>
+            <strong>2026-12-12 23:59</strong>
           </div>
         </div>
 
@@ -335,22 +772,6 @@ onBeforeUnmount(stopPatrolTimer)
         >
           <PlayCircleIcon />
           开始任务
-        </button>
-      </section>
-
-      <section class="patrol-self-entry">
-        <button type="button" @click="enterPatrolWorkspace('self')">
-          <span class="patrol-self-entry-icon">
-            <LocationIcon />
-          </span>
-          <span class="patrol-self-entry-copy">
-            <strong>自主巡河</strong>
-            <small>根据当前位置自动匹配河湖（段）</small>
-          </span>
-          <span class="patrol-self-entry-action">
-            进入
-            <PlayCircleIcon />
-          </span>
         </button>
       </section>
 
@@ -366,14 +787,243 @@ onBeforeUnmount(stopPatrolTimer)
       </section>
     </div>
 
-    <div v-else-if="patrolScreen === 'workspace'" class="mobile-page-scroll patrol-scroll">
-      <section class="patrol-location-card">
+    <div v-else-if="patrolScreen === 'history'" class="mobile-page-scroll patrol-scroll patrol-history-scroll">
+      <div class="patrol-history-list">
+        <article
+          v-for="record in patrolHistoryRecords"
+          :key="record.id"
+          class="patrol-task-card patrol-task-card-main patrol-history-card"
+        >
+          <header>
+            <div>
+              <span>工单编码</span>
+              <strong>{{ record.workOrderNo }}</strong>
+            </div>
+            <i class="patrol-task-status is-done">已完成</i>
+          </header>
+
+          <div class="patrol-task-route">
+            <div>
+              <strong>{{ record.riverName }}</strong>
+            </div>
+          </div>
+
+          <div class="patrol-task-meta">
+            <div>
+              <span>行政区划</span>
+              <strong>{{ record.adminDivision }}</strong>
+            </div>
+            <div>
+              <span>工单类型</span>
+              <strong>{{ record.workOrderType }}</strong>
+            </div>
+            <div>
+              <span>巡河时间</span>
+              <strong>{{ record.finishedAt }}</strong>
+            </div>
+            <div>
+              <span>巡河时长</span>
+              <strong>{{ record.duration }}</strong>
+            </div>
+            <div>
+              <span>巡河里程</span>
+              <strong>{{ record.distance }}</strong>
+            </div>
+            <div>
+              <span>发现问题</span>
+              <strong>{{ record.issues.length }} 个</strong>
+            </div>
+          </div>
+
+          <footer class="patrol-history-card-footer">
+            <button type="button" @click="openHistoryDetail(record)">
+              查看巡河轨迹与关联问题
+              <ChevronRightIcon />
+            </button>
+          </footer>
+        </article>
+      </div>
+    </div>
+
+    <div
+      v-else-if="patrolScreen === 'history-detail' && selectedHistoryRecord"
+      class="mobile-page-scroll patrol-scroll patrol-history-detail-scroll"
+    >
+      <section class="patrol-task-card patrol-task-card-main patrol-history-detail-summary">
         <header>
           <div>
-            <span>{{ patrolMode === 'self' ? '定位匹配河段' : '河湖名称' }}</span>
+            <span>工单编码</span>
+            <strong>{{ selectedHistoryRecord.workOrderNo }}</strong>
+          </div>
+          <i class="patrol-task-status is-done">已完成</i>
+        </header>
+
+        <div class="patrol-task-route">
+          <div>
+            <strong>{{ selectedHistoryRecord.riverName }}</strong>
+          </div>
+        </div>
+
+        <div class="patrol-task-meta">
+          <div>
+            <span>行政区划</span>
+            <strong>{{ selectedHistoryRecord.adminDivision }}</strong>
+          </div>
+          <div>
+            <span>工单类型</span>
+            <strong>{{ selectedHistoryRecord.workOrderType }}</strong>
+          </div>
+          <div>
+            <span>巡河时间</span>
+            <strong>{{ selectedHistoryRecord.startedAt }} 至 {{ selectedHistoryRecord.finishedAt.slice(11) }}</strong>
+          </div>
+          <div>
+            <span>巡河时长</span>
+            <strong>{{ selectedHistoryRecord.duration }}</strong>
+          </div>
+          <div>
+            <span>巡河里程</span>
+            <strong>{{ selectedHistoryRecord.distance }}</strong>
+          </div>
+          <div>
+            <span>发现问题</span>
+            <strong>{{ selectedHistoryRecord.issues.length }} 个</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="history-track-panel">
+        <header>
+          <div>
+            <span>巡河轨迹</span>
+            <strong>GPS 轨迹回放</strong>
+          </div>
+          <i>已完成</i>
+        </header>
+
+        <div class="history-track-map">
+          <img :src="satelliteImage" :alt="`${selectedHistoryRecord.riverName}巡河轨迹地图`" />
+          <div class="history-track-shade"></div>
+          <svg
+            class="history-track-route"
+            viewBox="0 0 420 300"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              class="history-track-route-shadow"
+              d="M 58 240 C 118 224, 126 172, 192 162 C 250 153, 264 104, 324 86 C 350 78, 364 62, 382 44"
+            />
+            <path
+              class="history-track-route-line"
+              d="M 58 240 C 118 224, 126 172, 192 162 C 250 153, 264 104, 324 86 C 350 78, 364 62, 382 44"
+            />
+          </svg>
+
+          <span class="history-track-node is-start">
+            <i>起</i>
+            <small>{{ selectedHistoryRecord.startedAt.slice(11) }}</small>
+          </span>
+
+          <button
+            v-for="(issue, index) in selectedHistoryRecord.issues"
+            :key="issue.id"
+            type="button"
+            class="history-track-node is-issue"
+            :style="{ left: `${issue.mapX}%`, top: `${issue.mapY}%` }"
+            :aria-label="`查看${issue.type}问题详情`"
+            @click="openHistoryIssue(issue)"
+          >
+            <i>{{ index + 1 }}</i>
+          </button>
+
+          <span class="history-track-node is-end">
+            <i>终</i>
+            <small>{{ selectedHistoryRecord.finishedAt.slice(11) }}</small>
+          </span>
+        </div>
+
+        <footer>
+          <span>轨迹里程 <strong>{{ selectedHistoryRecord.distance }}</strong></span>
+          <span>巡河问题 <strong>{{ selectedHistoryRecord.issues.length }} 个</strong></span>
+        </footer>
+      </section>
+
+      <section class="history-issues-panel">
+        <header>
+          <div>
+            <span>关联问题</span>
+            <strong>{{ selectedHistoryRecord.issues.length }} 个问题记录</strong>
+          </div>
+          <i>点击查看详情</i>
+        </header>
+
+        <p v-if="!selectedHistoryRecord.issues.length" class="history-issues-empty">
+          本次巡河未发现问题
+        </p>
+        <template v-else>
+          <button
+            v-for="(issue, index) in selectedHistoryRecord.issues"
+            :key="issue.id"
+            type="button"
+            @click="openHistoryIssue(issue)"
+          >
+            <span>{{ String(index + 1).padStart(2, '0') }}</span>
+            <div>
+              <strong>{{ issue.type }}</strong>
+              <small>{{ issue.occurredAt }}</small>
+              <p>{{ issue.description }}</p>
+            </div>
+            <ChevronRightIcon />
+          </button>
+        </template>
+      </section>
+
+    </div>
+
+    <div v-else-if="patrolScreen === 'workspace'" class="mobile-page-scroll patrol-scroll">
+      <section v-if="patrolMode === 'self'" class="patrol-location-card self-patrol-river-card">
+        <header>
+          <div>
+            <span>河湖巡河</span>
+            <strong>自主巡河</strong>
+          </div>
+          <i>河湖选择</i>
+        </header>
+        <label class="self-patrol-river-select">
+          <span>巡河河湖（段）</span>
+          <div>
+            <select
+              v-model="selectedRiverId"
+              :disabled="isPatrolling"
+              aria-label="选择巡河河湖（段）"
+            >
+              <option v-for="river in selfPatrolRivers" :key="river.id" :value="river.id">
+                {{ river.name }}
+              </option>
+            </select>
+            <ChevronDownIcon />
+          </div>
+        </label>
+        <div class="patrol-location-meta">
+          <span>
+            <em>河湖编号</em>
+            <b>{{ currentRiver.code }}</b>
+          </span>
+          <span>
+            <em>河段长</em>
+            <b>{{ selectedSelfRiver?.chief ?? '--' }}</b>
+          </span>
+        </div>
+      </section>
+
+      <section v-else class="patrol-location-card">
+        <header>
+          <div>
+            <span>河湖名称</span>
             <strong>{{ currentRiver.name }}</strong>
           </div>
-          <i>{{ patrolMode === 'self' ? '自主巡河' : '第 14 次' }}</i>
+          <i>第 14 次</i>
         </header>
         <div class="patrol-location-meta">
           <span>
@@ -381,8 +1031,8 @@ onBeforeUnmount(stopPatrolTimer)
             <b>{{ currentRiver.code }}</b>
           </span>
           <span>
-            <em>{{ patrolMode === 'self' ? '匹配方式' : '当前河长' }}</em>
-            <b>{{ patrolMode === 'self' ? 'GPS 定位自动匹配' : '陈志远' }}</b>
+            <em>当前河长</em>
+            <b>陈志远</b>
           </span>
         </div>
       </section>
@@ -606,20 +1256,139 @@ onBeforeUnmount(stopPatrolTimer)
       <p v-if="issueFormError" class="issue-form-error">{{ issueFormError }}</p>
 
       <div class="issue-form-actions">
-        <button type="button" class="issue-draft-button" @click="saveIssue('draft')">
+        <button type="button" class="issue-draft-button" @click="saveIssue('pending-submit')">
           暂存
         </button>
-        <button type="button" class="issue-submit-button" @click="saveIssue('submitted')">
+        <button type="button" class="issue-submit-button" @click="saveIssue('pending-confirm')">
           提交问题
         </button>
       </div>
     </div>
 
+    <div
+      v-else-if="patrolScreen === 'issue-detail' && selectedIssue"
+      class="mobile-page-scroll patrol-scroll issue-detail-scroll"
+    >
+      <section class="patrol-task-card patrol-task-card-main issue-detail-summary">
+        <header>
+          <div>
+            <span>问题编号</span>
+            <strong>{{ selectedIssue.issueNo }}</strong>
+          </div>
+          <i class="mobile-issue-status" :class="`is-${selectedIssue.status}`">
+            {{ issueStatusLabel(selectedIssue.status) }}
+          </i>
+        </header>
+
+        <div class="patrol-task-route">
+          <div>
+            <strong>{{ selectedIssue.type || '待分类' }}</strong>
+          </div>
+        </div>
+
+        <div class="patrol-task-meta">
+          <div>
+            <span>巡河工单编号</span>
+            <strong>{{ selectedIssue.workOrderNo }}</strong>
+          </div>
+          <div>
+            <span>巡河时间</span>
+            <strong>{{ selectedIssue.patrolTime }}</strong>
+          </div>
+          <div>
+            <span>巡河人</span>
+            <strong>{{ selectedIssue.patrolPerson }}</strong>
+          </div>
+          <div>
+            <span>所属河段</span>
+            <strong>{{ selectedIssue.riverName }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="issue-location-panel">
+        <header>
+          <span><LocationIcon />位置信息</span>
+          <i>现场定位</i>
+        </header>
+        <strong>{{ selectedIssue.address }}</strong>
+        <div class="issue-location-grid">
+          <span>
+            <em>经纬度</em>
+            <b>{{ selectedIssue.coordinates }}</b>
+          </span>
+          <span>
+            <em>河流（段）</em>
+            <b>{{ selectedIssue.riverName }}</b>
+          </span>
+          <span>
+            <em>河湖编号</em>
+            <b>{{ selectedIssue.riverCode }}</b>
+          </span>
+        </div>
+      </section>
+
+      <section class="issue-form-card issue-detail-content">
+        <header>
+          <strong>问题信息</strong>
+          <span>{{ issueStatusLabel(selectedIssue.status) }}</span>
+        </header>
+        <div class="issue-detail-type-row">
+          <span>问题类型</span>
+          <strong>{{ selectedIssue.type || '待分类' }}</strong>
+        </div>
+        <div class="issue-detail-description">
+          <span>问题描述</span>
+          <p>{{ selectedIssue.description || '未填写问题描述' }}</p>
+        </div>
+      </section>
+
+      <section class="issue-media-card issue-detail-media-card">
+        <header>
+          <strong>现场附件</strong>
+          <span>共 {{ selectedIssueAttachmentCount }} 个</span>
+        </header>
+        <div v-if="selectedIssueAttachmentCount" class="issue-detail-media-grid">
+          <div v-if="selectedIssue.photoCount" class="is-photo">
+            <CameraIcon />
+            <strong>现场照片</strong>
+            <small>{{ selectedIssue.photoCount }} 张</small>
+          </div>
+          <div v-if="selectedIssue.hasVoice" class="is-voice">
+            <MicrophoneIcon />
+            <strong>语音记录</strong>
+            <small>1 条</small>
+          </div>
+          <div v-if="selectedIssue.hasVideo" class="is-video">
+            <VideoIcon />
+            <strong>视频记录</strong>
+            <small>1 条</small>
+          </div>
+        </div>
+        <p v-else class="issue-detail-media-empty">暂无现场附件</p>
+      </section>
+
+      <footer class="issue-card-footer issue-detail-actions">
+        <button
+          v-if="selectedIssue.status === 'pending-submit'"
+          type="button"
+          class="issue-submit-action"
+          @click="submitIssue(selectedIssue)"
+        >
+          提交
+        </button>
+        <button type="button" class="issue-edit-button" @click="editIssue(selectedIssue)">
+          <Edit1Icon />
+          编辑
+        </button>
+      </footer>
+    </div>
+
     <div v-else class="mobile-page-scroll patrol-scroll issue-list-scroll">
       <section class="issue-list-summary">
         <div>
-          <strong>{{ issueCount }}</strong>
-          <span>本次巡河问题</span>
+          <strong>{{ filteredIssues.length }}</strong>
+          <span>{{ hasIssueFilters ? '筛选结果' : '本次巡河问题' }}</span>
         </div>
         <button type="button" @click="openIssueForm">
           <Edit1Icon />
@@ -627,55 +1396,199 @@ onBeforeUnmount(stopPatrolTimer)
         </button>
       </section>
 
-      <div v-if="!issues.length" class="issue-list-empty">
+      <section class="issue-filter-bar" aria-label="问题记录筛选">
+        <button
+          type="button"
+          :class="{ 'is-active': issueStatusFilter }"
+          :aria-expanded="activeIssueFilterPanel === 'status'"
+          @click="openIssueFilter('status')"
+        >
+          <span>状态</span>
+          <strong>{{ issueStatusFilterLabel }}</strong>
+          <ChevronDownIcon />
+        </button>
+        <button
+          type="button"
+          :class="{ 'is-active': issueStartDate || issueEndDate }"
+          :aria-expanded="activeIssueFilterPanel === 'date'"
+          @click="openIssueFilter('date')"
+        >
+          <span>日期</span>
+          <strong>{{ issueDateFilterLabel }}</strong>
+          <ChevronDownIcon />
+        </button>
+      </section>
+
+      <div v-if="!filteredIssues.length" class="issue-list-empty">
         <span><Edit1Icon /></span>
-        <strong>暂无问题记录</strong>
-        <p>巡河过程中发现的问题会显示在这里。</p>
+        <strong>{{ hasIssueFilters ? '未找到匹配的问题记录' : '暂无问题记录' }}</strong>
+        <p>{{ hasIssueFilters ? '请调整状态或时间范围后重试。' : '巡河过程中发现的问题会显示在这里。' }}</p>
       </div>
 
       <div v-else class="issue-list">
-        <article v-for="(issue, index) in issues" :key="issue.id" class="issue-list-item">
+        <article
+          v-for="(issue, index) in filteredIssues"
+          :key="issue.id"
+          class="issue-list-item"
+          @click="openIssueDetail(issue)"
+        >
           <header>
-            <div>
+            <div class="issue-card-title">
               <span class="issue-index">{{ String(index + 1).padStart(2, '0') }}</span>
-              <strong>{{ issue.type || '待分类问题' }}</strong>
+              <span class="issue-card-number">
+                <em>问题编号</em>
+                <strong>{{ issue.issueNo }}</strong>
+              </span>
             </div>
-            <i :class="`is-${issue.status}`">
-              {{ issue.status === 'draft' ? '已暂存' : '已提交' }}
+            <i class="mobile-issue-status" :class="`is-${issue.status}`">
+              {{ issueStatusLabel(issue.status) }}
             </i>
           </header>
-          <div class="issue-list-fields">
-            <div class="is-wide">
-              <span>所属河流</span>
-              <strong>{{ issue.riverName }}</strong>
-            </div>
+
+          <div class="patrol-task-route issue-card-route">
             <div>
-              <span>问题类型</span>
               <strong>{{ issue.type || '待分类' }}</strong>
             </div>
+          </div>
+
+          <div class="patrol-task-meta issue-card-meta">
             <div>
-              <span>上传人</span>
-              <strong>{{ issue.uploader }}</strong>
+              <span>巡河工单编号</span>
+              <strong>{{ issue.workOrderNo }}</strong>
             </div>
-            <div class="is-wide">
-              <span>上传时间</span>
-              <strong>{{ issue.createdAt }}</strong>
+            <div>
+              <span>巡河时间</span>
+              <strong>{{ issue.patrolTime }}</strong>
+            </div>
+            <div>
+              <span>巡河人</span>
+              <strong>{{ issue.patrolPerson }}</strong>
+            </div>
+            <div>
+              <span>所属河段</span>
+              <strong>{{ issue.riverName }}</strong>
             </div>
           </div>
-          <p v-if="issue.description">{{ issue.description }}</p>
-          <div class="issue-list-location">
-            <LocationIcon />
-            <span>{{ issue.address }}</span>
-            <small>{{ issue.coordinates }}</small>
-          </div>
-          <div class="issue-list-media">
-            <span v-if="issue.photoCount">照片 {{ issue.photoCount }} 张</span>
-            <span v-if="issue.hasVoice">语音 1 条</span>
-            <span v-if="issue.hasVideo">视频 1 条</span>
-            <span v-if="!issue.photoCount && !issue.hasVoice && !issue.hasVideo">无附件</span>
-          </div>
+          <footer class="issue-card-footer">
+            <button
+              v-if="issue.status === 'pending-submit'"
+              type="button"
+              class="issue-submit-action"
+              @click.stop="submitIssue(issue)"
+            >
+              提交
+            </button>
+            <button type="button" class="issue-edit-button" @click.stop="editIssue(issue)">
+              <Edit1Icon />
+              编辑
+            </button>
+          </footer>
         </article>
       </div>
     </div>
+
+    <Transition name="issue-filter-fade">
+      <div
+        v-if="selectedHistoryIssue"
+        class="history-issue-layer"
+        @click.self="closeHistoryIssue"
+      >
+        <section
+          class="history-issue-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="巡河问题详情"
+        >
+          <header>
+            <div>
+              <span>巡河问题详情</span>
+              <strong>{{ selectedHistoryIssue.type }}</strong>
+            </div>
+            <button type="button" aria-label="关闭问题详情" @click="closeHistoryIssue">
+              <CloseCircleIcon />
+            </button>
+          </header>
+
+          <div class="history-issue-meta">
+            <div>
+              <span>发生时间</span>
+              <strong>{{ selectedHistoryIssue.occurredAt }}</strong>
+            </div>
+            <div>
+              <span>问题类型</span>
+              <strong>{{ selectedHistoryIssue.type }}</strong>
+            </div>
+            <div class="is-wide">
+              <span>问题位置</span>
+              <strong>{{ selectedHistoryIssue.address }}</strong>
+            </div>
+          </div>
+
+          <p>{{ selectedHistoryIssue.description }}</p>
+
+          <footer>
+            <button type="button" @click="closeHistoryIssue">关闭</button>
+          </footer>
+        </section>
+      </div>
+    </Transition>
+
+    <Transition name="issue-filter-fade">
+      <div
+        v-if="activeIssueFilterPanel"
+        class="issue-filter-layer"
+        @click.self="closeIssueFilter"
+      >
+        <section class="issue-filter-popover" role="dialog" aria-modal="true" aria-label="问题筛选">
+          <header>
+            <strong>{{ activeIssueFilterPanel === 'status' ? '选择问题状态' : '选择巡河日期' }}</strong>
+            <button type="button" aria-label="关闭筛选" @click="closeIssueFilter">
+              <CloseCircleIcon />
+            </button>
+          </header>
+
+          <div v-if="activeIssueFilterPanel === 'status'" class="issue-status-options">
+            <button
+              type="button"
+              :class="{ 'is-selected': issueStatusFilter === '' }"
+              @click="selectIssueStatusFilter('')"
+            >
+              全部状态
+            </button>
+            <button
+              v-for="option in mobileIssueStatusOptions"
+              :key="option.value"
+              type="button"
+              :class="{ 'is-selected': issueStatusFilter === option.value }"
+              @click="selectIssueStatusFilter(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+
+          <div v-else class="issue-date-filter-panel">
+            <div>
+              <label>
+                <span>开始日期</span>
+                <input v-model="draftIssueStartDate" type="date" />
+              </label>
+              <i>至</i>
+              <label>
+                <span>结束日期</span>
+                <input v-model="draftIssueEndDate" type="date" />
+              </label>
+            </div>
+            <footer>
+              <button type="button" class="issue-filter-clear" @click="clearDraftIssueDates">
+                清除
+              </button>
+              <button type="button" class="issue-filter-apply" @click="applyIssueDateFilter">
+                确定
+              </button>
+            </footer>
+          </div>
+        </section>
+      </div>
+    </Transition>
   </div>
 </template>

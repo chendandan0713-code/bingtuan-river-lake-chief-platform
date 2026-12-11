@@ -9,6 +9,7 @@ import {
 
 const props = defineProps<{
   regions: string[]
+  compact?: boolean
 }>()
 
 const selection = defineModel<AdministrativeDivisionFilter>({ required: true })
@@ -70,7 +71,11 @@ const updateCompany = (event: Event) => {
 </script>
 
 <template>
-  <div class="division-filter-bar" aria-label="行政区划筛选">
+  <div
+    class="division-filter-bar"
+    :class="{ compact: props.compact }"
+    aria-label="行政区划筛选"
+  >
     <span class="division-filter-title">行政区划</span>
     <label class="division-filter-field">
       <span>兵团</span>
@@ -167,6 +172,32 @@ const updateCompany = (event: Event) => {
   color: #49636b;
   background: #edf5f7;
   opacity: 1;
+}
+
+.division-filter-bar.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.division-filter-bar.compact .division-filter-title {
+  display: none;
+}
+
+.division-filter-bar.compact .division-filter-field {
+  gap: 2px;
+}
+
+.division-filter-bar.compact .division-filter-field > span {
+  font-size: 8px;
+}
+
+.division-filter-bar.compact .division-filter-field select {
+  height: 30px;
+  padding: 0 6px;
+  font-size: 10px;
 }
 
 @media (max-width: 900px) {

@@ -14,7 +14,21 @@ import publicNoticeBoardImage from '@/assets/map/public-notice-board.svg'
 import reservoirMarker from '@/assets/map/reservoir-marker.png'
 import sandMiningMarker from '@/assets/map/sand-mining-marker.png'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
-import { riverEntries, type RiverSection, type WaterEntry } from '@/data/platform'
+import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
+import {
+  lakeEntries,
+  riverEntries,
+  type LakeSection,
+  type RiverSection,
+  type WaterEntry,
+} from '@/data/platform'
+import {
+  BINGTUAN_CORPS,
+  matchesAdministrativeDivision,
+  type AdministrativeDivision,
+} from '@/utils/administrativeDivision'
+
+const waterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries]
 
 type RightPanel = 'layers' | 'basemap' | 'stats' | null
 type MapFeature = {
@@ -29,6 +43,7 @@ type MapFeature = {
   managementAreaPath?: string
   detail?: string
   riverId?: string
+  waterId?: string
 }
 
 type RiverMapFeature = {
@@ -77,23 +92,30 @@ const router = useRouter()
 const route = useRoute()
 const currentPage = ref(1)
 const pageSize = 3
-const region = ref('全部地区')
+const administrativeFilter = ref<AdministrativeDivision>({
+  corps: BINGTUAN_CORPS,
+  division: '',
+  regiment: '',
+  company: '',
+})
 const keyword = ref('')
 const zoom = ref(1)
 const basemap = ref<'satellite' | 'traffic'>('satellite')
 const rightPanel = ref<RightPanel>('layers')
 const selectedFeature = ref<MapFeature | null>(null)
 const selectedNoticeBoard = ref<PublicNoticeBoard | null>(null)
-const selectedRiverId = ref('')
-const selectedRiverSectionId = ref('')
-const detailRiverId = ref('')
+const selectedWaterId = ref('')
+const selectedWaterSectionId = ref('')
+const detailWaterId = ref('')
 const riverRecordOpen = ref(false)
 const activeRiverDetailTab = ref('basic')
 const riverDetailScroller = ref<HTMLElement | null>(null)
 const patrolRegion = ref('全部地区')
 const patrolKeyword = ref('')
+const appliedPatrolRegion = ref('全部地区')
+const appliedPatrolKeyword = ref('')
 
-const regions = ['全部地区', '第一师', '第二师', '第六师', '第八师']
+const waterEntryRegions = waterEntries.map((entry) => entry.division)
 const layerGroups = [
   { name: '河湖库', items: ['河流', '湖泊', '水库'] },
   { name: '涉河建设项目', items: ['已建设', '待建设', '拟建设'] },
@@ -123,6 +145,7 @@ const mapFeatures: MapFeature[] = [
     areaPath: 'M -56 -3 C -48 -24 -29 -31 -8 -25 C 12 -32 33 -24 45 -8 C 56 7 55 24 39 31 C 20 37 5 27 -8 24 C -27 31 -47 22 -54 8 C -58 3 -58 -2 -56 -3 Z',
     managementAreaPath: 'M -72 -7 C -65 -36 -35 -47 -7 -39 C 17 -47 45 -35 60 -12 C 76 10 70 36 47 45 C 20 55 1 40 -14 37 C -39 46 -66 32 -73 10 C -78 3 -77 -2 -72 -7 Z',
     detail: '水域面积 827 km²',
+    waterId: 'lk-ulungur',
   },
   { id: 'm5', name: '团结水库', category: '河湖库', subType: '水库', x: 940, y: 435, shape: 'lake', detail: '库容 4,800 万m³' },
   {
@@ -136,7 +159,11 @@ const mapFeatures: MapFeature[] = [
     areaPath: 'M -62 -2 C -55 -21 -31 -31 -7 -26 C 17 -34 42 -20 55 -2 C 66 13 58 31 37 34 C 17 39 2 28 -13 31 C -35 38 -58 19 -62 2 C -63 1 -63 0 -62 -2 Z',
     managementAreaPath: 'M -78 -8 C -69 -33 -35 -46 -8 -38 C 20 -50 53 -30 70 -7 C 86 18 75 43 46 49 C 18 58 -2 43 -19 45 C -47 51 -72 30 -79 8 C -81 2 -80 -3 -78 -8 Z',
     detail: '水域面积 988 km²',
+    waterId: 'lk-bosten',
   },
+  { id: 'm6a', name: '艾比湖', category: '河湖库', subType: '湖泊', x: 302, y: 258, shape: 'lake', detail: '水域面积 650 km²', waterId: 'lk-ebinur' },
+  { id: 'm6b', name: '青格达湖', category: '河湖库', subType: '湖泊', x: 681, y: 272, shape: 'lake', detail: '水域面积 36 km²', waterId: 'lk-qinggeda' },
+  { id: 'm6c', name: '台特玛湖', category: '河湖库', subType: '湖泊', x: 974, y: 691, shape: 'lake', detail: '水域面积 320 km²', waterId: 'lk-taitema' },
   { id: 'm7', name: '石河子控制断面', category: '监测断面', subType: '河流', x: 611, y: 377, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
   { id: 'm8', name: '阿拉尔04断面', category: '监测断面', subType: '河流', x: 426, y: 682, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
   { id: 'm9', name: '射犁东侧断面', category: '监测断面', subType: '河流', x: 831, y: 701, shape: 'dot', detail: 'Ⅱ类 优 · 实时在线' },
@@ -509,53 +536,70 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
   },
 ]
 
-const filteredRivers = computed(() => {
+const filteredWaterEntries = computed(() => {
   const text = keyword.value.trim().toLowerCase()
-  return riverEntries.filter((entry) => {
-    const matchRegion = region.value === '全部地区' || entry.division.includes(region.value)
-    const matchSection =
-      entry.profile?.sections.some(
+  return waterEntries.filter((entry) => {
+    const matchAdministrative = matchesAdministrativeDivision(
+      entry.division,
+      administrativeFilter.value,
+    )
+    const sections = entry.type === '河流' ? entry.profile?.sections ?? [] : entry.lakeSections ?? []
+    const matchSection = sections.some(
         (section) =>
           section.name.toLowerCase().includes(text) ||
           section.sectionCode.toLowerCase().includes(text),
-      ) ?? false
+      )
     const matchText =
       !text ||
       entry.name.toLowerCase().includes(text) ||
       entry.division.toLowerCase().includes(text) ||
       entry.chief.toLowerCase().includes(text) ||
       matchSection
-    return matchRegion && matchText
+    return matchAdministrative && matchText
   })
 })
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredRivers.value.length / pageSize)))
-const pageRivers = computed(() => {
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredWaterEntries.value.length / pageSize)),
+)
+const pageWaterEntries = computed(() => {
   const start = (currentPage.value - 1) * pageSize
-  return filteredRivers.value.slice(start, start + pageSize)
+  return filteredWaterEntries.value.slice(start, start + pageSize)
 })
 
-const activeRiverDetail = computed(
-  () => riverEntries.find((entry) => entry.id === detailRiverId.value) ?? null,
+const activeWaterDetail = computed(
+  () => waterEntries.find((entry) => entry.id === detailWaterId.value) ?? null,
 )
 
 const riverSectionPage = ref(1)
 const riverSectionPageSize = 2
-const activeRiverSections = computed(() => activeRiverDetail.value?.profile?.sections ?? [])
+const activeWaterSections = computed<(RiverSection | LakeSection)[]>(() => {
+  const water = activeWaterDetail.value
+  if (!water) return []
+  return water.type === '河流' ? water.profile?.sections ?? [] : water.lakeSections ?? []
+})
+const activeWaterSection = computed(
+  () =>
+    activeWaterSections.value.find((section) => section.id === selectedWaterSectionId.value) ??
+    activeWaterSections.value[0] ??
+    null,
+)
+const waterSectionDimension = (section: RiverSection | LakeSection) =>
+  'length' in section ? section.length : section.area
 const riverSectionPageCount = computed(() =>
-  Math.max(1, Math.ceil(activeRiverSections.value.length / riverSectionPageSize)),
+  Math.max(1, Math.ceil(activeWaterSections.value.length / riverSectionPageSize)),
 )
 const paginatedRiverSections = computed(() => {
   const start = (riverSectionPage.value - 1) * riverSectionPageSize
-  return activeRiverSections.value.slice(start, start + riverSectionPageSize)
+  return activeWaterSections.value.slice(start, start + riverSectionPageSize)
 })
 
-watch(detailRiverId, () => {
+watch(detailWaterId, () => {
   riverSectionPage.value = 1
 })
 
 const activeRiverNoticeBoards = computed(() =>
-  publicNoticeBoards.filter((board) => board.riverId === detailRiverId.value),
+  publicNoticeBoards.filter((board) => board.riverId === detailWaterId.value),
 )
 
 const riverRecordTabs = [
@@ -569,9 +613,14 @@ const riverRecordTabs = [
 ] as const
 
 const riverRecordData = computed(() => {
-  const river = activeRiverDetail.value
-  const profile = river?.profile
-  if (!river || !profile) return null
+  const water = activeWaterDetail.value
+  if (!water) return null
+
+  const profile = water.profile
+  const isLake = water.type === '湖泊'
+  const deputyChief = profile?.deputyChief ?? water.chief
+  const selectedSection = activeWaterSection.value
+  const waterArea = water.length.replace(/^水域\s*/, '')
 
   const patrols = [
     { id: 'p1', region: '第四师 · 66团 · 9连', name: '沈睿斌', duty: '连级巡河员' },
@@ -584,57 +633,63 @@ const riverRecordData = computed(() => {
 
   return {
     basic: {
-      riverName: profile.riverName,
-      riverLevel: river.managementLevel === '兵团级' ? '兵团级重点河流' : `${river.managementLevel}重点河流`,
-      length: profile.totalLength,
-      basinArea: profile.basinArea,
-      startPoint: `${river.division.split(' / ')[0]}上游河源控制段`,
-      endPoint: `${river.division.split(' / ')[0]}下游生态控制断面`,
-      contact: river.chief,
-      status: profile.status,
-      goal: profile.goal,
-      note: '已纳入兵团河湖长制“一河一档”管理。',
+      waterName: water.name,
+      sectionName: selectedSection?.name ?? water.sectionName ?? water.name,
+      waterType: water.type,
+      waterLevel:
+        water.managementLevel === '兵团级'
+          ? `兵团级重点${isLake ? '湖泊' : '河流'}`
+          : `${water.managementLevel}重点${isLake ? '湖泊' : '河流'}`,
+      length: isLake ? waterArea : profile?.totalLength ?? water.length,
+      sectionDimension: selectedSection ? waterSectionDimension(selectedSection) : waterArea,
+      basinArea: isLake ? `${activeWaterSections.value.length} 个湖片` : profile?.basinArea ?? '待复核',
+      startPoint: `${water.division.split(' / ')[0]}上游河源控制段`,
+      endPoint: `${water.division.split(' / ')[0]}下游生态控制断面`,
+      contact: water.chief,
+      status: profile?.status ?? '湖泊水域及岸线纳入日常巡查管理。',
+      goal: profile?.goal ?? '水域空间完整、岸线稳定、湖片管理责任清晰。',
+      note: `已纳入兵团河湖长制“${isLake ? '一湖一档' : '一河一档'}”管理。`,
     },
     chiefs: [
       {
         id: 'c1',
         region: '新疆生产建设兵团',
-        name: river.chief,
-        type: '河（段）长',
-        duty: `${river.managementLevel}河湖长`,
+        name: water.chief,
+        type: isLake ? '湖长' : '河（段）长',
+        duty: `${water.managementLevel}河湖长`,
       },
       {
         id: 'c2',
-        region: river.division,
-        name: profile.deputyChief,
-        type: '副河（段）长',
-        duty: '河湖长制责任片区副河长',
+        region: water.division,
+        name: deputyChief,
+        type: isLake ? '副湖长' : '副河（段）长',
+        duty: '河湖长制责任片区副河湖长',
       },
     ],
     patrols,
     sandManagers: [
       {
-        category: '河长责任人',
-        name: river.chief,
-        organization: `${river.managementLevel}河湖长制办公室`,
-        duty: `${river.managementLevel}河湖长`,
+        category: isLake ? '湖长责任人' : '河长责任人',
+        name: water.chief,
+        organization: `${water.managementLevel}河湖长制办公室`,
+        duty: `${water.managementLevel}河湖长`,
       },
       {
         category: '行政主管部门责任人',
-        name: profile.deputyChief,
-        organization: `${river.division.split(' / ')[0]}水利局`,
+        name: deputyChief,
+        organization: `${water.division.split(' / ')[0]}水利局`,
         duty: '河道采砂管理负责人',
       },
       {
         category: '现场监管责任人',
         name: patrols[0]?.name ?? '待补充',
-        organization: `${river.division}河长制办公室`,
+        organization: `${water.division}河长制办公室`,
         duty: '河道采砂现场网格员',
       },
     ],
     issues: [
-      { id: 'i1', type: '乱占', location: '玛纳斯河 143团 3连左岸', status: '整改中', deadline: '2026-12-20', owner: river.chief },
-      { id: 'i2', type: '乱堆', location: '玛纳斯河 143团 5连右岸', status: '待销号', deadline: '2026-12-16', owner: profile.deputyChief },
+      { id: 'i1', type: '乱占', location: '玛纳斯河 143团 3连左岸', status: '整改中', deadline: '2026-12-20', owner: water.chief },
+      { id: 'i2', type: '乱堆', location: '玛纳斯河 143团 5连右岸', status: '待销号', deadline: '2026-12-16', owner: deputyChief },
       { id: 'i3', type: '乱建', location: '塔里木河 12团 8连临河区域', status: '已立案', deadline: '2027-01-10', owner: '赵刚' },
       { id: 'i4', type: '乱采', location: '孔雀河 29团 5连下游段', status: '已完成整改', deadline: '2026-12-08', owner: '王海涛' },
     ],
@@ -659,9 +714,10 @@ const patrolRegions = computed(() => [
 
 const filteredPatrols = computed(() => {
   const data = riverRecordData.value?.patrols ?? []
-  const keyword = patrolKeyword.value.trim().toLowerCase()
+  const keyword = appliedPatrolKeyword.value.trim().toLowerCase()
   return data.filter((item) => {
-    const matchRegion = patrolRegion.value === '全部地区' || item.region === patrolRegion.value
+    const matchRegion =
+      appliedPatrolRegion.value === '全部地区' || item.region === appliedPatrolRegion.value
     const matchKeyword =
       !keyword ||
       item.name.toLowerCase().includes(keyword) ||
@@ -670,17 +726,24 @@ const filteredPatrols = computed(() => {
   })
 })
 
-const selectedRiverMapFeature = computed(() => riverMapFeatures[selectedRiverId.value] ?? null)
+const selectedLakeMapFeature = computed(
+  () => mapFeatures.find((feature) => feature.waterId === selectedWaterId.value) ?? null,
+)
+
+const selectedRiverMapFeature = computed(() => riverMapFeatures[selectedWaterId.value] ?? null)
 
 const selectedRiverSegmentMapFeature = computed(
   () =>
     selectedRiverMapFeature.value?.segments.find(
-      (segment) => segment.id === selectedRiverSectionId.value,
+      (segment) => segment.id === selectedWaterSectionId.value,
     ) ?? null,
 )
 
 const mapFocusFeature = computed(
-  () => selectedRiverSegmentMapFeature.value ?? selectedRiverMapFeature.value,
+  () =>
+    selectedLakeMapFeature.value ??
+    selectedRiverSegmentMapFeature.value ??
+    selectedRiverMapFeature.value,
 )
 
 const mapTransformStyle = computed(() => {
@@ -705,67 +768,82 @@ const mapTransformStyle = computed(() => {
   }
 })
 
-watch([region, keyword], () => {
-  currentPage.value = 1
-})
+const applyPatrolFilters = () => {
+  appliedPatrolRegion.value = patrolRegion.value
+  appliedPatrolKeyword.value = patrolKeyword.value.trim()
+}
+
+const resetPatrolFilters = () => {
+  patrolRegion.value = '全部地区'
+  patrolKeyword.value = ''
+  applyPatrolFilters()
+}
 
 watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
 })
 
+watch(
+  [administrativeFilter, keyword],
+  () => {
+    currentPage.value = 1
+  },
+  { deep: true },
+)
+
 const updateZoom = (next: number) => {
   zoom.value = Math.min(1.35, Math.max(0.88, Number(next.toFixed(2))))
 }
 
-const focusRiver = (item: WaterEntry, sectionId = '') => {
-  selectedRiverId.value = item.id
-  selectedRiverSectionId.value =
+const focusWater = (item: WaterEntry, sectionId = '') => {
+  selectedWaterId.value = item.id
+  const sections = item.type === '河流' ? item.profile?.sections ?? [] : item.lakeSections ?? []
+  selectedWaterSectionId.value =
     sectionId ||
-    item.profile?.sections.find((section) => section.sectionCode === item.sectionCode)?.id ||
-    item.profile?.sections[0]?.id ||
+    sections.find((section) => section.sectionCode === item.sectionCode)?.id ||
+    sections[0]?.id ||
     ''
   selectedFeature.value = null
   selectedNoticeBoard.value = null
   zoom.value = Math.max(zoom.value, 1.22)
 }
 
-const selectRiver = (item: WaterEntry) => {
-  focusRiver(item)
-  detailRiverId.value = item.id
+const selectWater = (item: WaterEntry) => {
+  focusWater(item)
+  detailWaterId.value = item.id
 }
 
-const focusRiverFromMap = (riverId: string) => {
+const focusWaterFromMap = (waterId: string) => {
+  const target = waterEntries.find((entry) => entry.id === waterId)
+  if (target) focusWater(target)
+}
+
+const focusWaterSegmentFromMap = (riverId: string, sectionId: string) => {
   const target = riverEntries.find((entry) => entry.id === riverId)
-  if (target) focusRiver(target)
+  if (target) focusWater(target, sectionId)
 }
 
-const focusRiverSegmentFromMap = (riverId: string, sectionId: string) => {
-  const target = riverEntries.find((entry) => entry.id === riverId)
-  if (target) focusRiver(target, sectionId)
+const selectWaterSection = (section: RiverSection | LakeSection) => {
+  selectedWaterSectionId.value = section.id
 }
 
-const selectRiverSection = (section: RiverSection) => {
-  selectedRiverSectionId.value = section.id
-}
-
-const closeRiverDetail = () => {
+const closeWaterDetail = () => {
   riverRecordOpen.value = false
-  detailRiverId.value = ''
+  detailWaterId.value = ''
   selectedNoticeBoard.value = null
 }
 
 const openRiverRecord = () => {
   riverRecordOpen.value = true
   activeRiverDetailTab.value = 'basic'
-  patrolRegion.value = '全部地区'
-  patrolKeyword.value = ''
+  resetPatrolFilters()
   nextTick(() => {
     riverDetailScroller.value?.scrollTo({ top: 0 })
   })
 }
 
-const openRiverSectionRecord = (section: RiverSection) => {
-  selectedRiverSectionId.value = section.id
+const openWaterSectionRecord = (section: RiverSection | LakeSection) => {
+  selectedWaterSectionId.value = section.id
   openRiverRecord()
 }
 
@@ -802,8 +880,13 @@ const handleRiverRecordScroll = () => {
 }
 
 const selectFeature = (feature: MapFeature) => {
+  if (feature.waterId) {
+    const target = waterEntries.find((entry) => entry.id === feature.waterId)
+    if (target) selectWater(target)
+    return
+  }
   if (feature.riverId) {
-    focusRiverFromMap(feature.riverId)
+    focusWaterFromMap(feature.riverId)
     return
   }
   selectedFeature.value = feature
@@ -822,10 +905,10 @@ const visibleCount = computed(() => Object.values(visibleLayers).filter(Boolean)
 
 const fitMap = () => {
   zoom.value = 1
-  selectedRiverId.value = ''
-  selectedRiverSectionId.value = ''
+  selectedWaterId.value = ''
+  selectedWaterSectionId.value = ''
   selectedFeature.value = null
-  detailRiverId.value = ''
+  detailWaterId.value = ''
   selectedNoticeBoard.value = null
 }
 
@@ -842,8 +925,8 @@ watch(
 
 onMounted(() => {
   const focusId = String(route.query.focus ?? '')
-  const target = riverEntries.find((entry) => entry.id === focusId)
-  if (target) focusRiver(target)
+  const target = waterEntries.find((entry) => entry.id === focusId)
+  if (target) focusWater(target)
 })
 </script>
 
@@ -895,23 +978,23 @@ onMounted(() => {
                 :class="[
                   riverPath.pathClass,
                   {
-                    'is-river-selected': selectedRiverId === riverPath.riverId,
+                    'is-river-selected': selectedWaterId === riverPath.riverId,
                     'is-highlighted':
-                      selectedRiverId === riverPath.riverId &&
-                      selectedRiverSectionId === segment.id,
+                      selectedWaterId === riverPath.riverId &&
+                      selectedWaterSectionId === segment.id,
                   },
                 ]"
                 tabindex="0"
                 role="button"
                 :aria-label="`${riverPath.label} ${segment.label}${
-                  selectedRiverId === riverPath.riverId &&
-                  selectedRiverSectionId === segment.id
+                  selectedWaterId === riverPath.riverId &&
+                  selectedWaterSectionId === segment.id
                     ? '，已定位'
                     : '，点击定位'
                 }`"
-                @click.stop="focusRiverSegmentFromMap(riverPath.riverId, segment.id)"
-                @keydown.enter.stop="focusRiverSegmentFromMap(riverPath.riverId, segment.id)"
-                @keydown.space.prevent.stop="focusRiverSegmentFromMap(riverPath.riverId, segment.id)"
+                @click.stop="focusWaterSegmentFromMap(riverPath.riverId, segment.id)"
+                @keydown.enter.stop="focusWaterSegmentFromMap(riverPath.riverId, segment.id)"
+                @keydown.space.prevent.stop="focusWaterSegmentFromMap(riverPath.riverId, segment.id)"
               />
             </g>
           </g>
@@ -961,7 +1044,7 @@ onMounted(() => {
           </g>
 
           <g
-            v-show="activeRiverDetail && visibleLayers['公示牌']"
+            v-show="activeWaterDetail?.type === '河流' && visibleLayers['公示牌']"
             class="notice-board-layer"
             aria-label="河湖长制公示牌"
           >
@@ -1006,6 +1089,7 @@ onMounted(() => {
               `feature-${feature.shape ?? 'dot'}`,
               `category-${feature.category}`,
               `type-${feature.subType}`,
+              { 'is-water-selected': feature.waterId && selectedWaterId === feature.waterId },
             ]"
             :transform="`translate(${feature.x} ${feature.y})`"
             tabindex="0"
@@ -1096,30 +1180,30 @@ onMounted(() => {
 
     <aside
       class="river-panel floating-panel"
-      :class="{ 'detail-mode': activeRiverDetail }"
-      :aria-label="activeRiverDetail ? '河流档案' : '河流实时名录'"
+      :class="{ 'detail-mode': activeWaterDetail }"
+      :aria-label="activeWaterDetail ? `${activeWaterDetail.type}档案` : '河湖名录'"
     >
-      <div v-if="activeRiverDetail" class="river-detail">
+      <div v-if="activeWaterDetail" class="river-detail">
         <header class="river-detail-head">
-          <button type="button" class="river-detail-back" aria-label="返回河流列表" @click="closeRiverDetail">
+          <button type="button" class="river-detail-back" aria-label="返回河湖列表" @click="closeWaterDetail">
             <ChevronLeftIcon />
           </button>
           <div>
-            <span>河流档案</span>
-            <h2>{{ activeRiverDetail.profile?.riverName ?? activeRiverDetail.name }}</h2>
+            <span>{{ activeWaterDetail.type }}档案</span>
+            <h2>{{ activeWaterDetail.name }}</h2>
           </div>
-          <em>{{ activeRiverDetail.managementLevel }}</em>
+          <em>{{ activeWaterDetail.managementLevel }}</em>
         </header>
 
         <div class="river-detail-scroll">
           <div class="river-detail-hero">
-            <img :src="activeRiverDetail.image || satelliteImage" :alt="activeRiverDetail.name" />
+            <img :src="activeWaterDetail.image || satelliteImage" :alt="activeWaterDetail.name" />
             <div>
-              <strong>{{ activeRiverDetail.name }}</strong>
-              <span class="river-detail-code">{{ activeRiverDetail.code }}</span>
+              <strong>{{ activeWaterDetail.name }}</strong>
+              <span class="river-detail-code">{{ activeWaterDetail.code }}</span>
             </div>
             <button type="button" class="river-detail-more" @click="openRiverRecord">
-              河流详情
+              {{ activeWaterDetail.type }}详情
               <ChevronRightIcon />
             </button>
           </div>
@@ -1127,53 +1211,75 @@ onMounted(() => {
           <dl class="river-detail-facts">
             <div>
               <dt>流经行政区</dt>
-              <dd>{{ activeRiverDetail.division }}</dd>
+              <dd>{{ activeWaterDetail.division }}</dd>
             </div>
             <div>
-              <dt>河流长度</dt>
-              <dd>{{ activeRiverDetail.profile?.totalLength ?? activeRiverDetail.length }}</dd>
+              <dt>{{ activeWaterDetail.type === '湖泊' ? '水域面积' : '河流长度' }}</dt>
+              <dd>
+                {{
+                  activeWaterDetail.type === '湖泊'
+                    ? activeWaterDetail.length.replace(/^水域\s*/, '')
+                    : activeWaterDetail.profile?.totalLength ?? activeWaterDetail.length
+                }}
+              </dd>
             </div>
             <div>
-              <dt>流域面积</dt>
-              <dd>{{ activeRiverDetail.profile?.basinArea ?? '待复核' }}</dd>
+              <dt>{{ activeWaterDetail.type === '湖泊' ? '湖片数量' : '流域面积' }}</dt>
+              <dd>
+                {{
+                  activeWaterDetail.type === '湖泊'
+                    ? `${activeWaterSections.length} 个`
+                    : activeWaterDetail.profile?.basinArea ?? '待复核'
+                }}
+              </dd>
             </div>
           </dl>
 
           <section class="river-section-list" aria-labelledby="river-section-title">
             <div class="river-detail-section-title">
-              <h3 id="river-section-title">河段名称</h3>
-              <span>共 {{ activeRiverDetail.profile?.sections.length ?? 1 }} 个河段</span>
+              <h3 id="river-section-title">
+                {{ activeWaterDetail.type === '湖泊' ? '湖片名称' : '河段名称' }}
+              </h3>
+              <span>
+                共 {{ activeWaterSections.length }} 个{{
+                  activeWaterDetail.type === '湖泊' ? '湖片' : '河段'
+                }}
+              </span>
             </div>
             <div
               v-for="section in paginatedRiverSections"
               :key="section.id"
               class="river-section-item"
-              :class="{ selected: selectedRiverSectionId === section.id }"
+              :class="{ selected: selectedWaterSectionId === section.id }"
             >
               <button
                 type="button"
                 class="river-section-main"
-                @click="selectRiverSection(section)"
+                @click="selectWaterSection(section)"
               >
                 <img
-                  :src="activeRiverDetail.image || satelliteImage"
-                  :alt="`${section.name}河段图片`"
+                  :src="activeWaterDetail.image || satelliteImage"
+                  :alt="`${section.name}${activeWaterDetail.type === '湖泊' ? '湖片' : '河段'}图片`"
                 />
                 <span class="river-section-copy">
                   <span class="river-section-title">
                     <span class="section-dot"></span>
                     <strong>{{ section.name }}</strong>
                   </span>
-                  <small>{{ section.sectionCode }} · 河段长 {{ section.chief }}</small>
+                  <small>
+                    {{ section.sectionCode }} ·
+                    {{ activeWaterDetail.type === '湖泊' ? '湖片长' : '河段长' }}
+                    {{ section.chief }}
+                  </small>
                 </span>
               </button>
               <span class="river-section-actions">
-                <em>{{ section.length }}</em>
+                <em>{{ waterSectionDimension(section) }}</em>
                 <button
                   type="button"
                   class="river-section-detail"
                   :aria-label="`查看${section.name}详情`"
-                  @click="openRiverSectionRecord(section)"
+                  @click="openWaterSectionRecord(section)"
                 >
                   详情
                   <ChevronRightIcon />
@@ -1184,7 +1290,7 @@ onMounted(() => {
             <div v-if="riverSectionPageCount > 1" class="river-section-pagination">
               <button
                 type="button"
-                aria-label="上一页河段"
+                :aria-label="`上一页${activeWaterDetail.type === '湖泊' ? '湖片' : '河段'}`"
                 :disabled="riverSectionPage <= 1"
                 @click="riverSectionPage -= 1"
               >
@@ -1193,7 +1299,7 @@ onMounted(() => {
               <span>第 {{ riverSectionPage }} / {{ riverSectionPageCount }} 页</span>
               <button
                 type="button"
-                aria-label="下一页河段"
+                :aria-label="`下一页${activeWaterDetail.type === '湖泊' ? '湖片' : '河段'}`"
                 :disabled="riverSectionPage >= riverSectionPageCount"
                 @click="riverSectionPage += 1"
               >
@@ -1210,40 +1316,47 @@ onMounted(() => {
         <div class="panel-heading">
           <div>
             <span class="heading-icon river-symbol" aria-hidden="true">≈</span>
-            <h2>河流实时名录</h2>
+            <h2>河湖名录</h2>
           </div>
-          <span class="count-label">共 {{ filteredRivers.length }} 条</span>
+          <span class="count-label">共 {{ filteredWaterEntries.length }} 条</span>
         </div>
 
         <div class="river-filters">
-          <label class="sr-only" for="region-select">按地区筛选</label>
-          <select id="region-select" v-model="region">
-            <option v-for="item in regions" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <AdministrativeDivisionTreeSelect
+            v-model="administrativeFilter"
+            :regions="waterEntryRegions"
+            placeholder="行政区划"
+            class="overview-division-select"
+          />
           <label class="search-box">
             <SearchIcon />
-            <input v-model="keyword" type="search" placeholder="按河流名称或河长搜索" aria-label="搜索河流" />
+            <input
+              v-model="keyword"
+              type="search"
+              placeholder="按河湖名称、河段、湖片或河湖长搜索"
+              aria-label="搜索河湖"
+            />
           </label>
         </div>
 
-        <div v-if="pageRivers.length" class="river-list">
+        <div v-if="pageWaterEntries.length" class="river-list">
           <button
-            v-for="item in pageRivers"
+            v-for="item in pageWaterEntries"
             :key="item.id"
             type="button"
             class="river-card"
-            :class="{ selected: selectedRiverId === item.id }"
-            @click="selectRiver(item)"
+            :class="{ selected: selectedWaterId === item.id }"
+            @click="selectWater(item)"
           >
             <img :src="item.image || satelliteImage" :alt="item.name" />
             <span class="river-card-copy">
               <strong>{{ item.name }}</strong>
-              <span class="river-card-code">{{ item.code }}</span>
+              <span class="river-card-code">{{ item.type }} · {{ item.code }}</span>
             </span>
             <ChevronRightIcon class="river-card-arrow" />
           </button>
         </div>
-        <div v-else class="empty-state">未找到匹配的河流名录</div>
+        <div v-else class="empty-state">未找到匹配的河湖名录</div>
 
         <div class="pagination-row">
           <button type="button" :disabled="currentPage <= 1" @click="currentPage -= 1">
@@ -1422,7 +1535,7 @@ onMounted(() => {
     </button>
 
     <div
-      v-if="riverRecordOpen && riverRecordData && activeRiverDetail"
+      v-if="riverRecordOpen && riverRecordData && activeWaterDetail"
       class="river-record-overlay"
       @click.self="closeRiverRecord"
     >
@@ -1430,13 +1543,18 @@ onMounted(() => {
         class="river-record-modal app-dialog"
         role="dialog"
         aria-modal="true"
-        :aria-label="`${riverRecordData.basic.riverName}河流综合档案`"
+        :aria-label="`${riverRecordData.basic.waterName}${riverRecordData.basic.waterType}综合档案`"
       >
         <header class="river-record-head">
           <div>
-            <h2>{{ riverRecordData.basic.riverName }}</h2>
+            <h2>{{ riverRecordData.basic.waterName }}</h2>
           </div>
-          <button type="button" class="river-record-close" aria-label="关闭河流综合档案" @click="closeRiverRecord">
+          <button
+            type="button"
+            class="river-record-close"
+            :aria-label="`关闭${riverRecordData.basic.waterType}综合档案`"
+            @click="closeRiverRecord"
+          >
             ×
           </button>
         </header>
@@ -1464,12 +1582,38 @@ onMounted(() => {
               <h3>基础信息</h3>
             </div>
             <dl class="river-record-basic-grid">
-              <div><dt>河流名称</dt><dd>{{ riverRecordData.basic.riverName }}</dd></div>
-              <div><dt>河流等级</dt><dd>{{ riverRecordData.basic.riverLevel }}</dd></div>
-              <div><dt>河道长度</dt><dd>{{ riverRecordData.basic.length }}</dd></div>
-              <div><dt>流域面积</dt><dd>{{ riverRecordData.basic.basinArea }}</dd></div>
-              <div><dt>河道起点</dt><dd>{{ riverRecordData.basic.startPoint }}</dd></div>
-              <div><dt>河道终点</dt><dd>{{ riverRecordData.basic.endPoint }}</dd></div>
+              <div>
+                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片名称' : '河段名称' }}</dt>
+                <dd>{{ riverRecordData.basic.sectionName }}</dd>
+              </div>
+              <div>
+                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '所属湖泊' : '所属河流' }}</dt>
+                <dd>{{ riverRecordData.basic.waterName }}</dd>
+              </div>
+              <div>
+                <dt>{{ riverRecordData.basic.waterType }}等级</dt>
+                <dd>{{ riverRecordData.basic.waterLevel }}</dd>
+              </div>
+              <div>
+                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片面积' : '河道长度' }}</dt>
+                <dd>
+                  {{
+                    riverRecordData.basic.waterType === '湖泊'
+                      ? riverRecordData.basic.sectionDimension
+                      : riverRecordData.basic.length
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片数量' : '流域面积' }}</dt>
+                <dd>{{ riverRecordData.basic.basinArea }}</dd>
+              </div>
+              <div v-if="riverRecordData.basic.waterType === '河流'">
+                <dt>河道起点</dt><dd>{{ riverRecordData.basic.startPoint }}</dd>
+              </div>
+              <div v-if="riverRecordData.basic.waterType === '河流'">
+                <dt>河道终点</dt><dd>{{ riverRecordData.basic.endPoint }}</dd>
+              </div>
               <div><dt>联系人</dt><dd>{{ riverRecordData.basic.contact }}</dd></div>
               <div class="wide"><dt>备注</dt><dd>{{ riverRecordData.basic.note }}</dd></div>
             </dl>
@@ -1478,7 +1622,7 @@ onMounted(() => {
           <section id="river-record-chiefs" class="river-record-section">
             <div class="river-record-section-title">
               <span></span>
-              <h3>河长名录</h3>
+              <h3>{{ riverRecordData.basic.waterType === '湖泊' ? '湖长名录' : '河长名录' }}</h3>
             </div>
             <div class="river-record-table-wrap">
               <table class="river-record-table">
@@ -1508,6 +1652,12 @@ onMounted(() => {
                   <SearchIcon />
                   <input v-model="patrolKeyword" type="search" placeholder="姓名或地区" aria-label="搜索巡河员" />
                 </label>
+                <button type="button" class="record-filter-query" @click="applyPatrolFilters">
+                  查询
+                </button>
+                <button type="button" class="record-filter-reset" @click="resetPatrolFilters">
+                  重置
+                </button>
               </div>
             </div>
             <div class="river-record-table-wrap">
@@ -2007,7 +2157,8 @@ onMounted(() => {
 }
 
 .map-feature.feature-lake-area:hover .lake-area-shape,
-.map-feature.feature-lake-area:focus-visible .lake-area-shape {
+.map-feature.feature-lake-area:focus-visible .lake-area-shape,
+.map-feature.feature-lake-area.is-water-selected .lake-area-shape {
   fill: rgba(46, 174, 201, 0.72);
   stroke: #0a718d;
   filter:
@@ -2186,12 +2337,28 @@ onMounted(() => {
 
 .river-filters {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: minmax(116px, 0.85fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
-.river-filters select,
+.overview-division-select {
+  min-width: 0;
+}
+
+.river-filters :deep(.division-tree-trigger) {
+  height: 33px;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+
+.river-filters :deep(.division-tree-trigger > svg:first-child) {
+  flex-basis: 15px;
+  font-size: 15px;
+}
+
 .search-box {
   height: 33px;
   border: 1px solid var(--water-line);
@@ -2199,15 +2366,6 @@ onMounted(() => {
   background: #f1f8fd;
 }
 
-.river-filters select {
-  width: 100%;
-  padding: 0 9px;
-  outline: none;
-  color: #26373e;
-  font-size: 11px;
-}
-
-.river-filters select:focus,
 .search-box:focus-within {
   border-color: var(--water-primary);
   box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.1);
@@ -2956,6 +3114,38 @@ onMounted(() => {
   outline: none;
   background: transparent;
   font-size: 14px;
+}
+
+.record-filter-query,
+.record-filter-reset {
+  height: 27px;
+  padding: 0 9px;
+  border: 1px solid var(--water-line);
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.record-filter-query {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.record-filter-query:hover {
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
+}
+
+.record-filter-reset {
+  color: #5f737a;
+  background: #fff;
+}
+
+.record-filter-reset:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
 }
 
 .river-record-basic-grid {
@@ -3860,7 +4050,9 @@ onMounted(() => {
   }
 
   .river-record-filters select,
-  .river-record-filters label {
+  .river-record-filters label,
+  .record-filter-query,
+  .record-filter-reset {
     flex: 1;
     width: auto;
   }
