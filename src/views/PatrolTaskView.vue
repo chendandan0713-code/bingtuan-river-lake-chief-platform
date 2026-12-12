@@ -13,15 +13,48 @@ import {
   MobileIcon,
   SearchIcon,
   SendIcon,
+  SoundIcon,
   TaskAddIcon,
   TaskIcon,
   UserIcon,
+  VideoIcon,
 } from 'tdesign-icons-vue-next'
 import { lakeEntries, riverEntries } from '@/data/platform'
 
 type PatrolType = '巡河' | '巡湖'
 type TaskStatus = '待执行' | '执行中' | '已完成' | '已逾期'
 type PatrolIssue = '未发现异常' | '岸线环境问题' | '水域秩序问题' | '设施损坏' | '其他问题'
+type ReportUploadKind = 'photos' | 'audio' | 'attachments'
+type PatrolIssueType = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
+type TrackMode = 'idle' | 'draw' | 'issue'
+type IssueAttachmentKind = 'photos' | 'audio' | 'videos'
+
+interface PatrolIndicatorCheck {
+  name: string
+  normal: boolean
+  note: string
+}
+
+const patrolIndicatorNames = ['杂物漂浮', '占用河道', '水体异样', '污水偷排偷放', '其他']
+const patrolIssueTypes: PatrolIssueType[] = ['乱占', '乱采', '乱堆', '乱建', '其他']
+const selfPatrolSteps = ['选择巡河对象', '记录巡河信息', '标记巡河轨迹', '提交巡河指标', '完成巡河']
+
+interface TrackPoint {
+  id: string
+  x: number
+  y: number
+}
+
+interface FieldPatrolIssue {
+  id: string
+  issueNo: string
+  type: PatrolIssueType
+  description: string
+  coordinates: string
+  address: string
+  point: { x: number; y: number }
+  attachmentCount: number
+}
 
 interface PatrolReport {
   time: string
@@ -320,12 +353,32 @@ const issueForm = reactive({
 })
 
 const reportForm = reactive({
+  workOrderType: '自主巡河(湖)',
   executor: '',
-  progress: 0,
-  location: '',
-  issue: '未发现异常' as PatrolIssue,
-  description: '',
+  target: '',
+  startTime: '',
+  endTime: '',
+  distance: 0,
+  indicators: [] as PatrolIndicatorCheck[],
   photoNames: [] as string[],
+  audioNames: [] as string[],
+  attachmentNames: [] as string[],
+  trackPoints: [] as TrackPoint[],
+  issues: [] as FieldPatrolIssue[],
+})
+
+const issueReportOpen = ref(false)
+const trackMode = ref<TrackMode>('idle')
+const selfPatrolStep = ref(1)
+const nextFieldIssueSerial = ref(1)
+
+const issueReportForm = reactive({
+  type: '' as PatrolIssueType | '',
+  description: '',
+  point: { x: 50, y: 55 },
+  photoNames: [] as string[],
+  audioNames: [] as string[],
+  videoNames: [] as string[],
 })
 
 const waterOptions = computed(() =>
@@ -335,6 +388,38 @@ const waterOptions = computed(() =>
     division: entry.division,
   })),
 )
+
+const reportTargetOptions = computed(() =>
+  [...riverEntries, ...lakeEntries].map((entry) => {
+    const sectionName = entry.sectionName ?? (entry.type === '河流' ? '重点河段' : '主体湖区')
+    return {
+      value: `${entry.name} / ${sectionName}`,
+      label: `${entry.name} · ${sectionName} (${entry.sectionCode})`,
+      division: entry.division,
+      riverName: `${entry.name} · ${sectionName}`,
+      code: entry.sectionCode,
+    }
+  }),
+)
+
+const selectedReportTarget = computed(() =>
+  reportTargetOptions.value.find((option) => option.value === reportForm.target),
+)
+
+const trackPolylinePoints = computed(() =>
+  reportForm.trackPoints.map((point) => `${point.x},${point.y}`).join(' '),
+)
+
+const reportCoordinateForPoint = (point: { x: number; y: number }) => {
+  const longitude = 86.0411 + (point.x - 50) * 0.0012
+  const latitude = 44.3058 + (50 - point.y) * 0.0009
+  return `${longitude.toFixed(4)}°E, ${latitude.toFixed(4)}°N`
+}
+
+const issueReporterAddress = computed(() => {
+  const division = selectedReportTarget.value?.division ?? '第八师 / 143团 / 3连'
+  return `${division.replace(/\s*\/\s*/g, ' · ')}沿岸`
+})
 
 const filteredTasks = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
@@ -431,12 +516,25 @@ const openTaskDialog = (task: PatrolTask, mode: 'detail' | 'history' | 'report')
   if (mode === 'detail') detailDialogOpen.value = true
   if (mode === 'history') historyDialogOpen.value = true
   if (mode === 'report') {
+    reportForm.workOrderType = '自主巡河(湖)'
     reportForm.executor = task.executor
-    reportForm.progress = task.progress
-    reportForm.location = ''
-    reportForm.issue = '未发现异常'
-    reportForm.description = ''
+    reportForm.target = task.target
+    reportForm.startTime = ''
+    reportForm.endTime = ''
+    reportForm.distance = 0
+    reportForm.indicators = patrolIndicatorNames.map((name) => ({
+      name,
+      normal: true,
+      note: '',
+    }))
     reportForm.photoNames = []
+    reportForm.audioNames = []
+    reportForm.attachmentNames = []
+    reportForm.trackPoints = []
+    reportForm.issues = []
+    trackMode.value = 'idle'
+    selfPatrolStep.value = 1
+    issueReportOpen.value = false
     uploadInputKey.value += 1
     reportDialogOpen.value = true
   }
@@ -446,7 +544,11 @@ const closeDialog = (mode: 'issue' | 'detail' | 'history' | 'report') => {
   if (mode === 'issue') issueDialogOpen.value = false
   if (mode === 'detail') detailDialogOpen.value = false
   if (mode === 'history') historyDialogOpen.value = false
-  if (mode === 'report') reportDialogOpen.value = false
+  if (mode === 'report') {
+    issueReportOpen.value = false
+    trackMode.value = 'idle'
+    reportDialogOpen.value = false
+  }
 }
 
 const issueTask = () => {
@@ -498,48 +600,148 @@ const issueTask = () => {
   showToast('巡河（湖）工单已下发')
 }
 
-const handlePhotoChange = (event: Event) => {
+const handleReportFileChange = (event: Event, kind: ReportUploadKind) => {
   const input = event.target as HTMLInputElement
-  reportForm.photoNames = Array.from(input.files ?? [])
-    .slice(0, 4)
+  const names = Array.from(input.files ?? [])
+    .slice(0, kind === 'photos' ? 4 : 2)
     .map((file) => file.name)
+  if (kind === 'photos') reportForm.photoNames = names
+  if (kind === 'audio') reportForm.audioNames = names
+  if (kind === 'attachments') reportForm.attachmentNames = names
 }
 
-const submitReport = () => {
-  const task = activeTask.value
-  if (!task) return
-  if (!reportForm.location.trim()) {
-    showToast('请填写当前位置')
+const handleIssueAttachmentChange = (event: Event, kind: IssueAttachmentKind) => {
+  const input = event.target as HTMLInputElement
+  const names = Array.from(input.files ?? [])
+    .slice(0, 4)
+    .map((file) => file.name)
+  if (kind === 'photos') issueReportForm.photoNames = names
+  if (kind === 'audio') issueReportForm.audioNames = names
+  if (kind === 'videos') issueReportForm.videoNames = names
+}
+
+const toggleTrackMode = (mode: TrackMode) => {
+  trackMode.value = trackMode.value === mode ? 'idle' : mode
+  if (mode === 'draw' && trackMode.value === 'draw') selfPatrolStep.value = Math.max(selfPatrolStep.value, 2)
+}
+
+const openIssueReporter = (point?: { x: number; y: number }) => {
+  const latestPoint = reportForm.trackPoints[reportForm.trackPoints.length - 1]
+  const nextPoint = point ?? latestPoint ?? { x: 50, y: 55 }
+  issueReportForm.type = ''
+  issueReportForm.description = ''
+  issueReportForm.point = { ...nextPoint }
+  issueReportForm.photoNames = []
+  issueReportForm.audioNames = []
+  issueReportForm.videoNames = []
+  selfPatrolStep.value = Math.max(selfPatrolStep.value, 2)
+  issueReportOpen.value = true
+}
+
+const handleTrackClick = (event: MouseEvent) => {
+  const surface = event.currentTarget as HTMLElement
+  const rect = surface.getBoundingClientRect()
+  const point = {
+    x: Number((((event.clientX - rect.left) / rect.width) * 100).toFixed(2)),
+    y: Number((((event.clientY - rect.top) / rect.height) * 100).toFixed(2)),
+  }
+  if (trackMode.value === 'issue') {
+    openIssueReporter(point)
+    trackMode.value = 'draw'
     return
   }
-  if (!reportForm.description.trim()) {
-    showToast('请填写执行情况')
+  reportForm.trackPoints.push({ id: `track-${Date.now()}-${reportForm.trackPoints.length}`, ...point })
+  trackMode.value = 'draw'
+  selfPatrolStep.value = Math.max(selfPatrolStep.value, 2)
+}
+
+const clearTrack = () => {
+  reportForm.trackPoints = []
+  trackMode.value = 'idle'
+}
+
+const submitFieldIssue = (mode: 'draft' | 'submit') => {
+  if (!issueReportForm.type) {
+    showToast('请选择问题类型')
+    return
+  }
+  const dateStamp = formatDateTime().slice(0, 10).replace(/-/g, '')
+  const issueNo = `WT-${dateStamp}-${String(nextFieldIssueSerial.value).padStart(3, '0')}`
+  const attachmentCount =
+    issueReportForm.photoNames.length + issueReportForm.audioNames.length + issueReportForm.videoNames.length
+  reportForm.issues.push({
+    id: `field-issue-${Date.now()}`,
+    issueNo,
+    type: issueReportForm.type,
+    description: issueReportForm.description.trim() || '未填写问题描述',
+    coordinates: reportCoordinateForPoint(issueReportForm.point),
+    address: issueReporterAddress.value,
+    point: { ...issueReportForm.point },
+    attachmentCount,
+  })
+  nextFieldIssueSerial.value += 1
+  selfPatrolStep.value = Math.max(selfPatrolStep.value, 2)
+  issueReportOpen.value = false
+  showToast(mode === 'draft' ? '问题已暂存' : '问题已提交，已加入问题列表')
+}
+
+const removeFieldIssue = (id: string) => {
+  reportForm.issues = reportForm.issues.filter((issue) => issue.id !== id)
+}
+
+const resolveReportIssue = (indicators: PatrolIndicatorCheck[]): PatrolIssue => {
+  const abnormalNames = indicators.filter((item) => !item.normal).map((item) => item.name)
+  if (!abnormalNames.length) return '未发现异常'
+  if (abnormalNames.includes('占用河道')) return '水域秩序问题'
+  if (abnormalNames.includes('杂物漂浮')) return '岸线环境问题'
+  return '其他问题'
+}
+
+const submitReport = (mode: 'draft' | 'complete') => {
+  const task = activeTask.value
+  if (!task) return
+  if (!reportForm.target) {
+    showToast('请选择巡河（湖）对象')
+    return
+  }
+  if (!reportForm.startTime || !reportForm.endTime) {
+    showToast('请选择开始时间和结束时间')
     return
   }
 
-  const progress = Math.min(100, Math.max(0, Number(reportForm.progress)))
+  const abnormal = reportForm.indicators.filter((item) => !item.normal)
+  const issue = resolveReportIssue(reportForm.indicators)
+  const description = abnormal.length
+    ? `异常指标：${abnormal
+        .map((item) => `${item.name}${item.note.trim() ? `（${item.note.trim()}）` : ''}`)
+        .join('、')}。`
+    : '巡河（湖）指标核查均正常。'
+  const progress = mode === 'complete' ? 100 : Math.max(task.progress, 40)
   const now = formatDateTime()
-  const nextStatus: TaskStatus = progress >= 100 ? '已完成' : '执行中'
+  const nextStatus: TaskStatus = mode === 'complete' ? '已完成' : '执行中'
   task.progress = progress
   task.status = nextStatus
   task.latestReport = {
     time: now,
     operator: reportForm.executor,
     progress,
-    location: reportForm.location.trim(),
-    issue: reportForm.issue,
-    description: reportForm.description.trim(),
+    location: reportForm.target,
+    issue,
+    description: `${description}巡河里程 ${Number(reportForm.distance).toFixed(2)} km${
+      reportForm.issues.length ? `，记录问题 ${reportForm.issues.length} 处` : ''
+    }。`,
     photoCount: reportForm.photoNames.length,
   }
   task.logs.unshift({
     id: `log-${Date.now()}`,
     time: now,
     operator: reportForm.executor,
-    action: progress >= 100 ? '完成上报' : '移动端上报',
-    detail: `上报执行进度 ${progress}%，问题类型：${reportForm.issue}，上传现场图片 ${reportForm.photoNames.length} 张。`,
+    action: mode === 'complete' ? '自主巡河登记' : '途中记录',
+    detail: `${reportForm.startTime} 至 ${reportForm.endTime}，巡河里程 ${Number(reportForm.distance).toFixed(2)} km，记录问题 ${reportForm.issues.length} 处，异常指标 ${abnormal.length} 项，上传现场图片 ${reportForm.photoNames.length} 张。`,
   })
+  selfPatrolStep.value = 4
   reportDialogOpen.value = false
-  showToast(progress >= 100 ? '工单执行情况已上报，工单已完成' : '工单执行情况已上报')
+  showToast(mode === 'complete' ? '巡河登记完成并已生成巡河工单' : '途中记录已暂存')
 }
 
 const applyFilters = () => {
@@ -952,130 +1154,466 @@ const selectStatus = (status: TaskStatus) => {
     </div>
 
     <div v-if="reportDialogOpen && activeTask" class="dialog-backdrop" @click.self="closeDialog('report')">
-      <div class="task-dialog report-dialog app-dialog" role="dialog" aria-modal="true" aria-label="上传工单执行情况">
-        <header class="dialog-head">
+      <div
+        class="task-dialog report-dialog self-patrol-dialog app-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="新建自主巡河"
+      >
+        <header class="self-patrol-head">
           <div>
-            <span>移动端工单执行</span>
-            <h2>上传执行情况</h2>
+            <span>工单上报</span>
+            <h2>新建自主巡河</h2>
           </div>
-          <button type="button" aria-label="关闭" @click="closeDialog('report')"><CloseIcon /></button>
+          <button type="button" class="report-back" @click="closeDialog('report')">
+            ← 返回工单列表
+          </button>
         </header>
 
-        <div class="report-layout">
-          <aside class="mobile-preview">
-            <div class="mobile-status">
-              <span>14:20</span>
-              <span>5G · 84%</span>
+        <div class="self-patrol-body">
+          <nav class="self-patrol-steps" aria-label="巡河流程">
+            <div
+              v-for="(step, index) in selfPatrolSteps"
+              :key="step"
+              class="self-patrol-step"
+              :class="{ 'is-done': index < selfPatrolStep, 'is-active': index === selfPatrolStep }"
+            >
+              <i>{{ index + 1 }}</i>
+              <span>{{ step }}</span>
             </div>
-            <div class="mobile-app-head">
-              <span><MobileIcon /></span>
-              <div>
-                <strong>巡河巡湖</strong>
-                <small>工单执行上报</small>
-              </div>
-            </div>
-            <div class="mobile-task-card">
-              <span class="type-tag" :class="{ lake: activeTask.type === '巡湖' }">{{ activeTask.type }}</span>
-              <h3>{{ activeTask.name }}</h3>
-              <p>{{ activeTask.target }}</p>
-              <div class="mobile-progress-ring" :style="{ '--progress': `${reportForm.progress * 3.6}deg` }">
+          </nav>
+
+          <div class="self-patrol-grid">
+            <label>
+              <span>工单类型</span>
+              <select v-model="reportForm.workOrderType">
+                <option>自主巡河(湖)</option>
+              </select>
+            </label>
+            <label>
+              <span>巡河（湖）人 <b>*</b></span>
+              <select v-model="reportForm.executor">
+                <option v-for="executor in executors" :key="executor.name" :value="executor.name">
+                  {{ executor.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span>巡河（湖）对象 <b>*</b></span>
+              <select v-model="reportForm.target">
+                <option v-for="option in reportTargetOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span>开始时间 <b>*</b></span>
+              <input
+                v-model="reportForm.startTime"
+                type="datetime-local"
+                @change="selfPatrolStep = Math.max(selfPatrolStep, 1)"
+              />
+            </label>
+            <label>
+              <span>结束时间 <b>*</b></span>
+              <input
+                v-model="reportForm.endTime"
+                type="datetime-local"
+                @change="selfPatrolStep = Math.max(selfPatrolStep, 1)"
+              />
+            </label>
+            <label>
+              <span>巡河（湖）公里 <b>*</b></span>
+              <input v-model.number="reportForm.distance" type="number" min="0" step="0.01" />
+            </label>
+
+            <div class="self-patrol-upload-block">
+              <div class="report-upload-list">
                 <div>
-                  <strong>{{ reportForm.progress }}%</strong>
-                  <span>执行进度</span>
+                  <span class="upload-label">现场图片：</span>
+                  <label class="upload-button">
+                    <CloudUploadIcon />
+                    点击上传
+                    <input
+                      :key="`photo-${uploadInputKey}`"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                      multiple
+                      @change="handleReportFileChange($event, 'photos')"
+                    />
+                  </label>
+                  <small>只能上传 jpg/png 图片</small>
+                  <span v-if="reportForm.photoNames.length" class="upload-result">
+                    {{ reportForm.photoNames.join('、') }}
+                  </span>
+                </div>
+                <div>
+                  <span class="upload-label">语音：</span>
+                  <label class="upload-button">
+                    <CloudUploadIcon />
+                    点击上传
+                    <input
+                      :key="`audio-${uploadInputKey}`"
+                      type="file"
+                      accept=".mp3,audio/mpeg"
+                      @change="handleReportFileChange($event, 'audio')"
+                    />
+                  </label>
+                  <small>只能上传 mp3 格式音频</small>
+                  <span v-if="reportForm.audioNames.length" class="upload-result">
+                    {{ reportForm.audioNames.join('、') }}
+                  </span>
+                </div>
+                <div>
+                  <span class="upload-label">文件附件：</span>
+                  <label class="upload-button">
+                    <CloudUploadIcon />
+                    点击上传
+                    <input
+                      :key="`attachment-${uploadInputKey}`"
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      @change="handleReportFileChange($event, 'attachments')"
+                    />
+                  </label>
+                  <small>只能上传 pdf</small>
+                  <span v-if="reportForm.attachmentNames.length" class="upload-result">
+                    {{ reportForm.attachmentNames.join('、') }}
+                  </span>
                 </div>
               </div>
-              <div class="mobile-task-meta">
-                <span><CalendarIcon />{{ activeTask.deadline }}</span>
-                <span><UserIcon />{{ activeTask.executor }}</span>
-              </div>
-            </div>
-            <div class="mobile-photo-preview">
-              <div v-if="!reportForm.photoNames.length">
-                <ImageIcon />
-                <span>现场照片</span>
-              </div>
-              <div v-for="name in reportForm.photoNames.slice(0, 3)" :key="name" class="photo-tile">
-                <ImageIcon />
-                <span>{{ name }}</span>
-              </div>
-            </div>
-          </aside>
-
-          <div class="report-form">
-            <div class="report-task-title">
-              <span>{{ activeTask.id }}</span>
-              <strong>{{ activeTask.name }}</strong>
-            </div>
-
-            <div class="report-form-grid">
-              <label>
-                <span>执行人</span>
-                <input v-model="reportForm.executor" readonly />
-              </label>
-              <label>
-                <span>执行进度</span>
-                <div class="progress-input">
-                  <input v-model.number="reportForm.progress" type="range" min="0" max="100" step="5" />
-                  <strong>{{ reportForm.progress }}%</strong>
-                </div>
-              </label>
-              <label class="full-field">
-                <span>当前位置 <b>*</b></span>
-                <div class="input-with-icon">
-                  <LocationIcon />
-                  <input v-model="reportForm.location" placeholder="请输入巡查位置或桩号" />
-                </div>
-              </label>
-              <label>
-                <span>问题类型</span>
-                <select v-model="reportForm.issue">
-                  <option>未发现异常</option>
-                  <option>岸线环境问题</option>
-                  <option>水域秩序问题</option>
-                  <option>设施损坏</option>
-                  <option>其他问题</option>
-                </select>
-              </label>
-              <label>
-                <span>现场图片</span>
-                <label class="upload-control">
-                  <CloudUploadIcon />
-                  <span>{{ reportForm.photoNames.length ? `已选择 ${reportForm.photoNames.length} 张` : '选择现场图片' }}</span>
-                  <input
-                    :key="uploadInputKey"
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    @change="handlePhotoChange"
-                  />
-                </label>
-              </label>
-              <label class="full-field">
-                <span>执行情况 <b>*</b></span>
-                <textarea
-                  v-model="reportForm.description"
-                  rows="5"
-                  placeholder="填写巡查经过、发现问题、现场处置和后续安排"
-                ></textarea>
-              </label>
-            </div>
-
-            <div v-if="reportForm.photoNames.length" class="uploaded-files">
-              <span v-for="name in reportForm.photoNames" :key="name">
-                <ImageIcon />
-                {{ name }}
-              </span>
             </div>
           </div>
+
+          <section class="self-patrol-track">
+            <div class="self-patrol-section-head">
+              <div class="self-patrol-section-title">
+                <h3>巡河轨迹</h3>
+                <span>已标记 {{ reportForm.trackPoints.length }} 个节点</span>
+              </div>
+              <div class="track-actions">
+                <button
+                  type="button"
+                  :class="{ 'is-active': trackMode === 'draw' }"
+                  @click="toggleTrackMode('draw')"
+                >
+                  <LocationIcon />
+                  绘制巡河轨迹
+                </button>
+                <button
+                  type="button"
+                  :class="{ 'is-active': trackMode === 'issue' }"
+                  @click="toggleTrackMode('issue')"
+                >
+                  <AddIcon />
+                  标点记录问题
+                </button>
+                <button v-if="reportForm.trackPoints.length" type="button" @click="clearTrack">
+                  清除轨迹
+                </button>
+              </div>
+            </div>
+            <div
+              class="track-canvas"
+              :class="{ 'is-drawing': trackMode === 'draw', 'is-issue-mode': trackMode === 'issue' }"
+              @click="handleTrackClick"
+            >
+              <svg class="track-map" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path class="track-river-bank" d="M-5 74 C16 60, 23 85, 42 68 S67 42, 79 55 S96 35, 108 43" />
+                <path class="track-river-line" d="M-5 74 C16 60, 23 85, 42 68 S67 42, 79 55 S96 35, 108 43" />
+                <polyline
+                  v-if="reportForm.trackPoints.length > 1"
+                  class="track-polyline"
+                  :points="trackPolylinePoints"
+                />
+              </svg>
+              <span v-if="!reportForm.trackPoints.length" class="track-empty">
+                点击地图添加轨迹节点
+              </span>
+              <span
+                v-for="(point, index) in reportForm.trackPoints"
+                :key="point.id"
+                class="track-point"
+                :style="{ left: `${point.x}%`, top: `${point.y}%` }"
+              >
+                <em>{{ index + 1 }}</em>
+              </span>
+              <span
+                v-for="issue in reportForm.issues"
+                :key="issue.id"
+                class="track-issue-marker"
+                :style="{ left: `${issue.point.x}%`, top: `${issue.point.y}%` }"
+                :title="`${issue.issueNo} ${issue.type}`"
+              >
+                !
+              </span>
+              <span class="track-mode-tip">
+                {{
+                  trackMode === 'issue'
+                    ? '点击地图标点记录问题'
+                    : trackMode === 'draw'
+                      ? '点击地图添加轨迹节点'
+                      : '点击地图开始绘制巡河轨迹'
+                }}
+              </span>
+            </div>
+          </section>
+
+          <section v-if="reportForm.issues.length" class="field-issue-section">
+            <div class="self-patrol-section-head">
+              <div class="self-patrol-section-title">
+                <h3>巡河问题记录</h3>
+                <span>共 {{ reportForm.issues.length }} 处</span>
+              </div>
+            </div>
+            <div class="field-issue-table-wrap">
+              <table class="field-issue-table">
+                <thead>
+                  <tr>
+                    <th>问题编号</th>
+                    <th>问题类型</th>
+                    <th>问题详细记录</th>
+                    <th>问题坐标</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="issue in reportForm.issues" :key="issue.id">
+                    <td><span class="field-issue-code">{{ issue.issueNo }}</span></td>
+                    <td><span class="field-issue-type">{{ issue.type }}</span></td>
+                    <td class="field-issue-description">{{ issue.description }}</td>
+                    <td class="field-issue-coordinate">{{ issue.coordinates }}</td>
+                    <td>
+                      <button type="button" class="field-issue-delete" @click="removeFieldIssue(issue.id)">
+                        删除
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="self-patrol-indicators">
+            <div class="self-patrol-section-head indicator-heading-row">
+              <button type="button" class="record-issue-action" @click="openIssueReporter()">
+                <AddIcon />
+                途中记录问题
+              </button>
+              <div class="self-patrol-section-title">
+                <h3>巡河指标核查</h3>
+              </div>
+            </div>
+            <div class="indicator-table-wrap">
+              <table class="indicator-table">
+                <thead>
+                  <tr>
+                    <th>巡河（湖）指标</th>
+                    <th>指标是否正常</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(indicator, index) in reportForm.indicators" :key="indicator.name">
+                    <td>{{ indicator.name }}</td>
+                    <td>
+                      <div class="indicator-options">
+                        <label>
+                          <input
+                            v-model="indicator.normal"
+                            type="radio"
+                            :name="`indicator-${index}`"
+                            :value="true"
+                            @change="selfPatrolStep = Math.max(selfPatrolStep, 3)"
+                          />
+                          正常
+                        </label>
+                        <label>
+                          <input
+                            v-model="indicator.normal"
+                            type="radio"
+                            :name="`indicator-${index}`"
+                            :value="false"
+                            @change="selfPatrolStep = Math.max(selfPatrolStep, 3)"
+                          />
+                          不正常
+                        </label>
+                      </div>
+                    </td>
+                    <td>
+                      <input
+                        v-model="indicator.note"
+                        placeholder="异常时填写情况说明"
+                        @input="selfPatrolStep = Math.max(selfPatrolStep, 3)"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
 
-        <footer class="dialog-foot">
+        <footer class="self-patrol-actions">
           <button type="button" class="secondary-action" @click="closeDialog('report')">取消</button>
-          <button type="button" class="primary-action" @click="submitReport">
-            <CloudUploadIcon />
-            提交执行情况
+          <button type="button" class="primary-action" @click="submitReport('complete')">
+            <TaskAddIcon />
+            登记并生成巡河工单
           </button>
         </footer>
+      </div>
+
+      <div v-if="issueReportOpen" class="issue-report-backdrop" @click.self="issueReportOpen = false">
+        <section class="issue-report-dialog" role="dialog" aria-modal="true" aria-label="问题记录现场问题上报">
+          <header class="issue-report-head">
+            <h2>问题记录 · 现场问题上报</h2>
+            <button type="button" aria-label="关闭" @click="issueReportOpen = false">
+              <CloseIcon />
+            </button>
+          </header>
+
+          <div class="issue-report-body">
+            <p class="issue-report-banner">
+              问题河湖对象可选择辖区内任一河段，不受本次巡河绑定河段限制。
+            </p>
+
+            <section class="issue-location-card">
+              <header>
+                <strong>位置信息</strong>
+                <span><LocationIcon />自动定位</span>
+              </header>
+              <div class="issue-location-grid">
+                <div class="wide">
+                  <span>所在位置</span>
+                  <strong>{{ issueReporterAddress }}</strong>
+                </div>
+                <div>
+                  <span>经纬度</span>
+                  <strong>{{ reportCoordinateForPoint(issueReportForm.point) }}</strong>
+                </div>
+                <div>
+                  <span>河流（段）</span>
+                  <strong>{{ selectedReportTarget?.riverName ?? '待选择巡河对象' }}</strong>
+                </div>
+                <div>
+                  <span>河湖编号</span>
+                  <strong>{{ selectedReportTarget?.code ?? '--' }}</strong>
+                </div>
+              </div>
+            </section>
+
+            <div class="issue-type-field">
+              <span class="issue-field-label">
+                问题类型 <b>*</b>
+                <small>（必选）</small>
+              </span>
+              <div class="issue-type-grid">
+                <button
+                  v-for="type in patrolIssueTypes"
+                  :key="type"
+                  type="button"
+                  :class="{ 'is-active': issueReportForm.type === type }"
+                  @click="issueReportForm.type = type"
+                >
+                  {{ type }}
+                </button>
+              </div>
+            </div>
+
+            <label class="issue-description-field">
+              <span class="issue-field-label">
+                问题描述
+                <small>（选填，{{ issueReportForm.description.length }}/200）</small>
+              </span>
+              <textarea
+                v-model="issueReportForm.description"
+                rows="4"
+                maxlength="200"
+                placeholder="补充问题位置、现场情况等信息"
+              ></textarea>
+            </label>
+
+            <div class="issue-attachment-field">
+              <span class="issue-field-label">
+                现场附件
+                <small>（拍照 / 录音 / 录像 / 上传图片）</small>
+              </span>
+              <div class="issue-attachment-actions">
+                <label class="issue-attach-button">
+                  <ImageIcon />
+                  拍照
+                  <input
+                    :key="`issue-photo-${uploadInputKey}`"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    @change="handleIssueAttachmentChange($event, 'photos')"
+                  />
+                </label>
+                <label class="issue-attach-button">
+                  <SoundIcon />
+                  录音
+                  <input
+                    :key="`issue-audio-${uploadInputKey}`"
+                    type="file"
+                    accept="audio/*"
+                    @change="handleIssueAttachmentChange($event, 'audio')"
+                  />
+                </label>
+                <label class="issue-attach-button">
+                  <VideoIcon />
+                  录像
+                  <input
+                    :key="`issue-video-${uploadInputKey}`"
+                    type="file"
+                    accept="video/*"
+                    @change="handleIssueAttachmentChange($event, 'videos')"
+                  />
+                </label>
+                <label class="issue-attach-button">
+                  <CloudUploadIcon />
+                  上传图片
+                  <input
+                    :key="`issue-upload-${uploadInputKey}`"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    multiple
+                    @change="handleIssueAttachmentChange($event, 'photos')"
+                  />
+                </label>
+              </div>
+              <small class="issue-attach-note">图片 jpg/png；语音 mp3；可多份上传</small>
+              <div
+                v-if="
+                  issueReportForm.photoNames.length ||
+                  issueReportForm.audioNames.length ||
+                  issueReportForm.videoNames.length
+                "
+                class="issue-attachment-preview"
+              >
+                <span v-for="name in issueReportForm.photoNames" :key="`photo-${name}`">
+                  <ImageIcon />{{ name }}
+                </span>
+                <span v-for="name in issueReportForm.audioNames" :key="`audio-${name}`">
+                  <SoundIcon />{{ name }}
+                </span>
+                <span v-for="name in issueReportForm.videoNames" :key="`video-${name}`">
+                  <VideoIcon />{{ name }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <footer class="issue-report-actions">
+            <button type="button" class="issue-save-action" @click="submitFieldIssue('draft')">
+              暂存
+            </button>
+            <button type="button" class="issue-submit-action" @click="submitFieldIssue('submit')">
+              提交问题
+            </button>
+          </footer>
+        </section>
       </div>
     </div>
 
@@ -2348,7 +2886,934 @@ const selectStatus = (status: TaskStatus) => {
 }
 
 .report-dialog {
-  width: min(980px, calc(100vw - 28px));
+  width: min(1180px, calc(100vw - 28px));
+}
+
+.self-patrol-dialog {
+  max-height: calc(100vh - 20px);
+}
+
+.self-patrol-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e1eaed;
+}
+
+.self-patrol-head span {
+  color: #6d838a;
+  font-size: 12px;
+}
+
+.self-patrol-head h2 {
+  margin: 2px 0 0;
+  color: #223b43;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.report-back {
+  flex: 0 0 auto;
+  padding: 6px 2px;
+  border: 0;
+  color: #3f6973;
+  background: transparent;
+  font-size: 13px;
+}
+
+.report-back:hover {
+  color: var(--water-primary);
+}
+
+.self-patrol-body {
+  min-height: 0;
+  padding: 16px 18px 12px;
+  overflow-y: auto;
+}
+
+.self-patrol-steps {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 11px 13px;
+  overflow-x: auto;
+  border: 1px solid #e0eaed;
+  border-radius: 5px;
+  background: #f7fafb;
+}
+
+.self-patrol-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+
+.self-patrol-grid > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.self-patrol-grid > label > span {
+  color: #52676f;
+  font-size: 13px;
+}
+
+.self-patrol-grid > label > span b {
+  color: #d9534f;
+  font-weight: 500;
+}
+
+.self-patrol-grid input,
+.self-patrol-grid select {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #cddde1;
+  border-radius: 4px;
+  color: #263f47;
+  background: #fff;
+  font-size: 13px;
+}
+
+.self-patrol-grid input:focus,
+.self-patrol-grid select:focus {
+  border-color: var(--water-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.1);
+}
+
+.self-patrol-step {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  color: #88999f;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.self-patrol-step:not(:last-child)::after {
+  width: 22px;
+  height: 1px;
+  margin-left: 6px;
+  content: '';
+  background: #cfdde2;
+}
+
+.self-patrol-step > i {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid #cbdade;
+  border-radius: 50%;
+  color: #7b8d94;
+  background: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.self-patrol-step.is-done {
+  color: #41717c;
+}
+
+.self-patrol-step.is-done > i {
+  border-color: #80b7c2;
+  color: #fff;
+  background: #5d9aa7;
+}
+
+.self-patrol-step.is-active {
+  color: var(--water-primary);
+  font-weight: 600;
+}
+
+.self-patrol-step.is-active > i {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+  box-shadow: 0 0 0 3px rgba(0, 103, 125, 0.1);
+}
+
+.self-patrol-upload-block {
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  border-top: 1px dashed #dfe9ec;
+}
+
+.self-patrol-upload-block .report-upload-list {
+  margin-top: 0;
+}
+
+.self-patrol-track,
+.field-issue-section,
+.self-patrol-indicators {
+  margin-top: 18px;
+}
+
+.self-patrol-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.self-patrol-section-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.self-patrol-section-title h3 {
+  position: relative;
+  margin: 0;
+  padding-left: 11px;
+  color: #223b43;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.self-patrol-section-title h3::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--water-primary);
+}
+
+.self-patrol-section-title > span {
+  color: #8b9ba1;
+  font-size: 12px;
+}
+
+.track-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.track-actions button,
+.record-issue-action {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid #bfd6dc;
+  border-radius: 4px;
+  color: #37626c;
+  background: #fff;
+  font-size: 12px;
+}
+
+.track-actions button:hover,
+.track-actions button.is-active,
+.record-issue-action:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+  background: #edf8fa;
+}
+
+.track-actions button.is-active {
+  font-weight: 600;
+}
+
+.track-actions button svg,
+.record-issue-action svg {
+  font-size: 14px;
+}
+
+.indicator-heading-row {
+  justify-content: flex-start;
+}
+
+.record-issue-action {
+  order: -1;
+  border-color: #8eb9c3;
+  color: var(--water-primary);
+  background: #f4fbfc;
+}
+
+.track-canvas {
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+  border: 1px solid #c9dde2;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, rgba(0, 103, 125, 0.035) 1px, transparent 1px),
+    linear-gradient(rgba(0, 103, 125, 0.035) 1px, transparent 1px),
+    #f3f9fa;
+  background-size: 24px 24px;
+  cursor: crosshair;
+}
+
+.track-canvas.is-issue-mode {
+  border-color: #d9a56e;
+  background-color: #fffaf4;
+  cursor: copy;
+}
+
+.track-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.track-river-bank {
+  fill: none;
+  stroke: #c6e2e8;
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+
+.track-river-line {
+  fill: none;
+  stroke: #7ebfcb;
+  stroke-width: 4;
+  stroke-dasharray: 3 3;
+  stroke-linecap: round;
+}
+
+.track-polyline {
+  fill: none;
+  stroke: #e08619;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.track-empty,
+.track-mode-tip {
+  position: absolute;
+  color: #7c9298;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.track-empty {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.track-mode-tip {
+  right: 10px;
+  bottom: 8px;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.track-point,
+.track-issue-marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.track-point {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #0f92a8;
+  box-shadow: 0 1px 4px rgba(9, 69, 81, 0.35);
+}
+
+.track-point em {
+  color: #fff;
+  font-size: 7px;
+  font-style: normal;
+}
+
+.track-issue-marker {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  background: #d9534f;
+  font-size: 11px;
+  font-weight: 700;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgba(120, 37, 35, 0.3);
+}
+
+.field-issue-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #dce7ea;
+}
+
+.field-issue-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.field-issue-table th,
+.field-issue-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid #e2ebee;
+  text-align: left;
+  vertical-align: top;
+}
+
+.field-issue-table th {
+  color: #52676f;
+  background: #f5f9fa;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.field-issue-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.field-issue-table td:last-child {
+  white-space: nowrap;
+}
+
+.field-issue-code,
+.field-issue-coordinate {
+  color: #4c6971;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.field-issue-type {
+  display: inline-flex;
+  padding: 2px 7px;
+  border: 1px solid #c9e0e5;
+  border-radius: 10px;
+  color: var(--water-primary);
+  background: #eef8fa;
+  white-space: nowrap;
+}
+
+.field-issue-description {
+  min-width: 220px;
+  color: #334c54;
+  line-height: 1.55;
+}
+
+.field-issue-delete {
+  padding: 2px 4px;
+  border: 0;
+  color: #b45752;
+  background: transparent;
+  font-size: 12px;
+}
+
+.field-issue-delete:hover {
+  text-decoration: underline;
+}
+
+.indicator-heading-row {
+  margin-bottom: 10px;
+}
+
+.indicator-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #dce7ea;
+}
+
+.indicator-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.indicator-table th,
+.indicator-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #e1eaed;
+  text-align: left;
+}
+
+.indicator-table th {
+  color: #52676f;
+  background: #f5f9fa;
+  font-weight: 600;
+}
+
+.indicator-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.indicator-table td:first-child {
+  width: 22%;
+  color: #2d464e;
+}
+
+.indicator-table td:nth-child(2) {
+  width: 27%;
+}
+
+.indicator-options {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.indicator-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #3d555d;
+  white-space: nowrap;
+}
+
+.indicator-options input[type='radio'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--water-primary);
+}
+
+.indicator-table td:nth-child(3) input {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid #d5e2e6;
+  border-radius: 3px;
+  color: #2d464e;
+  background: #fff;
+  font-size: 13px;
+}
+
+.report-upload-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.report-upload-list > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.upload-label {
+  width: 78px;
+  color: #52676f;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.upload-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  border: 1px solid #2f7fe6;
+  border-radius: 3px;
+  color: #fff;
+  background: #2f7fe6;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.upload-button:hover {
+  border-color: #246fcf;
+  background: #246fcf;
+}
+
+.upload-button svg {
+  font-size: 15px;
+}
+
+.upload-button input {
+  display: none;
+}
+
+.report-upload-list small {
+  color: #8a9aa0;
+  font-size: 12px;
+}
+
+.upload-result {
+  max-width: 100%;
+  overflow: hidden;
+  color: #4f6870;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.self-patrol-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid #e1eaed;
+  background: #f7fafb;
+}
+
+.self-patrol-draft {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #2f7fe6;
+  border-radius: 4px;
+  color: #2f7fe6;
+  background: #fff;
+  font-size: 13px;
+}
+
+.self-patrol-draft:hover {
+  background: #eef5ff;
+}
+
+.issue-report-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(11, 29, 35, 0.52);
+  backdrop-filter: blur(2px);
+}
+
+.issue-report-dialog {
+  display: flex;
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  flex-direction: column;
+  border: 1px solid #c7d8dd;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(7, 28, 36, 0.3);
+}
+
+.issue-report-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e1eaed;
+}
+
+.issue-report-head h2 {
+  margin: 0;
+  color: #1f363e;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.issue-report-head button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  color: #63777e;
+  background: #f0f5f6;
+}
+
+.issue-report-body {
+  min-height: 0;
+  padding: 14px 18px 16px;
+  overflow-y: auto;
+}
+
+.issue-report-banner {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #efd7a8;
+  border-radius: 5px;
+  color: #a66a17;
+  background: #fff6e8;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.issue-location-card {
+  padding: 0 14px;
+  border: 1px solid #e0e9ec;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.issue-location-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 9px;
+  border-bottom: 1px solid #e7eef0;
+}
+
+.issue-location-card > header strong {
+  position: relative;
+  padding-left: 10px;
+  color: #243d45;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.issue-location-card > header strong::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #2f7fe6;
+}
+
+.issue-location-card > header span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  color: #2f7fe6;
+  background: #eef5ff;
+  font-size: 12px;
+}
+
+.issue-location-card > header svg {
+  font-size: 13px;
+}
+
+.issue-location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 30px;
+}
+
+.issue-location-grid > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #e0e9ec;
+}
+
+.issue-location-grid > div:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.issue-location-grid > div.wide {
+  grid-column: 1 / -1;
+}
+
+.issue-location-grid span {
+  color: #7f9096;
+  font-size: 13px;
+}
+
+.issue-location-grid strong {
+  color: #324b53;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.issue-type-field,
+.issue-description-field,
+.issue-attachment-field {
+  display: flex;
+  margin-top: 14px;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.issue-field-label {
+  color: #4d626a;
+  font-size: 13px;
+}
+
+.issue-field-label b {
+  color: #d9534f;
+  font-weight: 500;
+}
+
+.issue-field-label small {
+  color: #819198;
+  font-size: 12px;
+}
+
+.issue-type-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.issue-type-grid button {
+  height: 42px;
+  border: 1px solid #d3e0e4;
+  border-radius: 4px;
+  color: #40575f;
+  background: #fff;
+  font-size: 14px;
+}
+
+.issue-type-grid button:hover {
+  border-color: #87b4c0;
+  color: var(--water-primary);
+}
+
+.issue-type-grid button.is-active {
+  border-color: #2f7fe6;
+  color: #2f7fe6;
+  background: #eef5ff;
+  font-weight: 600;
+}
+
+.issue-description-field textarea {
+  width: 100%;
+  min-height: 86px;
+  padding: 9px 11px;
+  resize: vertical;
+  border: 1px solid #cfdee2;
+  border-radius: 4px;
+  color: #334c54;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.issue-description-field textarea:focus {
+  border-color: var(--water-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.1);
+}
+
+.issue-attachment-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.issue-attach-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 13px;
+  border: 1px solid #2f7fe6;
+  border-radius: 4px;
+  color: #fff;
+  background: #2f7fe6;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.issue-attach-button:hover {
+  border-color: #246fcf;
+  background: #246fcf;
+}
+
+.issue-attach-button svg {
+  font-size: 14px;
+}
+
+.issue-attach-button input {
+  display: none;
+}
+
+.issue-attach-note {
+  color: #87979d;
+  font-size: 12px;
+}
+
+.issue-attachment-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.issue-attachment-preview span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid #e0e9ec;
+  border-radius: 4px;
+  color: #5b7077;
+  background: #f7fafb;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-attachment-preview svg {
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
+.issue-report-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 12px 18px;
+  border-top: 1px solid #e1eaed;
+  background: #f7fafb;
+}
+
+.issue-save-action,
+.issue-submit-action {
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.issue-save-action {
+  border: 1px solid #cddde1;
+  color: #4a626a;
+  background: #fff;
+}
+
+.issue-submit-action {
+  border: 1px solid #2f7fe6;
+  color: #fff;
+  background: #2f7fe6;
+}
+
+.issue-submit-action:hover {
+  border-color: #246fcf;
+  background: #246fcf;
 }
 
 .report-layout {
@@ -2748,6 +4213,27 @@ const selectStatus = (status: TaskStatus) => {
   .report-form {
     overflow: visible;
   }
+
+  .self-patrol-steps {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .self-patrol-step {
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .self-patrol-step:not(:last-child)::after {
+    width: 12px;
+    margin-left: 2px;
+  }
+
+  .self-patrol-step > i {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -2780,6 +4266,35 @@ const selectStatus = (status: TaskStatus) => {
   .issue-form,
   .report-form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .self-patrol-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .self-patrol-actions {
+    flex-wrap: wrap;
+  }
+
+  .self-patrol-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .track-actions {
+    justify-content: flex-start;
+  }
+
+  .issue-location-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .issue-location-grid > div.wide {
+    grid-column: auto;
+  }
+
+  .issue-type-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .full-field {

@@ -13,7 +13,6 @@ import {
   ErrorCircleIcon,
   FileIcon,
   ImageIcon,
-  LocationIcon,
   PlayCircleIcon,
   SearchIcon,
   SoundIcon,
@@ -109,6 +108,8 @@ interface PatrolWorkOrder {
 
 interface PatrolIssue {
   id: string
+  issueNo: string
+  workOrderNo: string
   name: string
   category: ProblemCategory
   target: string
@@ -129,16 +130,17 @@ interface IssueAttachment {
   preview?: string
 }
 
-interface DetailField {
-  label: string
-  value: string
-}
-
 interface SelectedDetail {
   issueId: string
   title: string
   status: string
-  fields: DetailField[]
+  issueNo: string
+  category: string
+  workOrderNo: string
+  patrolTime: string
+  patrolPerson: string
+  riverName: string
+  description: string
   attachments?: IssueAttachment[]
 }
 
@@ -829,6 +831,8 @@ const metrics = computed(() =>
 const issues = ref<PatrolIssue[]>([
   {
     id: 'GD-2026-018',
+    issueNo: 'WT-20261209-001',
+    workOrderNo: 'XH-20261209-001',
     name: '玛纳斯河石河子段岸坡垃圾',
     category: '乱堆',
     target: '玛纳斯河 / 石河子段',
@@ -841,6 +845,8 @@ const issues = ref<PatrolIssue[]>([
   },
   {
     id: 'GD-2026-017',
+    issueNo: 'WT-20261208-002',
+    workOrderNo: 'XH-20261208-002',
     name: '特克斯河责任片区违规采砂',
     category: '乱采',
     target: '特克斯河 / 责任片区',
@@ -852,6 +858,8 @@ const issues = ref<PatrolIssue[]>([
   },
   {
     id: 'GD-2026-016',
+    issueNo: 'WT-20261208-003',
+    workOrderNo: 'XH-20261208-003',
     name: '博斯腾湖入湖口违规圈占水域',
     category: '乱占',
     target: '博斯腾湖 / 主湖片',
@@ -863,6 +871,8 @@ const issues = ref<PatrolIssue[]>([
   },
   {
     id: 'GD-2026-015',
+    issueNo: 'WT-20261207-004',
+    workOrderNo: 'XH-20261207-004',
     name: '塔里木河阿拉尔段临河临时看护房',
     category: '乱建',
     target: '塔里木河 / 阿拉尔段',
@@ -874,6 +884,8 @@ const issues = ref<PatrolIssue[]>([
   },
   {
     id: 'GD-2026-014',
+    issueNo: 'WT-20261206-005',
+    workOrderNo: 'XH-20261206-005',
     name: '团结排碱沟闸口渗漏',
     category: '其他',
     target: '团结排碱沟 / 下游段',
@@ -1302,14 +1314,13 @@ const openIssue = (issue: PatrolIssue) => {
     issueId: issue.id,
     title: issue.name,
     status: issue.status,
-    fields: [
-      { label: '问题类型', value: issue.category },
-      { label: '问题等级', value: issue.severity },
-      { label: '所在河湖', value: issue.target },
-      { label: '上报人员', value: issue.reporter },
-      { label: '发现时间', value: issue.foundAt },
-      { label: '问题描述', value: issue.description },
-    ],
+    issueNo: issue.issueNo,
+    category: issue.category,
+    workOrderNo: issue.workOrderNo,
+    patrolTime: issue.foundAt,
+    patrolPerson: issue.reporter,
+    riverName: issue.target.replace(/\s*\/\s*/g, ' · '),
+    description: issue.description,
     attachments: issue.attachments ?? [],
   }
 }
@@ -1905,6 +1916,7 @@ onBeforeUnmount(() => {
           <thead>
             <tr>
               <th>序号</th>
+              <th>问题编号</th>
               <th>工单编号</th>
               <th>问题名称</th>
               <th>问题类型</th>
@@ -1918,7 +1930,8 @@ onBeforeUnmount(() => {
           <tbody>
             <tr v-for="(issue, index) in filteredIssues" :key="issue.id">
               <td class="index-cell">{{ String(index + 1).padStart(2, '0') }}</td>
-              <td><span class="mono">{{ issue.id }}</span></td>
+              <td><span class="mono">{{ issue.issueNo }}</span></td>
+              <td><span class="mono">{{ issue.workOrderNo }}</span></td>
               <td>
                 <button type="button" class="table-link" @click="openIssue(issue)">
                   {{ issue.name }}
@@ -1941,7 +1954,7 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-if="!filteredIssues.length">
-              <td colspan="9" class="empty-cell">未找到匹配的巡河（湖）问题</td>
+              <td colspan="10" class="empty-cell">未找到匹配的巡河（湖）问题</td>
             </tr>
           </tbody>
         </table>
@@ -2290,22 +2303,50 @@ onBeforeUnmount(() => {
           <div class="detail-heading">
             <div class="detail-title-line">
               <h2>{{ selectedDetail.title }}</h2>
-              <span class="status-tag" :class="`tone-${statusTone(selectedDetail.status)}`">
-                {{ selectedDetail.status }}
-              </span>
             </div>
-            <span class="detail-context"><LocationIcon />巡河巡湖业务台账</span>
           </div>
           <button type="button" aria-label="关闭" @click="selectedDetail = null">
             <CloseIcon />
           </button>
         </header>
-        <dl class="detail-grid">
-          <div v-for="field in selectedDetail.fields" :key="field.label">
-            <dt>{{ field.label }}</dt>
-            <dd>{{ field.value }}</dd>
-          </div>
-        </dl>
+        <section class="issue-basic-card">
+          <header class="issue-basic-head">
+            <strong>问题记录</strong>
+            <span class="status-tag" :class="`tone-${statusTone(selectedDetail.status)}`">
+              {{ selectedDetail.status }}
+            </span>
+          </header>
+          <dl class="issue-basic-list">
+            <div>
+              <dt>问题编号</dt>
+              <dd>{{ selectedDetail.issueNo }}</dd>
+            </div>
+            <div>
+              <dt>问题类型</dt>
+              <dd>{{ selectedDetail.category }}</dd>
+            </div>
+            <div>
+              <dt>巡河工单编号</dt>
+              <dd>{{ selectedDetail.workOrderNo }}</dd>
+            </div>
+            <div>
+              <dt>巡河时间</dt>
+              <dd>{{ selectedDetail.patrolTime }}</dd>
+            </div>
+            <div>
+              <dt>巡河人</dt>
+              <dd>{{ selectedDetail.patrolPerson }}</dd>
+            </div>
+            <div>
+              <dt>所属河段</dt>
+              <dd>{{ selectedDetail.riverName }}</dd>
+            </div>
+            <div class="wide">
+              <dt>问题描述</dt>
+              <dd>{{ selectedDetail.description }}</dd>
+            </div>
+          </dl>
+        </section>
         <section v-if="selectedDetail.attachments?.length" class="issue-attachments">
           <header class="attachment-head">
             <div>
@@ -3839,12 +3880,8 @@ onBeforeUnmount(() => {
   width: 140px;
 }
 
-.issue-table th:nth-child(3) {
-  width: 190px;
-}
-
 .issue-table {
-  min-width: 900px;
+  min-width: 1080px;
 }
 
 .issue-table th {
@@ -3864,31 +3901,39 @@ onBeforeUnmount(() => {
 }
 
 .issue-table th:nth-child(2) {
-  width: 112px;
+  width: 148px;
+}
+
+.issue-table th:nth-child(3) {
+  width: 148px;
 }
 
 .issue-table th:nth-child(4) {
-  width: 70px;
+  width: 196px;
 }
 
 .issue-table th:nth-child(5) {
-  width: 140px;
-}
-
-.issue-table th:nth-child(6) {
   width: 72px;
 }
 
+.issue-table th:nth-child(6) {
+  width: 140px;
+}
+
 .issue-table th:nth-child(7) {
-  width: 120px;
+  width: 78px;
 }
 
 .issue-table th:nth-child(8) {
-  width: 104px;
+  width: 112px;
 }
 
 .issue-table th:nth-child(9) {
-  width: 58px;
+  width: 96px;
+}
+
+.issue-table th:nth-child(10) {
+  width: 64px;
 }
 
 .issue-table .mono,
@@ -3912,8 +3957,8 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.issue-table td:nth-child(8) .status-tag {
-  min-width: 100px;
+.issue-table td:nth-child(9) .status-tag {
+  min-width: 88px;
 }
 
 .index-cell {
@@ -4310,24 +4355,88 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.issue-detail-dialog .detail-context {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  color: #72858c;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 400;
-}
-
-.issue-detail-dialog .detail-context svg {
-  color: var(--water-primary);
-  font-size: 14px;
-}
-
 .issue-detail-dialog .detail-grid > div {
   min-height: 68px;
+}
+
+.issue-basic-card {
+  margin: 15px 18px 18px;
+  padding: 16px 18px 4px;
+  border: 1px solid #d7e4e7;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.issue-basic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 13px;
+}
+
+.issue-basic-head > strong {
+  position: relative;
+  padding-left: 11px;
+  color: #223b43;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.issue-basic-head > strong::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--water-primary);
+}
+
+.issue-basic-head > .status-tag {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 9px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.issue-basic-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 44px;
+  margin: 0;
+  padding: 0;
+}
+
+.issue-basic-list > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #dbe7ea;
+}
+
+.issue-basic-list > div.wide {
+  grid-column: 1 / -1;
+}
+
+.issue-basic-list dt {
+  color: #7f9299;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.issue-basic-list dd {
+  min-width: 0;
+  margin: 0;
+  color: #263f47;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .issue-attachments {
@@ -5536,6 +5645,11 @@ onBeforeUnmount(() => {
     max-height: calc(100vh - 24px);
   }
 
+  .issue-basic-card {
+    margin: 12px 12px 14px;
+    padding: 14px 13px 4px;
+  }
+
   .issue-detail-dialog .detail-foot {
     align-items: flex-start;
     flex-direction: column;
@@ -5633,5 +5747,15 @@ onBeforeUnmount(() => {
     justify-content: center;
   }
 
+}
+
+@media (max-width: 560px) {
+  .issue-basic-list {
+    grid-template-columns: 1fr;
+  }
+
+  .issue-basic-list > div.wide {
+    grid-column: auto;
+  }
 }
 </style>

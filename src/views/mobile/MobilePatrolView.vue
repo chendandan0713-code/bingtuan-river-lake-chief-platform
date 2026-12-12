@@ -1280,8 +1280,9 @@ onBeforeUnmount(stopPatrolTimer)
           </i>
         </header>
 
-        <div class="patrol-task-route">
+        <div class="patrol-task-route issue-detail-type-heading">
           <div>
+            <span>问题类型</span>
             <strong>{{ selectedIssue.type || '待分类' }}</strong>
           </div>
         </div>
@@ -1304,6 +1305,11 @@ onBeforeUnmount(stopPatrolTimer)
             <strong>{{ selectedIssue.riverName }}</strong>
           </div>
         </div>
+
+        <div class="issue-detail-description issue-detail-summary-description">
+          <span>问题描述</span>
+          <p>{{ selectedIssue.description || '未填写问题描述' }}</p>
+        </div>
       </section>
 
       <section class="issue-location-panel">
@@ -1325,21 +1331,6 @@ onBeforeUnmount(stopPatrolTimer)
             <em>河湖编号</em>
             <b>{{ selectedIssue.riverCode }}</b>
           </span>
-        </div>
-      </section>
-
-      <section class="issue-form-card issue-detail-content">
-        <header>
-          <strong>问题信息</strong>
-          <span>{{ issueStatusLabel(selectedIssue.status) }}</span>
-        </header>
-        <div class="issue-detail-type-row">
-          <span>问题类型</span>
-          <strong>{{ selectedIssue.type || '待分类' }}</strong>
-        </div>
-        <div class="issue-detail-description">
-          <span>问题描述</span>
-          <p>{{ selectedIssue.description || '未填写问题描述' }}</p>
         </div>
       </section>
 

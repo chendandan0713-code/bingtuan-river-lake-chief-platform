@@ -4405,6 +4405,17 @@
   padding-bottom: 0;
 }
 
+.issue-detail-type-heading > div > span {
+  color: #7d9096;
+  font-size: 12px;
+}
+
+.issue-detail-summary-description {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e4ecee;
+}
+
 .issue-detail-type-row {
   display: flex;
   align-items: center;
