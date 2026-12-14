@@ -9,6 +9,7 @@ import ChiefDirectoryView from '@/views/ChiefDirectoryView.vue'
 import DirectoryView from '@/views/DirectoryView.vue'
 import OverviewView from '@/views/OverviewView.vue'
 import PatrolOperationsView from '@/views/PatrolOperationsView.vue'
+import PatrolReportView from '@/views/PatrolReportView.vue'
 import PatrolTaskView from '@/views/PatrolTaskView.vue'
 import RiverProjectView from '@/views/RiverProjectView.vue'
 import MobileDirectoryView from '@/views/mobile/MobileDirectoryView.vue'
@@ -86,6 +87,12 @@ const router = createRouter({
           name: 'patrol-issue',
           component: PatrolOperationsView,
           meta: { title: '巡河（湖）问题', section: '巡河巡湖', patrolModule: 'issues' },
+        },
+        {
+          path: 'patrol/reports',
+          name: 'patrol-report',
+          component: PatrolReportView,
+          meta: { title: '巡河（湖）报表', section: '巡河巡湖' },
         },
       ],
     },

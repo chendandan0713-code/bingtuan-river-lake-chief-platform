@@ -23,6 +23,8 @@ import { lakeEntries, riverEntries } from '@/data/platform'
 
 type PatrolType = '巡河' | '巡湖'
 type TaskStatus = '待执行' | '执行中' | '已完成' | '已逾期'
+type PatrolMethod = '自主巡河(湖)' | '日常工单' | '临时工单(紧急突发情况)' | '其他工单'
+type RiverLakeResult = '发现问题' | '正常'
 type PatrolIssue = '未发现异常' | '岸线环境问题' | '水域秩序问题' | '设施损坏' | '其他问题'
 type ReportUploadKind = 'photos' | 'audio' | 'attachments'
 type PatrolIssueType = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
@@ -112,11 +114,16 @@ interface OperationLog {
 
 interface PatrolTask {
   id: string
+  orderNo: string
   name: string
   type: PatrolType
   target: string
   division: string
   executor: string
+  patrolMethod: PatrolMethod
+  patrolTime: string
+  distance: number
+  riverLakeResult: RiverLakeResult
   deadline: string
   status: TaskStatus
   progress: number
@@ -228,11 +235,16 @@ const createPatrolRecord = (options: {
 const createInitialTasks = (): PatrolTask[] => [
   {
     id: 'XH-2026-007',
+    orderNo: 'XH-2026-007',
     name: '玛纳斯河冬季岸线巡查',
     type: '巡河',
     target: '玛纳斯河 / 石河子段',
     division: '第八师 / 143团 / 3连',
     executor: '陈志远',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-09 10:23',
+    distance: 4.8,
+    riverLakeResult: '发现问题',
     deadline: '2026-12-11 18:00',
     status: '执行中',
     progress: 65,
@@ -300,11 +312,16 @@ const createInitialTasks = (): PatrolTask[] => [
   },
   {
     id: 'XH-2026-006',
+    orderNo: 'XH-2026-006',
     name: '博斯腾湖入湖口生态巡查',
     type: '巡湖',
     target: '博斯腾湖 / 博斯腾湖主湖片',
     division: '第二师 / 27团 / 1连',
     executor: '王海涛',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '',
+    distance: 0,
+    riverLakeResult: '正常',
     deadline: '2026-12-13 18:00',
     status: '待执行',
     progress: 0,
@@ -322,11 +339,16 @@ const createInitialTasks = (): PatrolTask[] => [
   },
   {
     id: 'XH-2026-005',
+    orderNo: 'XH-2026-005',
     name: '塔里木河阿拉尔段日常巡河',
     type: '巡河',
     target: '塔里木河干流 / 阿拉尔段',
     division: '第一师 / 12团 / 8连',
     executor: '李建军',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-08 16:20',
+    distance: 3.9,
+    riverLakeResult: '正常',
     deadline: '2026-12-10 17:30',
     status: '执行中',
     progress: 40,
@@ -369,11 +391,16 @@ const createInitialTasks = (): PatrolTask[] => [
   },
   {
     id: 'XH-2026-004',
+    orderNo: 'XH-2026-004',
     name: '孔雀河岸线问题复核',
     type: '巡河',
     target: '孔雀河 / 库尔勒垦区段',
     division: '第二师 / 29团 / 5连',
     executor: '王海涛',
+    patrolMethod: '其他工单',
+    patrolTime: '2026-12-07 13:10',
+    distance: 5.2,
+    riverLakeResult: '正常',
     deadline: '2026-12-07 16:00',
     status: '已完成',
     progress: 100,
@@ -424,11 +451,16 @@ const createInitialTasks = (): PatrolTask[] => [
   },
   {
     id: 'XH-2026-003',
+    orderNo: 'XH-2026-003',
     name: '乌伦古湖冬季水环境巡查',
     type: '巡湖',
     target: '乌伦古湖 / 乌伦古湖主体',
     division: '第十师 / 188团 / 2连',
     executor: '赵刚',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '2026-12-08 11:05',
+    distance: 1.6,
+    riverLakeResult: '发现问题',
     deadline: '2026-12-08 18:00',
     status: '已逾期',
     progress: 20,
@@ -484,11 +516,16 @@ const createInitialTasks = (): PatrolTask[] => [
   },
   {
     id: 'XH-2026-002',
+    orderNo: 'XH-2026-002',
     name: '金沟河支渠闸口巡查',
     type: '巡河',
     target: '金沟河支渠 / 安集海段',
     division: '第八师 / 142团 / 6连',
     executor: '周立强',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-06 14:20',
+    distance: 4.1,
+    riverLakeResult: '正常',
     deadline: '2026-12-06 17:00',
     status: '已完成',
     progress: 100,
@@ -534,10 +571,12 @@ const createInitialTasks = (): PatrolTask[] => [
 const tasks = ref<PatrolTask[]>(createInitialTasks())
 const searchText = ref('')
 const statusFilter = ref<TaskStatus | '全部状态'>('全部状态')
-const typeFilter = ref<PatrolType | '全部类型'>('全部类型')
+const methodFilter = ref<PatrolMethod | '全部方式'>('全部方式')
+const resultFilter = ref<RiverLakeResult | '全部结果'>('全部结果')
 const appliedSearchText = ref('')
 const appliedStatusFilter = ref<TaskStatus | '全部状态'>('全部状态')
-const appliedTypeFilter = ref<PatrolType | '全部类型'>('全部类型')
+const appliedMethodFilter = ref<PatrolMethod | '全部方式'>('全部方式')
+const appliedResultFilter = ref<RiverLakeResult | '全部结果'>('全部结果')
 const issueDialogOpen = ref(false)
 const detailDialogOpen = ref(false)
 const historyDialogOpen = ref(false)
@@ -643,18 +682,26 @@ const filteredTasks = computed(() => {
     const matchText =
       !keyword ||
       [
+        task.orderNo,
         task.id,
         task.name,
+        task.type,
         task.target,
-        task.executor,
         task.division,
+        task.executor,
+        task.patrolMethod,
+        task.patrolTime,
+        task.riverLakeResult,
+        task.status,
         task.requirement,
       ].some((value) => value.toLowerCase().includes(keyword))
     const matchStatus =
       appliedStatusFilter.value === '全部状态' || task.status === appliedStatusFilter.value
-    const matchType =
-      appliedTypeFilter.value === '全部类型' || task.type === appliedTypeFilter.value
-    return matchText && matchStatus && matchType
+    const matchMethod =
+      appliedMethodFilter.value === '全部方式' || task.patrolMethod === appliedMethodFilter.value
+    const matchResult =
+      appliedResultFilter.value === '全部结果' || task.riverLakeResult === appliedResultFilter.value
+    return matchText && matchStatus && matchMethod && matchResult
   })
 })
 
@@ -794,13 +841,19 @@ const startReport = (task: PatrolTask) => {
 const openSelfPatrolDialog = () => {
   const target = reportTargetOptions.value[0]
   const now = formatDateTime()
+  const taskId = `XH-2026-${String(nextTaskSerial.value).padStart(3, '0')}`
   const task: PatrolTask = {
-    id: `XH-2026-${String(nextTaskSerial.value).padStart(3, '0')}`,
+    id: taskId,
+    orderNo: taskId,
     name: '自主巡河（湖）记录',
     type: target?.type === '湖泊' ? '巡湖' : '巡河',
     target: target?.value ?? '',
     division: target?.division ?? '兵团直属',
     executor: executors[0]?.name ?? '陈志远',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: now,
+    distance: 0,
+    riverLakeResult: '正常',
     deadline: now,
     status: '执行中',
     progress: 0,
@@ -863,13 +916,19 @@ const issueTask = () => {
 
   const now = formatDateTime()
   const executor = executors.find((item) => item.name === issueForm.executor)
+  const taskId = `XH-2026-${String(nextTaskSerial.value).padStart(3, '0')}`
   const task: PatrolTask = {
-    id: `XH-2026-${String(nextTaskSerial.value).padStart(3, '0')}`,
+    id: taskId,
+    orderNo: taskId,
     name: issueForm.name.trim(),
     type: issueForm.type,
     target: issueForm.target,
     division: currentTarget.value?.division ?? executor?.division ?? '兵团直属',
     executor: issueForm.executor,
+    patrolMethod: '日常工单',
+    patrolTime: '',
+    distance: 0,
+    riverLakeResult: '正常',
     deadline: formatDeadline(issueForm.deadline),
     status: '待执行',
     progress: 0,
@@ -1023,6 +1082,11 @@ const submitReport = (mode: 'draft' | 'complete') => {
   const progress = mode === 'complete' ? 100 : Math.max(task.progress, 40)
   const now = formatDateTime()
   const nextStatus: TaskStatus = mode === 'complete' ? '已完成' : '执行中'
+  task.patrolMethod = reportForm.workOrderType as PatrolMethod
+  task.patrolTime = formatRecordDateTime(reportForm.startTime)
+  task.distance = Number(reportForm.distance) || 0
+  task.riverLakeResult =
+    reportForm.issues.length || abnormal.length ? '发现问题' : '正常'
   task.progress = progress
   task.status = nextStatus
   task.latestReport = {
@@ -1113,31 +1177,27 @@ const submitReport = (mode: 'draft' | 'complete') => {
 const applyFilters = () => {
   appliedSearchText.value = searchText.value.trim()
   appliedStatusFilter.value = statusFilter.value
-  appliedTypeFilter.value = typeFilter.value
+  appliedMethodFilter.value = methodFilter.value
+  appliedResultFilter.value = resultFilter.value
 }
 
 const resetFilters = () => {
   searchText.value = ''
   statusFilter.value = '全部状态'
-  typeFilter.value = '全部类型'
+  methodFilter.value = '全部方式'
+  resultFilter.value = '全部结果'
   applyFilters()
 }
 
 const selectStatus = (status: TaskStatus) => {
   statusFilter.value = statusFilter.value === status ? '全部状态' : status
+  appliedStatusFilter.value = statusFilter.value
 }
 </script>
 
 <template>
   <section class="patrol-page">
-    <header class="page-head">
-      <div>
-        <span class="eyebrow">巡河巡湖 / 巡河（湖）工单</span>
-        <div class="title-line">
-          <h1>巡河（湖）工单</h1>
-          <span class="title-note">兵团河湖巡查工单调度</span>
-        </div>
-      </div>
+    <header class="page-head page-head--actions">
       <div class="head-actions">
         <span class="completion-note">
           <CheckCircleIcon />
@@ -1188,14 +1248,16 @@ const selectStatus = (status: TaskStatus) => {
             <input
               v-model="searchText"
               type="search"
-              placeholder="搜索工单名称、河湖或执行人..."
+              placeholder="搜索巡河（湖）人员、工单号、对象或时间..."
               aria-label="搜索巡河巡湖工单"
             />
           </label>
-          <select v-model="typeFilter" aria-label="按工单类型筛选">
-            <option>全部类型</option>
-            <option>巡河</option>
-            <option>巡湖</option>
+          <select v-model="methodFilter" aria-label="按巡河方式筛选">
+            <option>全部方式</option>
+            <option>自主巡河(湖)</option>
+            <option>日常工单</option>
+            <option>临时工单(紧急突发情况)</option>
+            <option>其他工单</option>
           </select>
           <select v-model="statusFilter" aria-label="按工单状态筛选">
             <option>全部状态</option>
@@ -1204,10 +1266,15 @@ const selectStatus = (status: TaskStatus) => {
             <option>已完成</option>
             <option>已逾期</option>
           </select>
+          <select v-model="resultFilter" aria-label="按河湖结果筛选">
+            <option>全部结果</option>
+            <option>发现问题</option>
+            <option>正常</option>
+          </select>
           <button type="button" class="filter-query" @click="applyFilters">查询</button>
           <button type="button" class="filter-reset" @click="resetFilters">重置</button>
           <button type="button" class="filter-self-patrol" @click="openSelfPatrolDialog">
-            自主巡河
+            自主巡河（湖）
           </button>
         </div>
       </div>
@@ -1219,12 +1286,14 @@ const selectStatus = (status: TaskStatus) => {
               <th class="task-index">序号</th>
               <th>工单编号</th>
               <th>工单名称</th>
-              <th>类型</th>
-              <th>目标河湖</th>
-              <th>责任人</th>
-              <th>执行期限</th>
+              <th>巡河方式</th>
+              <th>巡河（湖）对象</th>
+              <th>所在区划</th>
+              <th>巡河(湖)人员</th>
+              <th>巡河（湖）时间</th>
+              <th>巡河（湖）公里</th>
+              <th>河湖结果</th>
               <th>状态</th>
-              <th>执行进度</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -1232,24 +1301,25 @@ const selectStatus = (status: TaskStatus) => {
             <tr v-for="(task, index) in filteredTasks" :key="task.id">
               <td class="task-index">{{ String(index + 1).padStart(2, '0') }}</td>
               <td>
-                <span class="task-code">{{ task.id }}</span>
+                <span class="task-code">{{ task.orderNo }}</span>
               </td>
               <td>
                 <button type="button" class="task-name" @click="openTaskDialog(task, 'detail')">
                   <strong>{{ task.name }}</strong>
-                  <small>{{ task.requirement }}</small>
                 </button>
               </td>
               <td>
-                <span class="type-tag" :class="{ lake: task.type === '巡湖' }">
-                  {{ task.type }}
+                <span class="method-tag" :class="{ temporary: task.patrolMethod.includes('紧急') }">
+                  {{ task.patrolMethod }}
                 </span>
               </td>
               <td>
                 <span class="target-cell">
                   <strong>{{ task.target }}</strong>
-                  <small>{{ task.division }}</small>
                 </span>
+              </td>
+              <td>
+                <span class="division-cell">{{ task.division }}</span>
               </td>
               <td>
                 <span class="executor-cell">
@@ -1258,29 +1328,27 @@ const selectStatus = (status: TaskStatus) => {
                 </span>
               </td>
               <td>
-                <span class="deadline-cell" :class="{ overdue: task.status === '已逾期' }">
-                  <CalendarIcon />
-                  <span>{{ task.deadline }}</span>
+                <span class="patrol-time">{{ task.patrolTime || '未开始' }}</span>
+              </td>
+              <td>
+                <span class="distance-value">
+                  {{ task.distance ? `${task.distance.toFixed(2)} km` : '--' }}
+                </span>
+              </td>
+              <td>
+                <span
+                  class="result-tag"
+                  :class="{ issue: task.riverLakeResult === '发现问题' }"
+                >
+                  {{ task.riverLakeResult }}
                 </span>
               </td>
               <td>
                 <span class="status-tag" :class="`status-${task.status}`">{{ task.status }}</span>
               </td>
               <td>
-                <div class="progress-cell">
-                  <div class="progress-track">
-                    <span
-                      :class="{ complete: task.progress >= 100, overdue: task.status === '已逾期' }"
-                      :style="{ width: `${task.progress}%` }"
-                    ></span>
-                  </div>
-                  <strong>{{ task.progress }}%</strong>
-                </div>
-              </td>
-              <td>
                 <div class="row-actions">
                   <button type="button" @click="openTaskDialog(task, 'record')">
-                    <HistoryIcon />
                     记录
                   </button>
                   <button
@@ -1288,14 +1356,13 @@ const selectStatus = (status: TaskStatus) => {
                     class="report-action"
                     @click="openTaskDialog(task, 'report')"
                   >
-                    <MobileIcon />
                     上报
                   </button>
                 </div>
               </td>
             </tr>
             <tr v-if="!filteredTasks.length">
-              <td colspan="10" class="empty-table">未找到匹配的巡河（湖）工单</td>
+              <td colspan="12" class="empty-table">未找到匹配的巡河（湖）工单</td>
             </tr>
           </tbody>
         </table>
@@ -2351,6 +2418,10 @@ const selectStatus = (status: TaskStatus) => {
   margin-bottom: 13px;
 }
 
+.page-head--actions {
+  justify-content: flex-end;
+}
+
 .eyebrow {
   display: block;
   color: var(--water-primary);
@@ -2580,6 +2651,7 @@ const selectStatus = (status: TaskStatus) => {
   min-height: 58px;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
   padding: 10px 14px;
   border-bottom: 1px solid #d8e6ea;
@@ -2624,14 +2696,16 @@ const selectStatus = (status: TaskStatus) => {
 .filter-actions {
   display: flex;
   min-width: 0;
+  flex: 1 1 780px;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 7px;
 }
 
 .task-search {
   display: flex;
-  width: 240px;
+  width: 300px;
   height: 34px;
   align-items: center;
   gap: 6px;
@@ -2659,7 +2733,7 @@ const selectStatus = (status: TaskStatus) => {
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .filter-actions select {
@@ -2670,7 +2744,7 @@ const selectStatus = (status: TaskStatus) => {
   outline: none;
   color: #354a52;
   background: #f6f9fa;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .filter-reset {
@@ -2688,7 +2762,7 @@ const selectStatus = (status: TaskStatus) => {
   border-radius: 4px;
   color: #fff;
   background: var(--water-primary);
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -2705,7 +2779,7 @@ const selectStatus = (status: TaskStatus) => {
   color: var(--water-primary);
   background: #fff;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -2736,10 +2810,11 @@ const selectStatus = (status: TaskStatus) => {
 
 .task-table {
   width: 100%;
-  min-width: 1049px;
+  min-width: 1780px;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
+  font-size: 14px;
 }
 
 .task-table th {
@@ -2748,19 +2823,19 @@ const selectStatus = (status: TaskStatus) => {
   border-bottom: 1px solid #c9dce1;
   color: #53676f;
   background: #eaf4f7;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 650;
   text-align: left;
   white-space: nowrap;
 }
 
 .task-table td {
-  height: 74px;
+  height: 68px;
   padding: 8px 9px;
   border-bottom: 1px solid #e0eaed;
   color: #30434a;
   background: #fff;
-  font-size: 11px;
+  font-size: 14px;
   vertical-align: middle;
 }
 
@@ -2773,43 +2848,51 @@ const selectStatus = (status: TaskStatus) => {
 }
 
 .task-table th:nth-child(1) {
-  width: 54px;
+  width: 60px;
 }
 
 .task-table th:nth-child(2) {
-  width: 90px;
+  width: 118px;
 }
 
 .task-table th:nth-child(3) {
-  width: 166px;
+  width: 220px;
 }
 
 .task-table th:nth-child(4) {
-  width: 55px;
+  width: 170px;
 }
 
 .task-table th:nth-child(5) {
-  width: 156px;
+  width: 188px;
 }
 
 .task-table th:nth-child(6) {
-  width: 86px;
+  width: 188px;
 }
 
 .task-table th:nth-child(7) {
-  width: 110px;
+  width: 126px;
 }
 
 .task-table th:nth-child(8) {
-  width: 66px;
+  width: 150px;
 }
 
 .task-table th:nth-child(9) {
-  width: 92px;
+  width: 116px;
 }
 
 .task-table th:nth-child(10) {
-  width: 174px;
+  width: 110px;
+}
+
+.task-table th:nth-child(11) {
+  width: 92px;
+}
+
+.task-table th:nth-child(12) {
+  width: 140px;
 }
 
 .task-table th:last-child,
@@ -2833,14 +2916,14 @@ const selectStatus = (status: TaskStatus) => {
 .task-index {
   color: #83949a !important;
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 10px !important;
+  font-size: 14px !important;
   text-align: center !important;
 }
 
 .task-code {
   color: #4d6972;
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2860,28 +2943,19 @@ const selectStatus = (status: TaskStatus) => {
 
 .task-name strong {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task-name small {
-  display: -webkit-box;
-  overflow: hidden;
-  color: #819096;
-  font-size: 9px;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .task-name:hover strong {
   color: var(--water-primary);
 }
 
-.type-tag,
+.method-tag,
 .status-tag,
+.result-tag,
 .issue-tag {
   display: inline-flex;
   min-height: 23px;
@@ -2892,15 +2966,23 @@ const selectStatus = (status: TaskStatus) => {
   border-radius: 12px;
   color: var(--water-primary);
   background: #edf8fa;
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.type-tag.lake {
-  border-color: #cbdcf1;
-  color: #33688d;
-  background: #eef5fc;
+.method-tag {
+  align-items: flex-start;
+  padding: 4px 8px;
+  border-radius: 4px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.method-tag.temporary {
+  border-color: #efd7bb;
+  color: #9a611e;
+  background: #fff7ed;
 }
 
 .target-cell {
@@ -2913,17 +2995,29 @@ const selectStatus = (status: TaskStatus) => {
 .target-cell strong {
   overflow: hidden;
   color: #2a454d;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.target-cell small {
+.division-cell,
+.patrol-time,
+.distance-value {
+  color: #4f666e;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.division-cell {
+  display: block;
   overflow: hidden;
-  color: #7f8e94;
-  font-size: 9px;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.patrol-time {
   white-space: nowrap;
 }
 
@@ -2942,38 +3036,32 @@ const selectStatus = (status: TaskStatus) => {
   border-radius: 50%;
   color: var(--water-primary);
   background: #e8f5f8;
-  font-size: 9px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 700;
 }
 
 .executor-cell strong {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.deadline-cell {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 4px;
-  color: #5f747c;
-  font-size: 9px;
-  line-height: 1.4;
-}
-
-.deadline-cell svg {
-  flex: 0 0 13px;
-  margin-top: 1px;
-  font-size: 13px;
-}
-
-.deadline-cell.overdue {
-  color: #b14438;
-}
-
 .status-tag {
-  min-width: 54px;
+  min-width: 76px;
+}
+
+.result-tag {
+  min-width: 72px;
+  border-color: #c7e2d2;
+  color: #237a53;
+  background: #eef8f2;
+}
+
+.result-tag.issue {
+  border-color: #f0cec8;
+  color: #b2493d;
+  background: #fff0ee;
 }
 
 .status-待执行 {
@@ -3006,42 +3094,6 @@ const selectStatus = (status: TaskStatus) => {
   background: #fceeed;
 }
 
-.progress-cell {
-  display: grid;
-  grid-template-columns: minmax(48px, 1fr) 31px;
-  align-items: center;
-  gap: 6px;
-}
-
-.progress-track {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #e4edef;
-}
-
-.progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #42a3b5, var(--water-primary));
-}
-
-.progress-track span.complete {
-  background: var(--water-green);
-}
-
-.progress-track span.overdue {
-  background: #c75a4d;
-}
-
-.progress-cell > strong {
-  color: #486069;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
-  text-align: right;
-}
-
 .row-actions {
   display: flex;
   align-items: center;
@@ -3053,13 +3105,12 @@ const selectStatus = (status: TaskStatus) => {
   min-height: 28px;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 0 7px;
+  padding: 0 10px;
   border: 1px solid #d1dfe3;
   border-radius: 4px;
   color: #516870;
   background: #fff;
-  font-size: 9px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -3073,10 +3124,6 @@ const selectStatus = (status: TaskStatus) => {
   border-color: #b9dbe2;
   color: var(--water-primary);
   background: #edf8fa;
-}
-
-.row-actions svg {
-  font-size: 12px;
 }
 
 .empty-table {

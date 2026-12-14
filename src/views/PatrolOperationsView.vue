@@ -1376,25 +1376,13 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="patrol-ops-page">
-    <header class="page-head">
-      <div>
-        <span class="eyebrow">巡河巡湖 / {{ pageConfig.title }}</span>
-        <div class="title-line">
-          <h1>{{ pageConfig.title }}</h1>
-          <span class="title-note">{{ pageConfig.note }}</span>
-        </div>
-      </div>
+    <header v-if="module !== 'stats'" class="page-head page-head--actions">
       <div class="head-actions">
-        <button v-if="module !== 'stats' && module !== 'completion'" type="button" class="date-range">
+        <button v-if="module !== 'completion'" type="button" class="date-range">
           <CalendarIcon />
           2026-12-01 至 2026-12-31
         </button>
-        <button
-          v-if="module !== 'stats'"
-          type="button"
-          class="primary-action"
-          @click="exportCurrentModule"
-        >
+        <button type="button" class="primary-action" @click="exportCurrentModule">
           <FileIcon />
           {{ pageConfig.exportLabel }}
         </button>
@@ -1478,7 +1466,6 @@ onBeforeUnmount(() => {
             <div>
               <strong>行政区巡河（湖）次数</strong>
             </div>
-            <span class="panel-meta">点击行政区查看下级统计</span>
           </header>
           <div class="region-analysis-body">
             <div class="region-overview">
@@ -1513,7 +1500,6 @@ onBeforeUnmount(() => {
               <div class="region-drilldown-head">
                 <div>
                   <strong>{{ selectedPatrolRegion.name }}下级行政区划</strong>
-                  <small>巡河（湖）次数柱状统计</small>
                 </div>
                 <span>{{ selectedPatrolRegion.value }} 次</span>
               </div>
@@ -1603,7 +1589,6 @@ onBeforeUnmount(() => {
           <div>
             <strong>人员巡河（湖）次数 TOP10</strong>
           </div>
-          <span class="panel-meta">TOP 10</span>
         </header>
         <div class="person-rank-grid">
           <div
@@ -1633,7 +1618,6 @@ onBeforeUnmount(() => {
         <header class="completion-report-head">
           <div>
             <strong>{{ appliedCompletionYear }} 年巡河（湖）完成情况</strong>
-            <small>按兵团、师、团、连四级行政区划统计</small>
           </div>
           <span>当前覆盖 {{ completionFilteredPeopleCount }} 人</span>
         </header>
@@ -1753,7 +1737,6 @@ onBeforeUnmount(() => {
           <span><CalendarIcon /></span>
           <div>
             <strong>巡查计划台账</strong>
-            <small>当前展示 {{ filteredPlans.length }} / {{ plans.length }} 项计划</small>
           </div>
         </div>
         <div class="list-actions">
@@ -1872,7 +1855,6 @@ onBeforeUnmount(() => {
           <span><ErrorCircleIcon /></span>
           <div>
             <strong>问题确认台账</strong>
-            <small>当前展示 {{ filteredIssues.length }} / {{ issues.length }} 项问题</small>
           </div>
         </div>
         <div class="list-actions">
@@ -2459,6 +2441,10 @@ onBeforeUnmount(() => {
   margin-bottom: 13px;
 }
 
+.page-head--actions {
+  justify-content: flex-end;
+}
+
 .eyebrow {
   display: block;
   color: var(--water-primary);
@@ -2676,28 +2662,6 @@ onBeforeUnmount(() => {
   background: #fff;
 }
 
-.metric-card::before {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 3px;
-  content: "";
-  background: #22b8cf;
-}
-
-.metric-card.tone-green::before {
-  background: #51cf66;
-}
-
-.metric-card.tone-amber::before {
-  background: #ffa94d;
-}
-
-.metric-card.tone-red::before {
-  background: #ff6b6b;
-}
-
 .metric-grid.combined-metric-card {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 104px;
@@ -2846,23 +2810,23 @@ onBeforeUnmount(() => {
 }
 
 .situation-card.tone-blue {
-  border-color: #c8def8;
-  background: linear-gradient(105deg, #e6f1ff 0%, #eef8ff 58%, #dcecff 100%);
+  border-color: #dce9fa;
+  background: linear-gradient(105deg, #f4f9ff 0%, #f8fbff 58%, #eef6ff 100%);
 }
 
 .situation-card.tone-orange {
-  border-color: #f4dcc4;
-  background: linear-gradient(105deg, #fff1e3 0%, #fff7ee 58%, #ffead6 100%);
+  border-color: #f2e3d2;
+  background: linear-gradient(105deg, #fffaf5 0%, #fffcf8 58%, #fff6ed 100%);
 }
 
 .situation-card.tone-violet {
-  border-color: #ddd3fb;
-  background: linear-gradient(105deg, #eee9ff 0%, #f6f2ff 58%, #e4dcff 100%);
+  border-color: #e8e1fb;
+  background: linear-gradient(105deg, #faf8ff 0%, #fcfbff 58%, #f5f1ff 100%);
 }
 
 .situation-card.tone-rose {
-  border-color: #f5d2d7;
-  background: linear-gradient(105deg, #ffe8eb 0%, #fff1f3 58%, #ffdce1 100%);
+  border-color: #f2dfe3;
+  background: linear-gradient(105deg, #fff8f9 0%, #fffbfb 58%, #fff1f3 100%);
 }
 
 .situation-copy {
@@ -2930,7 +2894,7 @@ onBeforeUnmount(() => {
   right: 17px;
   bottom: 11px;
   z-index: 0;
-  opacity: 0.42;
+  opacity: 0.22;
   pointer-events: none;
 }
 

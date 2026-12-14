@@ -31,13 +31,15 @@ const isPatrolCompletion = computed(() => route.name === 'patrol-completion')
 const isPatrolPlan = computed(() => route.name === 'patrol-plan')
 const isPatrolTask = computed(() => route.name === 'patrol-task')
 const isPatrolIssue = computed(() => route.name === 'patrol-issue')
+const isPatrolReport = computed(() => route.name === 'patrol-report')
 const isPatrolSection = computed(
   () =>
     isPatrolStats.value ||
     isPatrolCompletion.value ||
     isPatrolPlan.value ||
     isPatrolTask.value ||
-    isPatrolIssue.value,
+    isPatrolIssue.value ||
+    isPatrolReport.value,
 )
 
 const navigate = (path: string) => {
@@ -234,15 +236,6 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="sub-nav-item"
-                :class="{ active: isPatrolCompletion }"
-                @click="navigate('/patrol/completion')"
-              >
-                <span class="sub-line"></span>
-                <span>巡河（湖）情况</span>
-              </button>
-              <button
-                type="button"
-                class="sub-nav-item"
                 :class="{ active: isPatrolPlan }"
                 @click="navigate('/patrol/plans')"
               >
@@ -266,6 +259,15 @@ onBeforeUnmount(() => {
               >
                 <span class="sub-line"></span>
                 <span>巡河（湖）问题</span>
+              </button>
+              <button
+                type="button"
+                class="sub-nav-item"
+                :class="{ active: isPatrolReport }"
+                @click="navigate('/patrol/reports')"
+              >
+                <span class="sub-line"></span>
+                <span>巡河（湖）报表</span>
               </button>
             </div>
           </nav>
