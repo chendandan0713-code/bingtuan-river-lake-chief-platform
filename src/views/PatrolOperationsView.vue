@@ -53,6 +53,15 @@ interface MetricCard {
   icon: MetricIcon
 }
 
+interface PatrolSituationMetric {
+  label: string
+  value: string
+  unit: string
+  note: string
+  tone: 'blue' | 'orange' | 'violet' | 'rose'
+  icon: 'task' | 'chart' | 'check' | 'user'
+}
+
 interface RegionPatrolChild {
   name: string
   value: number
@@ -465,65 +474,73 @@ const metricsByModule: Record<PatrolModule, MetricCard[]> = {
   ],
 }
 
-const monthTrend = [
-  { month: '07月', value: 54, count: 24 },
-  { month: '08月', value: 68, count: 29 },
-  { month: '09月', value: 63, count: 27 },
-  { month: '10月', value: 78, count: 33 },
-  { month: '11月', value: 84, count: 36 },
-  { month: '12月', value: 83, count: 35 },
-]
 
-const patrolDistribution = [
-  { label: '河道巡查', count: 26, rate: 74, tone: 'teal' },
-  { label: '湖泊巡查', count: 9, rate: 26, tone: 'green' },
-  { label: '问题复核', count: 7, rate: 39, tone: 'amber' },
-]
-
-const divisionRanking = [
-  { division: '第八师', plan: 12, completed: 11, rate: 91.7, issues: 2 },
-  { division: '第一师', plan: 9, completed: 8, rate: 88.9, issues: 1 },
-  { division: '第二师', plan: 8, completed: 7, rate: 87.5, issues: 2 },
-  { division: '第五师', plan: 7, completed: 5, rate: 71.4, issues: 1 },
-  { division: '兵团直属', plan: 6, completed: 4, rate: 66.7, issues: 1 },
-]
-
-const patrolSituationMetrics = [
+const patrolSituationMetrics: PatrolSituationMetric[] = [
   {
     label: '日常工单次数',
     value: '126',
     unit: '次',
     note: '计划生成工单累计执行次数',
-    tone: 'teal',
+    tone: 'blue',
+    icon: 'task',
   },
   {
     label: '自主巡河（湖）次数',
     value: '68',
     unit: '次',
     note: '河湖长主动上报巡河记录',
-    tone: 'green',
+    tone: 'orange',
+    icon: 'chart',
   },
   {
     label: '已开展巡河（湖）数量',
     value: '42',
     unit: '处',
     note: '覆盖重点河段、湖片与水库',
-    tone: 'amber',
+    tone: 'violet',
+    icon: 'check',
   },
   {
     label: '参与巡河（湖）人员',
     value: '96',
     unit: '人',
     note: '各级河湖长及巡河员',
-    tone: 'red',
+    tone: 'rose',
+    icon: 'user',
   },
 ]
+
+type StatsRangePreset = 'today' | '7d' | '15d' | '1m' | '3m' | 'custom'
+
+const statsRangePresets: { key: StatsRangePreset; label: string }[] = [
+  { key: 'today', label: '今日' },
+  { key: '7d', label: '近7天' },
+  { key: '15d', label: '近15天' },
+  { key: '1m', label: '近一个月' },
+  { key: '3m', label: '近三个月' },
+]
+
+const statsRangePreset = ref<StatsRangePreset>('today')
+const statsStartDate = ref(formatDateValue(new Date()))
+const statsEndDate = ref(formatDateValue(new Date()))
+
+const applyStatsRangePreset = (preset: StatsRangePreset) => {
+  const end = new Date()
+  const start = new Date(end)
+  if (preset === '7d') start.setDate(end.getDate() - 6)
+  if (preset === '15d') start.setDate(end.getDate() - 14)
+  if (preset === '1m') start.setTime(addMonthsClamped(end, -1).getTime())
+  if (preset === '3m') start.setTime(addMonthsClamped(end, -3).getTime())
+  statsRangePreset.value = preset
+  statsStartDate.value = formatDateValue(start)
+  statsEndDate.value = formatDateValue(end)
+}
 
 const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '第八师',
     value: 25,
-    color: '#17788b',
+    color: '#22b8cf',
     children: [
       { name: '142团', value: 7 },
       { name: '143团', value: 6 },
@@ -534,7 +551,7 @@ const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '第一师',
     value: 47,
-    color: '#2f9d73',
+    color: '#51cf66',
     children: [
       { name: '1团', value: 12 },
       { name: '12团', value: 9 },
@@ -545,7 +562,7 @@ const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '第二师',
     value: 39,
-    color: '#3f79a8',
+    color: '#4dabf7',
     children: [
       { name: '22团', value: 11 },
       { name: '27团', value: 9 },
@@ -556,7 +573,7 @@ const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '第五师',
     value: 31,
-    color: '#c18b2c',
+    color: '#ffa94d',
     children: [
       { name: '81团', value: 8 },
       { name: '90团', value: 9 },
@@ -566,7 +583,7 @@ const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '第六师',
     value: 24,
-    color: '#b95d4f',
+    color: '#ff6b6b',
     children: [
       { name: '101团', value: 7 },
       { name: '102团', value: 6 },
@@ -576,7 +593,7 @@ const regionPatrolStats: RegionPatrolStat[] = [
   {
     name: '兵团直属',
     value: 28,
-    color: '#687882',
+    color: '#9775fa',
     children: [
       { name: '兵团河湖长办', value: 12 },
       { name: '直属管理单位', value: 16 },
@@ -623,11 +640,11 @@ const patrolPersonRanking: PatrolPersonRank[] = [
 ]
 
 const issueCategoryStats: IssueCategoryStat[] = [
-  { label: '乱占', value: 4, color: '#b95d4f' },
-  { label: '乱堆', value: 5, color: '#c18b2c' },
-  { label: '乱建', value: 3, color: '#3f79a8' },
-  { label: '乱采', value: 4, color: '#2f9d73' },
-  { label: '其他', value: 2, color: '#687882' },
+  { label: '乱占', value: 4, color: '#ff6b6b' },
+  { label: '乱堆', value: 5, color: '#ffa94d' },
+  { label: '乱建', value: 3, color: '#4dabf7' },
+  { label: '乱采', value: 4, color: '#51cf66' },
+  { label: '其他', value: 2, color: '#9775fa' },
 ]
 const issueCategoryTotal = computed(() =>
   issueCategoryStats.reduce((total, category) => total + category.value, 0),
@@ -1368,18 +1385,49 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="head-actions">
-        <button v-if="module !== 'completion'" type="button" class="date-range">
+        <button v-if="module !== 'stats' && module !== 'completion'" type="button" class="date-range">
           <CalendarIcon />
           2026-12-01 至 2026-12-31
         </button>
-        <button type="button" class="primary-action" @click="exportCurrentModule">
+        <button
+          v-if="module !== 'stats'"
+          type="button"
+          class="primary-action"
+          @click="exportCurrentModule"
+        >
           <FileIcon />
           {{ pageConfig.exportLabel }}
         </button>
       </div>
     </header>
+    <div v-if="module === 'stats'" class="stats-toolbar">
+      <div class="stats-presets">
+        <button
+          v-for="preset in statsRangePresets"
+          :key="preset.key"
+          type="button"
+          class="stats-range-button"
+          :class="{ active: statsRangePreset === preset.key }"
+          @click="applyStatsRangePreset(preset.key)"
+        >
+          {{ preset.label }}
+        </button>
+      </div>
+      <div class="stats-dates">
+        <label class="stats-date-field">
+          <input v-model="statsStartDate" type="date" aria-label="统计开始日期" @change="statsRangePreset = 'custom'" />
+        </label>
+        <span class="stats-date-separator">-</span>
+        <label class="stats-date-field">
+          <input v-model="statsEndDate" type="date" aria-label="统计结束日期" @change="statsRangePreset = 'custom'" />
+        </label>
+      </div>
+    </div>
 
-    <div v-if="module !== 'issues' && module !== 'completion'" class="metric-grid">
+    <div
+      v-if="module !== 'issues' && module !== 'completion' && module !== 'stats'"
+      class="metric-grid"
+    >
       <article
         v-for="metric in metrics"
         :key="metric.label"
@@ -1402,13 +1450,6 @@ onBeforeUnmount(() => {
 
     <template v-if="module === 'stats'">
       <section class="situation-section">
-        <header class="situation-head">
-          <div>
-            <strong>巡河（湖）情况</strong>
-            <small>本月巡查执行、覆盖范围与人员参与</small>
-          </div>
-          <span>统计周期：2026-12-01 至 2026-12-31</span>
-        </header>
         <div class="situation-grid">
           <article
             v-for="item in patrolSituationMetrics"
@@ -1416,74 +1457,26 @@ onBeforeUnmount(() => {
             class="situation-card"
             :class="`tone-${item.tone}`"
           >
-            <small>{{ item.label }}</small>
-            <strong>{{ item.value }}<i>{{ item.unit }}</i></strong>
-            <span>{{ item.note }}</span>
+            <span class="situation-copy">
+              <small>{{ item.label }}</small>
+              <strong>{{ item.value }}<i>{{ item.unit }}</i></strong>
+              <span>{{ item.note }}</span>
+            </span>
+            <span class="situation-watermark" aria-hidden="true">
+              <TaskIcon v-if="item.icon === 'task'" />
+              <ChartBarIcon v-else-if="item.icon === 'chart'" />
+              <CheckCircleIcon v-else-if="item.icon === 'check'" />
+              <UserIcon v-else />
+            </span>
           </article>
         </div>
       </section>
-
-      <div class="ops-grid">
-        <article class="ops-panel trend-panel">
-          <header class="panel-head">
-            <div>
-              <strong>巡查完成趋势</strong>
-              <small>近 6 个月计划完成率</small>
-            </div>
-            <span class="panel-meta">单位：%</span>
-          </header>
-          <div class="bar-chart">
-            <div v-for="item in monthTrend" :key="item.month" class="bar-item">
-              <span class="bar-value">{{ item.count }}</span>
-              <div class="bar-track">
-                <span class="bar-fill" :style="{ height: `${item.value}%` }"></span>
-              </div>
-              <small>{{ item.month }}</small>
-            </div>
-          </div>
-          <footer class="chart-foot">
-            <span><i class="legend-dot primary"></i>完成任务</span>
-            <span>柱顶数字为当月完成工单数</span>
-          </footer>
-        </article>
-
-        <article class="ops-panel">
-          <header class="panel-head">
-            <div>
-              <strong>巡查类型分布</strong>
-              <small>本月工单构成</small>
-            </div>
-            <span class="panel-total">42 项</span>
-          </header>
-          <div class="distribution-list">
-            <div v-for="item in patrolDistribution" :key="item.label" class="distribution-row">
-              <span class="distribution-dot" :class="item.tone"></span>
-              <span class="distribution-name">{{ item.label }}</span>
-              <div class="distribution-track">
-                <span :class="item.tone" :style="{ width: `${item.rate}%` }"></span>
-              </div>
-              <strong>{{ item.count }}</strong>
-            </div>
-          </div>
-          <div class="distribution-summary">
-            <div>
-              <strong>65%</strong>
-              <span>问题工单来自日常巡河</span>
-            </div>
-            <div>
-              <strong>2.4 天</strong>
-              <span>平均办结时长</span>
-            </div>
-          </div>
-        </article>
-      </div>
 
       <div class="ops-grid patrol-analysis-grid">
         <article class="ops-panel region-analysis-panel">
           <header class="panel-head">
             <div>
               <strong>行政区巡河（湖）次数</strong>
-              <small>按下级行政区统计，本月累计 {{ patrolRegionTotal }} 次</small>
             </div>
             <span class="panel-meta">点击行政区查看下级统计</span>
           </header>
@@ -1546,11 +1539,40 @@ onBeforeUnmount(() => {
           </div>
         </article>
 
+        <article class="ops-panel plan-summary-panel stats-metric-embed">
+          <header class="panel-head plan-summary-head">
+            <div>
+              <strong>计划情况</strong>
+            </div>
+          </header>
+          <div class="metric-grid combined-metric-card">
+            <article
+              v-for="metric in metrics"
+              :key="metric.label"
+              class="metric-card"
+              :class="`tone-${metric.tone}`"
+            >
+              <span class="metric-icon">
+                <ChartBarIcon v-if="metric.icon === 'chart'" />
+                <CheckCircleIcon v-else-if="metric.icon === 'check'" />
+                <TaskIcon v-else-if="metric.icon === 'task'" />
+                <ErrorCircleIcon v-else />
+              </span>
+              <span class="metric-copy">
+                <small>{{ metric.label }}</small>
+                <strong>{{ metric.value }}<i>{{ metric.unit }}</i></strong>
+                <span class="metric-note">{{ metric.note }}</span>
+              </span>
+            </article>
+          </div>
+        </article>
+      </div>
+
+      <div class="ops-grid patrol-duo-grid">
         <article class="ops-panel issue-stats-panel">
           <header class="panel-head">
             <div>
               <strong>巡河问题统计</strong>
-              <small>本月巡河发现并登记的问题</small>
             </div>
             <span class="panel-total">{{ issueCategoryTotal }} 项</span>
           </header>
@@ -1575,13 +1597,11 @@ onBeforeUnmount(() => {
             <span>待属地核实 <strong>3</strong> 项</span>
           </footer>
         </article>
-      </div>
 
-      <article class="ops-panel person-ranking-panel">
+        <article class="ops-panel person-ranking-panel">
         <header class="panel-head">
           <div>
             <strong>人员巡河（湖）次数 TOP10</strong>
-            <small>按本月有效巡河（湖）次数排序</small>
           </div>
           <span class="panel-meta">TOP 10</span>
         </header>
@@ -1605,45 +1625,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </article>
-
-      <article class="ops-panel ranking-panel">
-        <header class="panel-head">
-          <div>
-            <strong>地区完成排行</strong>
-            <small>按本月计划完成率排序</small>
-          </div>
-          <span class="panel-meta">共 5 个地区</span>
-        </header>
-        <div class="table-wrap">
-          <table class="ops-table ranking-table">
-            <thead>
-              <tr>
-                <th>排名</th>
-                <th>行政区划</th>
-                <th>计划数</th>
-                <th>已完成</th>
-                <th>完成率</th>
-                <th>发现问题</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, index) in divisionRanking" :key="row.division">
-                <td><span class="rank-number">{{ String(index + 1).padStart(2, '0') }}</span></td>
-                <td><strong class="division-name">{{ row.division }}</strong></td>
-                <td>{{ row.plan }} 项</td>
-                <td>{{ row.completed }} 项</td>
-                <td>
-                  <div class="table-progress">
-                    <span><i :style="{ width: `${row.rate}%` }"></i></span>
-                    <strong>{{ row.rate }}%</strong>
-                  </div>
-                </td>
-                <td>{{ row.issues }} 项</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </article>
+      </div>
     </template>
 
     <template v-else-if="module === 'completion'">
@@ -1803,6 +1785,8 @@ onBeforeUnmount(() => {
               <th>计划名称</th>
               <th>任务类型</th>
               <th>河湖长</th>
+              <th>下发人</th>
+              <th>下发时间</th>
               <th>巡查日期</th>
               <th>频率</th>
               <th>工单数量</th>
@@ -1817,17 +1801,16 @@ onBeforeUnmount(() => {
               <td>
                 <span class="plan-name-copy">
                   <strong>{{ plan.name }}</strong>
-                  <small>{{ plan.description }}</small>
                 </span>
               </td>
               <td><span class="task-type-tag">{{ plan.type }}</span></td>
               <td>
                 <span class="table-stack">
                   <strong>{{ plan.chiefName }}</strong>
-                  <small>{{ plan.owner }}</small>
-                  <small class="submitter-line">提交人：{{ plan.createdBy }}</small>
                 </span>
               </td>
+              <td>{{ plan.createdBy }}</td>
+              <td>{{ plan.createdAt }}</td>
               <td>
                 <span class="plan-date-range">
                   <CalendarIcon />
@@ -1872,7 +1855,7 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-if="!filteredPlans.length">
-              <td colspan="10" class="empty-cell">未找到匹配的巡查计划</td>
+              <td colspan="12" class="empty-cell">未找到匹配的巡查计划</td>
             </tr>
           </tbody>
         </table>
@@ -2510,6 +2493,100 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.stats-head-actions {
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.stats-time-filter {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stats-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 13px;
+  padding: 7px 12px;
+  border: 1px solid #e2ecf0;
+  border-radius: 8px;
+  background: #f4f8fa;
+}
+
+.stats-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.stats-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stats-dates .stats-date-field input {
+  width: 132px;
+}
+.stats-range-button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  color: #40565e;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stats-range-button:hover {
+  color: var(--water-primary);
+  background: #eaf6f8;
+}
+
+.stats-range-button.active {
+  color: #fff;
+  background: #12607f;
+}
+
+.stats-date-field {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #c8d9de;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.stats-date-field input {
+  width: 126px;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  color: #3f565e;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.stats-date-separator {
+  color: #819096;
+  font-size: 12px;
+}
+
 .list-actions {
   min-width: 0;
   flex: 1;
@@ -2606,19 +2683,82 @@ onBeforeUnmount(() => {
   left: 0;
   height: 3px;
   content: "";
-  background: var(--water-primary);
+  background: #22b8cf;
 }
 
 .metric-card.tone-green::before {
-  background: var(--water-green);
+  background: #51cf66;
 }
 
 .metric-card.tone-amber::before {
-  background: #b88927;
+  background: #ffa94d;
 }
 
 .metric-card.tone-red::before {
-  background: #c34a3d;
+  background: #ff6b6b;
+}
+
+.metric-grid.combined-metric-card {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 104px;
+  align-content: center;
+  gap: 12px 8px;
+  margin-bottom: 0;
+  padding: 16px 18px 20px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+
+.combined-metric-card .metric-card {
+  min-height: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.combined-metric-card .metric-card::before {
+  display: none;
+}
+
+.combined-metric-card .metric-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  font-size: 20px;
+}
+
+.combined-metric-card .metric-copy {
+  gap: 3px;
+}
+
+.combined-metric-card .metric-note {
+  position: static;
+  margin-top: 1px;
+  color: #8b989d;
+  font-size: 9px;
+}
+
+.plan-summary-head {
+  min-height: 50px;
+  padding: 10px 16px;
+  background: #fff;
+}
+
+.plan-summary-head strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-summary-head strong::before {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: #4dabf7;
+  content: "";
 }
 
 .metric-icon {
@@ -2627,24 +2767,24 @@ onBeforeUnmount(() => {
   height: 36px;
   place-items: center;
   border-radius: 4px;
-  color: var(--water-primary);
-  background: #e9f5f7;
+  color: #0ea5b7;
+  background: #e6fbfd;
   font-size: 18px;
 }
 
 .tone-green .metric-icon {
-  color: var(--water-green);
-  background: #eaf7f0;
+  color: #2fb344;
+  background: #eafbea;
 }
 
 .tone-amber .metric-icon {
-  color: #9b711c;
-  background: #fbf4e5;
+  color: #f08c00;
+  background: #fff4e0;
 }
 
 .tone-red .metric-icon {
-  color: #b14438;
-  background: #fbeeec;
+  color: #f03e3e;
+  background: #ffe8e8;
 }
 
 .metric-copy {
@@ -2687,32 +2827,6 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
-.situation-head {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 2px 7px;
-}
-
-.situation-head > div {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.situation-head strong {
-  color: #263f47;
-  font-size: 15px;
-}
-
-.situation-head small,
-.situation-head > span {
-  color: #819096;
-  font-size: 11px;
-}
-
 .situation-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2722,63 +2836,124 @@ onBeforeUnmount(() => {
 .situation-card {
   position: relative;
   display: flex;
-  min-height: 88px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  padding: 11px 14px 11px 18px;
+  min-height: 92px;
+  align-items: center;
+  padding: 13px 18px;
   overflow: hidden;
-  border: 1px solid #c9dbe0;
-  border-radius: 4px;
-  background: #fff;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(27, 67, 91, 0.055);
 }
 
-.situation-card::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  content: "";
-  background: var(--water-primary);
+.situation-card.tone-blue {
+  border-color: #c8def8;
+  background: linear-gradient(105deg, #e6f1ff 0%, #eef8ff 58%, #dcecff 100%);
 }
 
-.situation-card.tone-green::before {
-  background: var(--water-green);
+.situation-card.tone-orange {
+  border-color: #f4dcc4;
+  background: linear-gradient(105deg, #fff1e3 0%, #fff7ee 58%, #ffead6 100%);
 }
 
-.situation-card.tone-amber::before {
-  background: #b88927;
+.situation-card.tone-violet {
+  border-color: #ddd3fb;
+  background: linear-gradient(105deg, #eee9ff 0%, #f6f2ff 58%, #e4dcff 100%);
 }
 
-.situation-card.tone-red::before {
-  background: #b95d4f;
+.situation-card.tone-rose {
+  border-color: #f5d2d7;
+  background: linear-gradient(105deg, #ffe8eb 0%, #fff1f3 58%, #ffdce1 100%);
 }
 
-.situation-card > small {
-  color: #61747b;
-  font-size: 12px;
+.situation-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  max-width: calc(100% - 62px);
+  flex-direction: column;
+  gap: 4px;
 }
 
-.situation-card > strong {
-  color: #17353d;
+.situation-copy > small {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tone-blue .situation-copy > small,
+.tone-blue .situation-copy > strong,
+.tone-blue .situation-copy > strong i {
+  color: #2f6ed8;
+}
+
+.tone-orange .situation-copy > small,
+.tone-orange .situation-copy > strong,
+.tone-orange .situation-copy > strong i {
+  color: #e47b15;
+}
+
+.tone-violet .situation-copy > small,
+.tone-violet .situation-copy > strong,
+.tone-violet .situation-copy > strong i {
+  color: #7054d8;
+}
+
+.tone-rose .situation-copy > small,
+.tone-rose .situation-copy > strong,
+.tone-rose .situation-copy > strong i {
+  color: #df4c63;
+}
+
+.situation-copy > strong {
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 23px;
-  line-height: 1.1;
+  font-size: 26px;
+  line-height: 1;
 }
 
-.situation-card > strong i {
+.situation-copy > strong i {
   margin-left: 4px;
-  color: #718187;
   font-family: "Microsoft YaHei", sans-serif;
   font-size: 11px;
   font-style: normal;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.situation-card > span {
-  color: #89969b;
-  font-size: 10px;
+.situation-copy > span {
+  color: rgba(68, 82, 92, 0.58);
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+.situation-watermark {
+  position: absolute;
+  right: 17px;
+  bottom: 11px;
+  z-index: 0;
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.situation-watermark svg {
+  width: 54px;
+  height: 54px;
+  stroke-width: 1.2;
+}
+
+.tone-blue .situation-watermark {
+  color: #5b9af3;
+}
+
+.tone-orange .situation-watermark {
+  color: #f3a04f;
+}
+
+.tone-violet .situation-watermark {
+  color: #9278ed;
+}
+
+.tone-rose .situation-watermark {
+  color: #f07a8c;
 }
 
 .ops-grid {
@@ -2997,6 +3172,26 @@ onBeforeUnmount(() => {
 .distribution-summary span {
   color: #7c8b91;
   font-size: 8px;
+}
+
+.patrol-duo-grid {
+  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.6fr);
+}
+
+.patrol-duo-grid .person-ranking-panel {
+  margin-bottom: 0;
+}
+
+.stats-metric-embed {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+
+.stats-metric-embed .combined-metric-card {
+  flex: 1;
+  min-height: 0;
 }
 
 .patrol-analysis-grid {
@@ -3336,7 +3531,7 @@ onBeforeUnmount(() => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #2b9cb5, var(--water-primary));
+  background: linear-gradient(90deg, #22b8cf, #4dabf7);
 }
 
 .person-rank-count {
@@ -3819,7 +4014,7 @@ onBeforeUnmount(() => {
 }
 
 .plan-table {
-  min-width: 1280px;
+  min-width: 1500px;
 }
 
 .plan-table th,
@@ -3857,26 +4052,34 @@ onBeforeUnmount(() => {
 }
 
 .plan-table th:nth-child(5) {
-  width: 130px;
+  width: 120px;
 }
 
 .plan-table th:nth-child(6) {
-  width: 200px;
+  width: 100px;
 }
 
 .plan-table th:nth-child(7) {
-  width: 72px;
+  width: 160px;
 }
 
 .plan-table th:nth-child(8) {
-  width: 210px;
+  width: 200px;
 }
 
 .plan-table th:nth-child(9) {
-  width: 60px;
+  width: 72px;
 }
 
 .plan-table th:nth-child(10) {
+  width: 210px;
+}
+
+.plan-table th:nth-child(11) {
+  width: 60px;
+}
+
+.plan-table th:nth-child(12) {
   width: 140px;
 }
 
@@ -4048,9 +4251,10 @@ onBeforeUnmount(() => {
 }
 
 .plan-table td:nth-child(4),
-.plan-table td:nth-child(6),
 .plan-table td:nth-child(7),
-.plan-table td:nth-child(9) {
+.plan-table td:nth-child(8),
+.plan-table td:nth-child(9),
+.plan-table td:nth-child(11) {
   white-space: nowrap;
 }
 
@@ -5591,18 +5795,6 @@ onBeforeUnmount(() => {
   .completion-matrix-wrap {
     max-height: none;
     min-height: 0;
-  }
-
-  .situation-head {
-    align-items: flex-start;
-    flex-direction: column;
-    padding-bottom: 9px;
-  }
-
-  .situation-head > div {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
   }
 
   .situation-grid {
