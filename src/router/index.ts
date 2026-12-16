@@ -5,6 +5,8 @@ import AdminLayout from '@/layouts/AdminLayout.vue'
 import MobileAppLayout from '@/layouts/MobileAppLayout.vue'
 import AdminManagementView from '@/views/admin/AdminManagementView.vue'
 import AdminPlaceholderView from '@/views/admin/AdminPlaceholderView.vue'
+import MonitoringDataView from '@/views/admin/MonitoringDataView.vue'
+import MonitoringStationView from '@/views/admin/MonitoringStationView.vue'
 import ChiefDirectoryView from '@/views/ChiefDirectoryView.vue'
 import DirectoryView from '@/views/DirectoryView.vue'
 import OverviewView from '@/views/OverviewView.vue'
@@ -12,6 +14,7 @@ import PatrolOperationsView from '@/views/PatrolOperationsView.vue'
 import PatrolReportView from '@/views/PatrolReportView.vue'
 import PatrolTaskView from '@/views/PatrolTaskView.vue'
 import RiverProjectView from '@/views/RiverProjectView.vue'
+import RiverDetailView from '@/views/RiverDetailView.vue'
 import MobileDirectoryView from '@/views/mobile/MobileDirectoryView.vue'
 import MobileHomeView from '@/views/mobile/MobileHomeView.vue'
 import MobileLoginView from '@/views/mobile/MobileLoginView.vue'
@@ -39,6 +42,12 @@ const router = createRouter({
           name: 'overview',
           component: OverviewView,
           meta: { title: '一张图', section: '一张图' },
+        },
+        {
+          path: 'overview/rivers/:riverId',
+          name: 'river-detail',
+          component: RiverDetailView,
+          meta: { title: '河流详情', section: '一张图' },
         },
         {
           path: 'base/river-lake',
@@ -178,6 +187,18 @@ const router = createRouter({
           name: 'admin-reviews',
           component: AdminManagementView,
           meta: { title: '数据审核', section: '基础信息', module: 'reviews' },
+        },
+        {
+          path: 'data-monitor/data',
+          name: 'admin-monitoring-data',
+          component: MonitoringDataView,
+          meta: { title: '监控数据', section: '数据监控', module: 'monitoring-data' },
+        },
+        {
+          path: 'data-monitor/stations',
+          name: 'admin-monitoring-stations',
+          component: MonitoringStationView,
+          meta: { title: '站点数据', section: '数据监控', module: 'monitoring-stations' },
         },
         {
           path: 'sand-mining',

@@ -15,6 +15,8 @@ import {
   type WaterEntry,
 } from '@/data/platform'
 import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
+import TablePagination from '@/components/TablePagination.vue'
+import { useTablePagination } from '@/composables/useTablePagination'
 import {
   emptyAdministrativeDivisionFilter,
   formatAdministrativeDivision,
@@ -60,11 +62,19 @@ const filteredChiefs = computed(() => {
   })
 })
 
+const chiefPageSize = 8
+const {
+  page: chiefPage,
+  pageRows: chiefPageRows,
+  resetPage: resetChiefPage,
+} = useTablePagination(filteredChiefs, chiefPageSize)
+
 const applyFilters = () => {
   appliedSearchText.value = searchText.value.trim()
   appliedLevelFilter.value = levelFilter.value
   appliedTypeFilter.value = typeFilter.value
   appliedAdministrativeFilter.value = { ...administrativeFilter.value }
+  resetChiefPage()
 }
 
 const resetFilters = () => {
@@ -287,8 +297,10 @@ const managedWaterEntries = (chief: ChiefEntry) =>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(chief, index) in filteredChiefs" :key="chief.id">
-                  <td class="chief-index">{{ String(index + 1).padStart(2, '0') }}</td>
+                <tr v-for="(chief, index) in chiefPageRows" :key="chief.id">
+                  <td class="chief-index">
+                    {{ String((chiefPage - 1) * chiefPageSize + index + 1).padStart(2, '0') }}
+                  </td>
                   <td>
                     <button type="button" class="chief-name-button" @click="openChiefDetail(chief)">
                       {{ chief.name }}
@@ -314,7 +326,12 @@ const managedWaterEntries = (chief: ChiefEntry) =>
 
           <div class="table-footer">
             <span>责任体系：兵 / 师 / 团 / 连四级联动</span>
-            <span>当前显示 {{ filteredChiefs.length }} 名河湖长</span>
+            <TablePagination
+              v-model:page="chiefPage"
+              :total="filteredChiefs.length"
+              :page-size="chiefPageSize"
+              label="河湖长名录分页"
+            />
           </div>
         </div>
       </div>

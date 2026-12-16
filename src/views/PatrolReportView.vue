@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { CalendarIcon, FileIcon, SearchIcon } from 'tdesign-icons-vue-next'
+import TablePagination from '@/components/TablePagination.vue'
+import { useTablePagination } from '@/composables/useTablePagination'
 
 type ReportTab = 'region' | 'person' | 'waterbody' | 'level'
 type DatePreset = 'today' | '7d' | '15d' | '30d'
@@ -81,8 +83,6 @@ const appliedRegion = ref('')
 const appliedPersonName = ref('')
 const appliedWaterbodyName = ref('')
 
-const personPage = ref(1)
-const personPageSize = 10
 const toastText = ref('')
 let toastTimer: number | undefined
 
@@ -159,6 +159,9 @@ const levelReportRows: LevelReportRow[] = [
   { level: '连级', people: 24, visits: 29, duration: 15.69, distance: 356.54, issues: 0, resolved: 0 },
 ]
 
+const allRegionRows = computed(() => regionReportRows)
+const allLevelRows = computed(() => levelReportRows)
+
 const regionOptions = regionReportRows
   .filter((row) => !['合计', '兵团'].includes(row.region))
   .map((row) => row.region)
@@ -171,15 +174,6 @@ const filteredPersonRows = computed(() =>
   ),
 )
 
-const personPageCount = computed(() =>
-  Math.max(1, Math.ceil(filteredPersonRows.value.length / personPageSize)),
-)
-
-const personPageRows = computed(() => {
-  const start = (personPage.value - 1) * personPageSize
-  return filteredPersonRows.value.slice(start, start + personPageSize)
-})
-
 const filteredWaterbodyRows = computed(() =>
   waterbodyReportRows.filter(
     (row) =>
@@ -187,6 +181,31 @@ const filteredWaterbodyRows = computed(() =>
       (!appliedWaterbodyName.value || row.name.includes(appliedWaterbodyName.value)),
   ),
 )
+
+const regionPageSize = 8
+const personPageSize = 10
+const waterbodyPageSize = 8
+const levelPageSize = 10
+const {
+  page: regionPage,
+  pageRows: regionPageRows,
+  resetPage: resetRegionPage,
+} = useTablePagination(allRegionRows, regionPageSize)
+const {
+  page: personPage,
+  pageRows: personPageRows,
+  resetPage: resetPersonPage,
+} = useTablePagination(filteredPersonRows, personPageSize)
+const {
+  page: waterbodyPage,
+  pageRows: waterbodyPageRows,
+  resetPage: resetWaterbodyPage,
+} = useTablePagination(filteredWaterbodyRows, waterbodyPageSize)
+const {
+  page: levelPage,
+  pageRows: levelPageRows,
+  resetPage: resetLevelPage,
+} = useTablePagination(allLevelRows, levelPageSize)
 
 const showToast = (message: string) => {
   toastText.value = message
@@ -213,14 +232,20 @@ const markCustomDate = () => {
 
 const selectTab = (tab: ReportTab) => {
   activeTab.value = tab
-  personPage.value = 1
+  resetRegionPage()
+  resetPersonPage()
+  resetWaterbodyPage()
+  resetLevelPage()
 }
 
 const applyFilters = () => {
   appliedRegion.value = selectedRegion.value
   appliedPersonName.value = personName.value.trim()
   appliedWaterbodyName.value = waterbodyName.value.trim()
-  personPage.value = 1
+  resetRegionPage()
+  resetPersonPage()
+  resetWaterbodyPage()
+  resetLevelPage()
   showToast('查询完成')
 }
 
@@ -231,12 +256,11 @@ const resetFilters = () => {
   appliedRegion.value = ''
   appliedPersonName.value = ''
   appliedWaterbodyName.value = ''
-  personPage.value = 1
+  resetRegionPage()
+  resetPersonPage()
+  resetWaterbodyPage()
+  resetLevelPage()
   showToast('筛选条件已重置')
-}
-
-const goPersonPage = (page: number) => {
-  personPage.value = Math.min(Math.max(page, 1), personPageCount.value)
 }
 
 const escapeCsvCell = (value: string | number) =>
@@ -404,36 +428,47 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="activeTab === 'region'" class="data-list-scroll report-table-scroll">
-        <table class="data-list-table report-table region-report-table">
-          <thead>
-            <tr>
-              <th>所在地区</th>
-              <th>巡河人数</th>
-              <th>巡河次数</th>
-              <th>巡河时长</th>
-              <th>巡河公里</th>
-              <th>问题数</th>
-              <th>已处理问题数</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in regionReportRows"
-              :key="row.region"
-              :class="{ 'is-total': row.region === '合计' }"
-            >
-              <td><strong class="report-row-label">{{ row.region }}</strong></td>
-              <td class="report-number">{{ row.people }}</td>
-              <td class="report-number">{{ row.visits }}</td>
-              <td class="report-number">{{ row.duration.toFixed(2) }}</td>
-              <td class="report-number">{{ row.distance.toFixed(2) }}</td>
-              <td class="report-number">{{ row.issues }}</td>
-              <td class="report-number">{{ row.resolved }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template v-if="activeTab === 'region'">
+        <div class="data-list-scroll report-table-scroll">
+          <table class="data-list-table report-table region-report-table">
+            <thead>
+              <tr>
+                <th>所在地区</th>
+                <th>巡河人数</th>
+                <th>巡河次数</th>
+                <th>巡河时长</th>
+                <th>巡河公里</th>
+                <th>问题数</th>
+                <th>已处理问题数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in regionPageRows"
+                :key="row.region"
+                :class="{ 'is-total': row.region === '合计' }"
+              >
+                <td><strong class="report-row-label">{{ row.region }}</strong></td>
+                <td class="report-number">{{ row.people }}</td>
+                <td class="report-number">{{ row.visits }}</td>
+                <td class="report-number">{{ row.duration.toFixed(2) }}</td>
+                <td class="report-number">{{ row.distance.toFixed(2) }}</td>
+                <td class="report-number">{{ row.issues }}</td>
+                <td class="report-number">{{ row.resolved }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="data-list-footer">
+          <span>统计周期：{{ startDate }} 至 {{ endDate }}</span>
+          <TablePagination
+            v-model:page="regionPage"
+            :total="allRegionRows.length"
+            :page-size="regionPageSize"
+            label="按地区统计分页"
+          />
+        </footer>
+      </template>
 
       <template v-else-if="activeTab === 'person'">
         <div class="data-list-scroll report-table-scroll">
@@ -470,104 +505,101 @@ onBeforeUnmount(() => {
 
         <footer class="data-list-footer">
           <span>统计周期：{{ startDate }} 至 {{ endDate }}</span>
-          <div class="data-list-pagination">
-            <span class="data-list-page-total">共 {{ filteredPersonRows.length }} 条</span>
-            <button
-              type="button"
-              class="data-list-page-button"
-              :disabled="personPage === 1"
-              aria-label="上一页"
-              @click="goPersonPage(personPage - 1)"
-            >
-              &lt;
-            </button>
-            <button
-              v-for="page in personPageCount"
-              :key="page"
-              type="button"
-              class="data-list-page-button"
-              :class="{ 'is-active': personPage === page }"
-              @click="goPersonPage(page)"
-            >
-              {{ page }}
-            </button>
-            <button
-              type="button"
-              class="data-list-page-button"
-              :disabled="personPage === personPageCount"
-              aria-label="下一页"
-              @click="goPersonPage(personPage + 1)"
-            >
-              &gt;
-            </button>
-          </div>
+          <TablePagination
+            v-model:page="personPage"
+            :total="filteredPersonRows.length"
+            :page-size="personPageSize"
+            label="按人员统计分页"
+          />
         </footer>
       </template>
 
-      <div v-else-if="activeTab === 'waterbody'" class="data-list-scroll report-table-scroll">
-        <table class="data-list-table report-table waterbody-report-table">
-          <thead>
-            <tr>
-              <th class="data-list-index">序号</th>
-              <th>河湖名称</th>
-              <th>所在地区</th>
-              <th>巡河人数</th>
-              <th>巡河次数</th>
-              <th>巡河时长</th>
-              <th>巡河公里</th>
-              <th>问题数</th>
-              <th>已处理问题数</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in filteredWaterbodyRows" :key="row.id">
-              <td class="data-list-index">{{ row.id }}</td>
-              <td><strong class="report-row-label">{{ row.name }}</strong></td>
-              <td><span class="report-region-text">{{ row.region }}</span></td>
-              <td class="report-number">{{ row.people }}</td>
-              <td class="report-number">{{ row.visits }}</td>
-              <td class="report-number">{{ row.duration.toFixed(2) }}</td>
-              <td class="report-number">{{ row.distance.toFixed(2) }}</td>
-              <td class="report-number">{{ row.issues }}</td>
-              <td class="report-number">{{ row.resolved }}</td>
-            </tr>
-            <tr v-if="!filteredWaterbodyRows.length">
-              <td colspan="9" class="data-list-empty">未找到匹配的河湖巡查记录</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template v-else-if="activeTab === 'waterbody'">
+        <div class="data-list-scroll report-table-scroll">
+          <table class="data-list-table report-table waterbody-report-table">
+            <thead>
+              <tr>
+                <th class="data-list-index">序号</th>
+                <th>河湖名称</th>
+                <th>所在地区</th>
+                <th>巡河人数</th>
+                <th>巡河次数</th>
+                <th>巡河时长</th>
+                <th>巡河公里</th>
+                <th>问题数</th>
+                <th>已处理问题数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in waterbodyPageRows" :key="row.id">
+                <td class="data-list-index">{{ row.id }}</td>
+                <td><strong class="report-row-label">{{ row.name }}</strong></td>
+                <td><span class="report-region-text">{{ row.region }}</span></td>
+                <td class="report-number">{{ row.people }}</td>
+                <td class="report-number">{{ row.visits }}</td>
+                <td class="report-number">{{ row.duration.toFixed(2) }}</td>
+                <td class="report-number">{{ row.distance.toFixed(2) }}</td>
+                <td class="report-number">{{ row.issues }}</td>
+                <td class="report-number">{{ row.resolved }}</td>
+              </tr>
+              <tr v-if="!waterbodyPageRows.length">
+                <td colspan="9" class="data-list-empty">未找到匹配的河湖巡查记录</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="data-list-footer">
+          <span>统计周期：{{ startDate }} 至 {{ endDate }}</span>
+          <TablePagination
+            v-model:page="waterbodyPage"
+            :total="filteredWaterbodyRows.length"
+            :page-size="waterbodyPageSize"
+            label="按河湖统计分页"
+          />
+        </footer>
+      </template>
 
-      <div v-else class="data-list-scroll report-table-scroll">
-        <table class="data-list-table report-table level-report-table">
-          <thead>
-            <tr>
-              <th aria-label="河长级别"></th>
-              <th>巡河人数</th>
-              <th>巡河次数</th>
-              <th>巡河时长</th>
-              <th>巡河公里</th>
-              <th>问题数</th>
-              <th>已处理问题数</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in levelReportRows"
-              :key="row.level"
-              :class="{ 'is-total': row.level === '合计' }"
-            >
-              <td><strong class="report-row-label">{{ row.level }}</strong></td>
-              <td class="report-number">{{ row.people }}</td>
-              <td class="report-number">{{ row.visits }}</td>
-              <td class="report-number">{{ row.duration.toFixed(2) }}</td>
-              <td class="report-number">{{ row.distance.toFixed(2) }}</td>
-              <td class="report-number">{{ row.issues }}</td>
-              <td class="report-number">{{ row.resolved }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template v-else>
+        <div class="data-list-scroll report-table-scroll">
+          <table class="data-list-table report-table level-report-table">
+            <thead>
+              <tr>
+                <th aria-label="河长级别"></th>
+                <th>巡河人数</th>
+                <th>巡河次数</th>
+                <th>巡河时长</th>
+                <th>巡河公里</th>
+                <th>问题数</th>
+                <th>已处理问题数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in levelPageRows"
+                :key="row.level"
+                :class="{ 'is-total': row.level === '合计' }"
+              >
+                <td><strong class="report-row-label">{{ row.level }}</strong></td>
+                <td class="report-number">{{ row.people }}</td>
+                <td class="report-number">{{ row.visits }}</td>
+                <td class="report-number">{{ row.duration.toFixed(2) }}</td>
+                <td class="report-number">{{ row.distance.toFixed(2) }}</td>
+                <td class="report-number">{{ row.issues }}</td>
+                <td class="report-number">{{ row.resolved }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="data-list-footer">
+          <span>统计周期：{{ startDate }} 至 {{ endDate }}</span>
+          <TablePagination
+            v-model:page="levelPage"
+            :total="allLevelRows.length"
+            :page-size="levelPageSize"
+            label="按河长级别统计分页"
+          />
+        </footer>
+      </template>
     </article>
 
     <div v-if="toastText" class="report-toast" role="status">{{ toastText }}</div>

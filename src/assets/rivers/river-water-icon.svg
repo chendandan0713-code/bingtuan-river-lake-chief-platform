@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" role="img" aria-label="River icon">
+  <defs>
+    <linearGradient id="river-bg" x1="12" y1="8" x2="108" y2="72" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#eaf7f8"/>
+      <stop offset="1" stop-color="#d8edf1"/>
+    </linearGradient>
+    <linearGradient id="river-water" x1="19" y1="29" x2="101" y2="51" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1788a2"/>
+      <stop offset="1" stop-color="#075c75"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="80" rx="14" fill="url(#river-bg)"/>
+  <path d="M-8 23C17 16 33 17 48 27C66 39 83 42 128 30V54C88 66 65 61 45 47C29 36 14 36-8 44Z" fill="#ffffff" opacity=".72"/>
+  <path d="M-5 59C19 54 33 55 48 64C67 75 88 75 125 61" fill="none" stroke="#b9d9df" stroke-width="3" stroke-linecap="round"/>
+  <path d="M-7 50C18 43 34 44 52 55C70 66 88 68 127 54" fill="none" stroke="url(#river-water)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M-5 48C18 41 35 43 51 53C70 65 89 66 125 53" fill="none" stroke="#70c4d2" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>
+  <circle cx="30" cy="24" r="4" fill="#0d7188" opacity=".8"/>
+  <circle cx="91" cy="20" r="3" fill="#3c9bac" opacity=".65"/>
+</svg>

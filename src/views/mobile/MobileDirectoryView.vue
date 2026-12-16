@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ChevronRightIcon,
   CloseIcon,
   DataBaseIcon,
   EarthIcon,
+  FlagIcon,
   MapIcon,
   SearchIcon,
 } from 'tdesign-icons-vue-next'
 import MobilePageHeader from '@/components/MobilePageHeader.vue'
+import MobilePublicSignSheet, {
+  type MobilePublicSignForm,
+  type MobilePublicSignTarget,
+} from '@/components/MobilePublicSignSheet.vue'
 import {
   lakeEntries,
   reservoirEntries,
@@ -37,8 +42,8 @@ const riverSectionCount = riverEntries.reduce(
 )
 
 const tabs: Array<{ key: DirectoryType; label: string; count: number }> = [
-  { key: '河流', label: '河流', count: riverSectionCount },
-  { key: '湖泊', label: '湖泊', count: lakeEntries.length },
+  { key: '河流', label: '河流（段）', count: riverSectionCount },
+  { key: '湖泊', label: '湖泊（片）', count: lakeEntries.length },
   { key: '水库', label: '水库', count: reservoirEntries.length },
 ]
 
@@ -46,6 +51,12 @@ const activeType = ref<DirectoryType>('河流')
 const keyword = ref('')
 const selectedItem = ref<DirectoryItem | null>(null)
 const visibleCount = ref(20)
+const publicSignOpen = ref(false)
+const publicSignTarget = ref<MobilePublicSignTarget | null>(null)
+const publicSignRecords = reactive<Record<string, MobilePublicSignForm>>({})
+const configuredSignKeys = ref(new Set<string>())
+const notice = ref('')
+let noticeTimer: number | undefined
 
 const directoryItems = computed<DirectoryItem[]>(() => {
   if (activeType.value === '河流') {
@@ -133,6 +144,9 @@ const filteredItems = computed(() => {
 
 const displayedItems = computed(() => filteredItems.value.slice(0, visibleCount.value))
 const hasMore = computed(() => filteredItems.value.length > displayedItems.value.length)
+const administrativeDivisions = computed(() =>
+  directoryItems.value.map((item) => item.division),
+)
 
 const selectType = (type: DirectoryType) => {
   activeType.value = type
@@ -145,8 +159,44 @@ const levelClass = (level: string) => {
   return 'is-company'
 }
 
+const signKey = (item: Pick<DirectoryItem, 'id' | 'type'>) =>
+  `${item.type}:${item.id}`
+
+const isSignConfigured = (item: Pick<DirectoryItem, 'id' | 'type'>) =>
+  configuredSignKeys.value.has(signKey(item))
+
+const openPublicSign = (item: DirectoryItem) => {
+  publicSignTarget.value = item
+  publicSignOpen.value = true
+}
+
+const closePublicSign = () => {
+  publicSignOpen.value = false
+}
+
+const savePublicSign = (value: MobilePublicSignForm) => {
+  if (!publicSignTarget.value) return
+  const key = signKey(publicSignTarget.value)
+  publicSignRecords[key] = value
+  configuredSignKeys.value = new Set([...configuredSignKeys.value, key])
+  publicSignOpen.value = false
+  showNotice('公示牌设置已保存')
+}
+
+const showNotice = (message: string) => {
+  notice.value = message
+  if (noticeTimer) window.clearTimeout(noticeTimer)
+  noticeTimer = window.setTimeout(() => {
+    notice.value = ''
+  }, 1800)
+}
+
 watch([activeType, keyword], () => {
   visibleCount.value = 20
+})
+
+onBeforeUnmount(() => {
+  if (noticeTimer) window.clearTimeout(noticeTimer)
 })
 </script>
 
@@ -227,6 +277,17 @@ watch([activeType, keyword], () => {
             </span>
             <ChevronRightIcon />
           </button>
+          <div class="directory-card-actions">
+            <span v-if="isSignConfigured(item)">已设置公示牌</span>
+            <button
+              type="button"
+              :class="isSignConfigured(item) ? 'is-configured' : 'is-unconfigured'"
+              @click="openPublicSign(item)"
+            >
+              <FlagIcon />
+              {{ isSignConfigured(item) ? '修改公示牌' : '公示牌设置' }}
+            </button>
+          </div>
         </article>
       </div>
 
@@ -293,6 +354,23 @@ watch([activeType, keyword], () => {
           </button>
         </section>
       </div>
+    </Transition>
+
+    <MobilePublicSignSheet
+      :open="publicSignOpen"
+      :target="publicSignTarget"
+      :initial-value="
+        publicSignTarget
+          ? publicSignRecords[signKey(publicSignTarget)] ?? null
+          : null
+      "
+      :administrative-divisions="administrativeDivisions"
+      @close="closePublicSign"
+      @save="savePublicSign"
+    />
+
+    <Transition name="mobile-toast">
+      <div v-if="notice" class="mobile-toast">{{ notice }}</div>
     </Transition>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   AddIcon,
@@ -21,6 +21,8 @@ import {
   VideoIcon,
 } from 'tdesign-icons-vue-next'
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
+import TablePagination from '@/components/TablePagination.vue'
+import { useTablePagination } from '@/composables/useTablePagination'
 import { chiefEntries, type ChiefEntry } from '@/data/platform'
 import {
   BINGTUAN_CORPS,
@@ -38,11 +40,11 @@ type MetricTone = 'teal' | 'green' | 'amber' | 'red'
 type MetricIcon = 'chart' | 'check' | 'task' | 'issue'
 type PlanTaskType = '日常检查' | '定期检查' | '专项检查'
 type PatrolFrequency = '每天' | '每周' | '每10天' | '每半个月' | '每月' | '每季度' | '每半年' | '每年'
-type PlanStatus = '执行中' | '待执行' | '已生效' | '草稿'
+type PlanStatus = '执行中' | '已完成' | '生效中' | '草稿'
 type WorkOrderStatus = '已执行' | '待执行'
 type WorkOrderFilter = '全部' | WorkOrderStatus
 type ProblemCategory = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
-type IssueStatus = '待确认' | '确认是问题' | '确认不是问题'
+type IssueStatus = '待提交' | '待确认' | '确认是问题' | '确认不是问题'
 
 interface MetricCard {
   label: string
@@ -62,16 +64,35 @@ interface PatrolSituationMetric {
   icon: 'task' | 'chart' | 'check' | 'user'
 }
 
-interface RegionPatrolChild {
-  name: string
-  value: number
-}
-
 interface RegionPatrolStat {
   name: string
+  path: string[]
   value: number
+  peopleCount: number
+  duration: number
+  distance: number
   color: string
-  children: RegionPatrolChild[]
+  children: RegionPatrolStat[]
+}
+
+type PatrolAnalyticsStatus = '待执行' | '执行中' | '已完成' | '已逾期'
+type PatrolAnalyticsMethod =
+  | '日常工单'
+  | '自主巡河(湖)'
+  | '临时工单(紧急突发情况)'
+  | '其他工单'
+
+interface PatrolStatsWorkOrder {
+  id: string
+  name: string
+  target: string
+  division: string
+  executor: string
+  patrolMethod: PatrolAnalyticsMethod
+  patrolTime: string
+  duration: number
+  distance: number
+  status: PatrolAnalyticsStatus
 }
 
 interface PatrolPersonRank {
@@ -151,6 +172,16 @@ interface SelectedDetail {
   riverName: string
   description: string
   attachments?: IssueAttachment[]
+}
+
+interface IssueForm {
+  name: string
+  category: ProblemCategory
+  target: string
+  reporter: string
+  foundAt: string
+  severity: PatrolIssue['severity']
+  description: string
 }
 
 interface PlanDraft {
@@ -333,33 +364,55 @@ const getScheduledStatus = (scheduledDate: string): WorkOrderStatus => {
   return parseDate(scheduledDate) < todayStart ? '已执行' : '待执行'
 }
 
+const resolvePlanStatus = (
+  workOrders: PatrolWorkOrder[],
+  emptyStatus: PlanStatus = '生效中',
+): PlanStatus => {
+  if (!workOrders.length) return emptyStatus
+  const executedCount = workOrders.filter((order) => order.status === '已执行').length
+  if (executedCount === workOrders.length) return '已完成'
+  if (executedCount === 0) return '生效中'
+  return '执行中'
+}
+
 const buildPlanWorkOrders = (
   planId: string,
   draft: PlanDraft,
   chiefs: ChiefEntry[],
+  statusMode: 'scheduled' | 'pending' = 'scheduled',
 ) => {
   const scheduleDates = generateScheduleDates(draft.startDate, draft.endDate, draft.frequency)
   return scheduleDates.flatMap((scheduledDate, dateIndex) =>
     chiefs.map((chief, chiefIndex) => ({
-      id: `XH-${planId.replace('JH-', '')}-${String(dateIndex + 1).padStart(2, '0')}-${String(chiefIndex + 1).padStart(2, '0')}`,
+      id: `XH-${planId.replace('JH-', '')}-${scheduledDate.replaceAll('-', '')}-${String(chiefIndex + 1).padStart(2, '0')}`,
       planId,
       name: `${draft.name}（${chief.name}·第 ${dateIndex + 1} 次）`,
       type: draft.type,
       chiefName: chief.name,
       target: chief.managedSections,
       scheduledDate,
-      status: getScheduledStatus(scheduledDate),
+      status:
+        statusMode === 'pending'
+          ? '待执行'
+          : getScheduledStatus(scheduledDate),
     })),
   )
 }
 
-const createPlanFromDraft = (draft: PlanDraft): PatrolPlan => {
+const createPlanFromDraft = (
+  draft: PlanDraft,
+  statusMode: 'scheduled' | 'pending' = 'scheduled',
+): PatrolPlan => {
   const selectedChiefs = draft.chiefIds
     .map((chiefId) => chiefEntries.find((entry) => entry.id === chiefId))
     .filter((chief): chief is ChiefEntry => Boolean(chief))
   const chiefs = selectedChiefs.length ? selectedChiefs : [chiefEntries[0]]
   const target = Array.from(new Set(chiefs.map((chief) => chief.managedSections))).join('、')
   const owner = Array.from(new Set(chiefs.map((chief) => chief.region))).join('、')
+  const workOrders =
+    draft.status === '草稿'
+      ? []
+      : buildPlanWorkOrders(draft.id, draft, chiefs, statusMode)
   return {
     id: draft.id,
     name: draft.name,
@@ -371,14 +424,14 @@ const createPlanFromDraft = (draft: PlanDraft): PatrolPlan => {
     startDate: draft.startDate,
     endDate: draft.endDate,
     frequency: draft.frequency,
-    status: draft.status,
+    status:
+      draft.status === '草稿'
+        ? '草稿'
+        : resolvePlanStatus(workOrders),
     description: draft.description,
     createdBy: draft.createdBy,
     createdAt: draft.createdAt,
-    workOrders:
-      draft.status === '草稿'
-        ? []
-        : buildPlanWorkOrders(draft.id, draft, chiefs),
+    workOrders,
   }
 }
 
@@ -399,8 +452,21 @@ const chiefDraftIds = ref<string[]>([])
 const deletingPlan = ref<PatrolPlan | null>(null)
 const workOrderPlan = ref<PatrolPlan | null>(null)
 const workOrderStatusFilter = ref<WorkOrderFilter>('全部')
+const issueEditorOpen = ref(false)
+const editingIssueId = ref('')
+const issueEditorError = ref('')
 const toastText = ref('')
 let toastTimer: number | undefined
+
+const issueForm = reactive<IssueForm>({
+  name: '',
+  category: '其他',
+  target: '',
+  reporter: '',
+  foundAt: '',
+  severity: '一般',
+  description: '',
+})
 
 const createPlanForm = (): PlanForm => ({
   name: '',
@@ -463,7 +529,7 @@ const metricsByModule: Record<PatrolModule, MetricCard[]> = {
   plans: [
     { label: '计划总数', value: '12', unit: '项', note: '覆盖 5 个师', tone: 'teal', icon: 'task' },
     { label: '执行中', value: '4', unit: '项', note: '本月进行中', tone: 'amber', icon: 'chart' },
-    { label: '已生效', value: '8', unit: '项', note: '持续执行中', tone: 'green', icon: 'check' },
+    { label: '生效中', value: '8', unit: '项', note: '持续执行中', tone: 'green', icon: 'check' },
     { label: '河湖覆盖率', value: '76', unit: '%', note: '重点河湖 38 个', tone: 'teal', icon: 'issue' },
   ],
   issues: [
@@ -475,38 +541,282 @@ const metricsByModule: Record<PatrolModule, MetricCard[]> = {
 }
 
 
-const patrolSituationMetrics: PatrolSituationMetric[] = [
+const statsPatrolWorkOrders: PatrolStatsWorkOrder[] = [
   {
-    label: '日常工单次数',
-    value: '126',
-    unit: '次',
-    note: '计划生成工单累计执行次数',
-    tone: 'blue',
-    icon: 'task',
+    id: 'XH-2026-021',
+    name: '玛纳斯河冬季岸线巡查',
+    target: '玛纳斯河 / 石河子段',
+    division: '第八师 / 143团 / 3连',
+    executor: '陈志远',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-15 08:35',
+    duration: 1.2,
+    distance: 4.8,
+    status: '已完成',
   },
   {
-    label: '自主巡河（湖）次数',
-    value: '68',
-    unit: '次',
-    note: '河湖长主动上报巡河记录',
-    tone: 'orange',
-    icon: 'chart',
+    id: 'XH-2026-020',
+    name: '塔里木河阿拉尔段日常巡河',
+    target: '塔里木河干流 / 阿拉尔段',
+    division: '第一师 / 12团 / 8连',
+    executor: '李建军',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-15 09:10',
+    duration: 1.25,
+    distance: 3.9,
+    status: '执行中',
   },
   {
-    label: '已开展巡河（湖）数量',
-    value: '42',
-    unit: '处',
-    note: '覆盖重点河段、湖片与水库',
-    tone: 'violet',
-    icon: 'check',
+    id: 'XH-2026-019',
+    name: '孔雀河岸线问题复核',
+    target: '孔雀河 / 库尔勒垦区段',
+    division: '第二师 / 29团 / 5连',
+    executor: '王海涛',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-15 10:00',
+    duration: 1.5,
+    distance: 5.2,
+    status: '已完成',
   },
   {
-    label: '参与巡河（湖）人员',
-    value: '96',
-    unit: '人',
-    note: '各级河湖长及巡河员',
-    tone: 'rose',
-    icon: 'user',
+    id: 'XH-2026-018',
+    name: '艾比湖东岸冰情巡查',
+    target: '艾比湖 / 东岸重点段',
+    division: '第五师 / 90团 / 1连',
+    executor: '张晓明',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-15 11:20',
+    duration: 0.7,
+    distance: 2.4,
+    status: '执行中',
+  },
+  {
+    id: 'XH-2026-017',
+    name: '五家渠市滨河岸线巡查',
+    target: '头屯河 / 五家渠市段',
+    division: '第六师 / 102团 / 4连',
+    executor: '马晓燕',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-14 14:10',
+    duration: 1,
+    distance: 3.1,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-016',
+    name: '乌伦古湖冬季水环境巡查',
+    target: '乌伦古湖 / 主体',
+    division: '第十师 / 188团 / 2连',
+    executor: '赵刚',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '2026-12-14 15:00',
+    duration: 1.08,
+    distance: 1.6,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-015',
+    name: '金沟河支渠闸口巡查',
+    target: '金沟河支渠 / 安集海段',
+    division: '第八师 / 142团 / 6连',
+    executor: '周立强',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-13 09:20',
+    duration: 1.17,
+    distance: 4.1,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-014',
+    name: '塔里木河源头段岸线巡查',
+    target: '塔里木河 / 1团段',
+    division: '第一师 / 1团 / 1连',
+    executor: '王丽',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-13 13:35',
+    duration: 0.8,
+    distance: 2.8,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-013',
+    name: '台特玛湖岸线环境巡查',
+    target: '台特玛湖 / 22团段',
+    division: '第二师 / 22团 / 11连',
+    executor: '阿依古丽',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-12 10:05',
+    duration: 0.9,
+    distance: 3.5,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-012',
+    name: '双河市生态岸线巡查',
+    target: '博尔塔拉河 / 双河市段',
+    division: '第五师 / 81团 / 2连',
+    executor: '孙丽',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-12 16:15',
+    duration: 1.1,
+    distance: 3,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-011',
+    name: '玛纳斯河灌区渠首巡查',
+    target: '玛纳斯河 / 144团段',
+    division: '第八师 / 144团 / 4连',
+    executor: '何强',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '2026-12-11 11:10',
+    duration: 0.65,
+    distance: 2.2,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-010',
+    name: '猛进水库岸线巡查',
+    target: '猛进水库 / 主坝段',
+    division: '第六师 / 101团 / 2连',
+    executor: '沈睿斌',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-10 09:45',
+    duration: 1.2,
+    distance: 4,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-009',
+    name: '石河子市城区河段巡查',
+    target: '玛纳斯河 / 石河子市城区段',
+    division: '第八师 / 石河子市 / 东城街道',
+    executor: '张玉杰',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-09 10:23',
+    duration: 0.95,
+    distance: 3.7,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-008',
+    name: '乌伦古湖入湖口巡查',
+    target: '乌伦古湖 / 入湖口',
+    division: '第十师 / 188团 / 2连',
+    executor: '张建',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-08 08:50',
+    duration: 0.7,
+    distance: 1.9,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-007',
+    name: '塔里木河阿拉尔灌区巡查',
+    target: '塔里木河 / 阿拉尔灌区段',
+    division: '第一师 / 12团 / 8连',
+    executor: '刘新',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-12-07 13:10',
+    duration: 1.3,
+    distance: 4.4,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-006',
+    name: '金沟河支渠日常巡查',
+    target: '金沟河支渠 / 142团段',
+    division: '第八师 / 142团 / 6连',
+    executor: '周立强',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-06 14:20',
+    duration: 1.05,
+    distance: 3.6,
+    status: '执行中',
+  },
+  {
+    id: 'XH-2026-005',
+    name: '博斯腾湖入湖口生态巡查',
+    target: '博斯腾湖 / 主湖片',
+    division: '第二师 / 27团 / 1连',
+    executor: '王海涛',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '2026-12-05 09:30',
+    duration: 1.4,
+    distance: 4.6,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-004',
+    name: '玛纳斯河月度岸线巡查',
+    target: '玛纳斯河 / 北湖段',
+    division: '第八师 / 143团 / 3连',
+    executor: '陈志远',
+    patrolMethod: '其他工单',
+    patrolTime: '2026-11-28 15:20',
+    duration: 1.15,
+    distance: 4.2,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-003',
+    name: '阿拉尔市生态廊道巡查',
+    target: '塔里木河 / 阿拉尔市段',
+    division: '第一师 / 12团 / 8连',
+    executor: '李建军',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-11-15 10:40',
+    duration: 1.35,
+    distance: 4.7,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-002',
+    name: '双河市秋季岸线巡查',
+    target: '博尔塔拉河 / 双河市段',
+    division: '第五师 / 81团 / 2连',
+    executor: '孙丽',
+    patrolMethod: '自主巡河(湖)',
+    patrolTime: '2026-10-03 09:15',
+    duration: 1,
+    distance: 3.3,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-001',
+    name: '孔雀河秋季巡查',
+    target: '孔雀河 / 库尔勒垦区段',
+    division: '第二师 / 29团 / 5连',
+    executor: '王海涛',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-09-12 14:00',
+    duration: 1.1,
+    distance: 3.8,
+    status: '已完成',
+  },
+  {
+    id: 'XH-2026-022',
+    name: '石河子市冬季岸线临时巡查',
+    target: '玛纳斯河 / 石河子市段',
+    division: '第八师 / 石河子市 / 东城街道',
+    executor: '张玉杰',
+    patrolMethod: '临时工单(紧急突发情况)',
+    patrolTime: '',
+    duration: 0,
+    distance: 0,
+    status: '待执行',
+  },
+  {
+    id: 'XH-2026-023',
+    name: '乌伦古湖冰面设施复核',
+    target: '乌伦古湖 / 西岸',
+    division: '第十师 / 188团 / 2连',
+    executor: '赵刚',
+    patrolMethod: '日常工单',
+    patrolTime: '2026-12-13 16:30',
+    duration: 0.4,
+    distance: 1.1,
+    status: '已逾期',
   },
 ]
 
@@ -536,121 +846,250 @@ const applyStatsRangePreset = (preset: StatsRangePreset) => {
   statsEndDate.value = formatDateValue(end)
 }
 
-const regionPatrolStats: RegionPatrolStat[] = [
+const parseDateTime = (value: string) => new Date(value.replace(' ', 'T'))
+
+const filteredStatsWorkOrders = computed(() => {
+  const start = parseDate(statsStartDate.value)
+  const end = parseDate(statsEndDate.value)
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  ) {
+    return []
+  }
+  const endExclusive = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1)
+  return statsPatrolWorkOrders.filter((order) => {
+    if (!order.patrolTime) return false
+    const patrolDate = parseDateTime(order.patrolTime)
+    return (
+      !Number.isNaN(patrolDate.getTime()) &&
+      patrolDate >= start &&
+      patrolDate < endExclusive
+    )
+  })
+})
+
+const conductedStatsWorkOrders = computed(() =>
+  filteredStatsWorkOrders.value.filter(
+    (order) => order.status === '执行中' || order.status === '已完成',
+  ),
+)
+
+const patrolSituationMetrics = computed<PatrolSituationMetric[]>(() => [
   {
-    name: '第八师',
-    value: 25,
-    color: '#22b8cf',
-    children: [
-      { name: '142团', value: 7 },
-      { name: '143团', value: 6 },
-      { name: '144团', value: 5 },
-      { name: '石河子市', value: 7 },
-    ],
+    label: '日常工单次数',
+    value: String(
+      filteredStatsWorkOrders.value.filter((order) => order.patrolMethod === '日常工单')
+        .length,
+    ),
+    unit: '次',
+    note: '按开始巡河时间筛选工单',
+    tone: 'blue',
+    icon: 'task',
   },
   {
-    name: '第一师',
-    value: 47,
-    color: '#51cf66',
-    children: [
-      { name: '1团', value: 12 },
-      { name: '12团', value: 9 },
-      { name: '阿拉尔市', value: 14 },
-      { name: '塔里木灌区', value: 12 },
-    ],
+    label: '自主巡河（湖）次数',
+    value: String(
+      filteredStatsWorkOrders.value.filter(
+        (order) => order.patrolMethod === '自主巡河(湖)',
+      ).length,
+    ),
+    unit: '次',
+    note: '自主巡河工单按开始时间统计',
+    tone: 'orange',
+    icon: 'chart',
   },
   {
-    name: '第二师',
-    value: 39,
-    color: '#4dabf7',
-    children: [
-      { name: '22团', value: 11 },
-      { name: '27团', value: 9 },
-      { name: '29团', value: 10 },
-      { name: '36团', value: 9 },
-    ],
+    label: '已开展巡河（湖）数量',
+    value: String(conductedStatsWorkOrders.value.length),
+    unit: '次',
+    note: '执行中、已完成工单',
+    tone: 'violet',
+    icon: 'check',
   },
   {
-    name: '第五师',
-    value: 31,
-    color: '#ffa94d',
-    children: [
-      { name: '81团', value: 8 },
-      { name: '90团', value: 9 },
-      { name: '双河市', value: 14 },
-    ],
+    label: '参与巡河（湖）人员',
+    value: String(
+      new Set(conductedStatsWorkOrders.value.map((order) => order.executor)).size,
+    ),
+    unit: '人',
+    note: '参与人员按去重统计',
+    tone: 'rose',
+    icon: 'user',
   },
-  {
-    name: '第六师',
-    value: 24,
-    color: '#ff6b6b',
-    children: [
-      { name: '101团', value: 7 },
-      { name: '102团', value: 6 },
-      { name: '五家渠市', value: 11 },
-    ],
-  },
-  {
-    name: '兵团直属',
-    value: 28,
-    color: '#9775fa',
-    children: [
-      { name: '兵团河湖长办', value: 12 },
-      { name: '直属管理单位', value: 16 },
-    ],
-  },
+])
+
+const regionPatrolPalette = [
+  '#22b8cf',
+  '#51cf66',
+  '#4dabf7',
+  '#ffa94d',
+  '#ff6b6b',
+  '#9775fa',
+  '#20c997',
+  '#f783ac',
 ]
 
-const selectedPatrolRegionName = ref(regionPatrolStats[0].name)
+const buildRegionPatrolStats = (
+  orders: PatrolStatsWorkOrder[],
+  parentPath: string[] = [],
+  inheritedColor = '',
+): RegionPatrolStat[] => {
+  const depth = parentPath.length
+  const groups = new Map<string, PatrolStatsWorkOrder[]>()
+
+  orders.forEach((order) => {
+    const path = order.division.split(' / ').map((item) => item.trim())
+    const segment = path[depth]
+    if (!segment) return
+    const current = groups.get(segment) ?? []
+    current.push(order)
+    groups.set(segment, current)
+  })
+
+  return Array.from(groups.entries())
+    .map(([name, childOrders], index) => {
+      const path = [...parentPath, name]
+      const color =
+        inheritedColor || regionPatrolPalette[index % regionPatrolPalette.length]
+      const hasChildren = childOrders.some(
+        (order) => order.division.split(' / ').length > path.length,
+      )
+      return {
+        name,
+        path,
+        value: childOrders.length,
+        peopleCount: new Set(childOrders.map((order) => order.executor)).size,
+        duration: childOrders.reduce((total, order) => total + order.duration, 0),
+        distance: childOrders.reduce((total, order) => total + order.distance, 0),
+        color,
+        children: hasChildren
+          ? buildRegionPatrolStats(childOrders, path, color)
+          : [],
+      }
+    })
+    .sort((left, right) => right.value - left.value)
+}
+
+const regionPatrolStats = computed(() =>
+  buildRegionPatrolStats(conductedStatsWorkOrders.value),
+)
+const selectedPatrolRegionPath = ref<string[]>(['第八师'])
+const regionDetail = ref<RegionPatrolStat | null>(null)
+
+const findPatrolRegionByPath = (
+  regions: RegionPatrolStat[],
+  path: string[],
+): RegionPatrolStat | undefined => {
+  if (!path.length) return undefined
+  for (const region of regions) {
+    if (region.path.join('/') === path.join('/')) return region
+    const matchedChild = findPatrolRegionByPath(region.children, path)
+    if (matchedChild) return matchedChild
+  }
+  return undefined
+}
+
 const patrolRegionTotal = computed(() =>
-  regionPatrolStats.reduce((total, region) => total + region.value, 0),
+  regionPatrolStats.value.reduce((total, region) => total + region.value, 0),
 )
-const selectedPatrolRegion = computed(
-  () =>
-    regionPatrolStats.find((region) => region.name === selectedPatrolRegionName.value) ??
-    regionPatrolStats[0],
+const selectedPatrolRegion = computed<RegionPatrolStat | undefined>(() => {
+  const matched = findPatrolRegionByPath(
+    regionPatrolStats.value,
+    selectedPatrolRegionPath.value,
+  )
+  return matched ?? regionPatrolStats.value[0]
+})
+const selectedPatrolRegionChildren = computed(
+  () => selectedPatrolRegion.value?.children ?? [],
 )
-const selectedPatrolRegionChildren = computed(() => selectedPatrolRegion.value.children)
 const selectedPatrolRegionMax = computed(() =>
   Math.max(...selectedPatrolRegionChildren.value.map((child) => child.value), 1),
 )
-const patrolRegionDonutStyle = computed(() => {
-  let start = 0
+const patrolRegionDonutSegments = computed(() => {
+  let offset = 0
   const total = patrolRegionTotal.value || 1
-  const segments = regionPatrolStats.map((region) => {
-    const end = start + (region.value / total) * 360
-    const segment = `${region.color} ${start.toFixed(2)}deg ${end.toFixed(2)}deg`
-    start = end
+  return regionPatrolStats.value.map((region) => {
+    const percent = (region.value / total) * 100
+    const segment = {
+      ...region,
+      percent,
+      offset,
+    }
+    offset += percent
     return segment
   })
-  return { background: `conic-gradient(${segments.join(', ')})` }
 })
 
-const patrolPersonRanking: PatrolPersonRank[] = [
-  { name: '陈志远', division: '兵团直属', value: 24 },
-  { name: '李建军', division: '第一师', value: 22 },
-  { name: '王海涛', division: '第二师', value: 19 },
-  { name: '赵刚', division: '第八师', value: 17 },
-  { name: '周立强', division: '第五师', value: 16 },
-  { name: '张晓明', division: '第六师', value: 14 },
-  { name: '沈睿斌', division: '第四师', value: 13 },
-  { name: '张玉杰', division: '第四师', value: 11 },
-  { name: '张建', division: '第四师', value: 10 },
-  { name: '马晓东', division: '第八师', value: 9 },
-]
+const selectPatrolRegion = (region: RegionPatrolStat) => {
+  selectedPatrolRegionPath.value = [...region.path]
+  regionDetail.value = region
+}
 
-const issueCategoryStats: IssueCategoryStat[] = [
-  { label: '乱占', value: 4, color: '#ff6b6b' },
-  { label: '乱堆', value: 5, color: '#ffa94d' },
-  { label: '乱建', value: 3, color: '#4dabf7' },
-  { label: '乱采', value: 4, color: '#51cf66' },
-  { label: '其他', value: 2, color: '#9775fa' },
-]
-const issueCategoryTotal = computed(() =>
-  issueCategoryStats.reduce((total, category) => total + category.value, 0),
+const drillIntoPatrolRegion = (region: RegionPatrolStat) => {
+  selectedPatrolRegionPath.value = [...region.path]
+  regionDetail.value = region
+}
+
+const goToParentPatrolRegion = () => {
+  if (selectedPatrolRegionPath.value.length <= 1) return
+  selectedPatrolRegionPath.value = selectedPatrolRegionPath.value.slice(0, -1)
+}
+
+const closeRegionDetail = () => {
+  regionDetail.value = null
+}
+
+const patrolPersonRanking = computed<PatrolPersonRank[]>(() => {
+  const people = new Map<string, PatrolPersonRank>()
+  conductedStatsWorkOrders.value.forEach((order) => {
+    const current = people.get(order.executor)
+    if (current) {
+      current.value += 1
+      return
+    }
+    const division = order.division.split(' / ').slice(0, 2).join(' / ')
+    people.set(order.executor, {
+      name: order.executor,
+      division,
+      value: 1,
+    })
+  })
+  return Array.from(people.values())
+    .sort((left, right) => right.value - left.value)
+    .slice(0, 10)
+})
+const patrolPersonRankingMax = computed(() =>
+  Math.max(...patrolPersonRanking.value.map((person) => person.value), 1),
 )
+
+const issueCategoryColors: Record<ProblemCategory, string> = {
+  乱占: '#ff6b6b',
+  乱采: '#51cf66',
+  乱堆: '#ffa94d',
+  乱建: '#4dabf7',
+  其他: '#9775fa',
+}
+const issueCategoryStats = computed<IssueCategoryStat[]>(() =>
+  issueCategories.map((label) => ({
+    label,
+    value: issues.value.filter((issue) => issue.category === label).length,
+    color: issueCategoryColors[label],
+  })),
+)
+const issueCategoryTotal = computed(() => issues.value.length)
 const issueCategoryMax = computed(() =>
-  Math.max(...issueCategoryStats.map((category) => category.value), 1),
+  Math.max(...issueCategoryStats.value.map((category) => category.value), 1),
+)
+const issueConfirmedTotal = computed(
+  () => issues.value.filter((issue) => issue.status === '确认是问题').length,
+)
+const issuePendingTotal = computed(
+  () => issues.value.filter((issue) => issue.status === '待确认').length,
+)
+const issueExcludedTotal = computed(
+  () => issues.value.filter((issue) => issue.status === '确认不是问题').length,
 )
 
 const completionPersonSeeds = [
@@ -742,7 +1181,7 @@ const initialPlanDrafts: PlanDraft[] = [
     startDate: '2026-12-01',
     endDate: '2026-12-31',
     frequency: '每周',
-    status: '已生效',
+    status: '生效中',
     description: '检查入湖口水域、岸线及生态保护设施，核验前期问题整改保持情况。',
     createdBy: '陈志远',
     createdAt: '2026-11-26 16:40',
@@ -768,7 +1207,7 @@ const initialPlanDrafts: PlanDraft[] = [
     startDate: '2026-12-05',
     endDate: '2026-12-25',
     frequency: '每月',
-    status: '待执行',
+    status: '生效中',
     description: '复核岸线垃圾、违规堆放和水域秩序问题，完成后上传整改前后照片。',
     createdBy: '王海涛',
     createdAt: '2026-11-24 14:10',
@@ -781,7 +1220,7 @@ const initialPlanDrafts: PlanDraft[] = [
     startDate: '2026-12-01',
     endDate: '2027-02-28',
     frequency: '每周',
-    status: '已生效',
+    status: '生效中',
     description: '巡查近岸结冰、安全警示和人员活动情况，异常情况及时上报。',
     createdBy: '张晓明',
     createdAt: '2026-11-23 11:30',
@@ -801,7 +1240,9 @@ const initialPlanDrafts: PlanDraft[] = [
   },
 ]
 
-const plans = ref<PatrolPlan[]>(initialPlanDrafts.map(createPlanFromDraft))
+const plans = ref<PatrolPlan[]>(
+  initialPlanDrafts.map((draft) => createPlanFromDraft(draft)),
+)
 
 const planMetrics = computed<MetricCard[]>(() => {
   const workOrders = plans.value.flatMap((plan) => plan.workOrders)
@@ -841,9 +1282,52 @@ const planMetrics = computed<MetricCard[]>(() => {
   ]
 })
 
-const metrics = computed(() =>
-  module.value === 'plans' ? planMetrics.value : metricsByModule[module.value],
-)
+const statsPlanMetrics = computed<MetricCard[]>(() => {
+  const currentMonth = formatDateValue(new Date()).slice(0, 7)
+  const monthlyWorkOrders = plans.value.flatMap((plan) =>
+    plan.workOrders.filter((workOrder) =>
+      workOrder.scheduledDate.startsWith(currentMonth),
+    ),
+  )
+  const completedCount = monthlyWorkOrders.filter(
+    (workOrder) => workOrder.status === '已执行',
+  ).length
+  const completionRate = monthlyWorkOrders.length
+    ? (completedCount / monthlyWorkOrders.length) * 100
+    : 0
+  return [
+    {
+      label: '本月计划',
+      value: String(monthlyWorkOrders.length),
+      unit: '项',
+      note: '巡河计划下发工单数',
+      tone: 'teal',
+      icon: 'task',
+    },
+    {
+      label: '已完成',
+      value: String(completedCount),
+      unit: '项',
+      note: '计划工单已完成数',
+      tone: 'green',
+      icon: 'check',
+    },
+    {
+      label: '计划完成率',
+      value: completionRate.toFixed(1),
+      unit: '%',
+      note: '已完成 / 本月计划',
+      tone: 'teal',
+      icon: 'chart',
+    },
+  ]
+})
+
+const metrics = computed(() => {
+  if (module.value === 'plans') return planMetrics.value
+  if (module.value === 'stats') return statsPlanMetrics.value
+  return metricsByModule[module.value]
+})
 
 const issues = ref<PatrolIssue[]>([
   {
@@ -909,7 +1393,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '赵刚',
     foundAt: '2026-12-06 09:26',
     severity: '紧急',
-    status: '待确认',
+    status: '待提交',
     description: '闸口侧墙存在渗水痕迹，尚需判断是否为结构性渗漏，待管理单位现场复核。',
   },
 ])
@@ -936,6 +1420,13 @@ const filteredPlans = computed(() => {
     return matchesKeyword && matchesStatus
   })
 })
+
+const planPageSize = 6
+const {
+  page: planPage,
+  pageRows: planPageRows,
+  resetPage: resetPlanPage,
+} = useTablePagination(filteredPlans, planPageSize)
 
 const selectedPlanChiefs = computed(() =>
   planForm.value.chiefIds
@@ -978,14 +1469,52 @@ const previewScheduleDates = computed(() =>
   ),
 )
 
-const previewExecutedCount = computed(
-  () =>
-    previewScheduleDates.value.filter((scheduledDate) => getScheduledStatus(scheduledDate) === '已执行')
-      .length * selectedPlanChiefs.value.length,
+const editingPlan = computed(
+  () => plans.value.find((plan) => plan.id === editingPlanId.value),
+)
+
+const editingPlanHasExecutedWorkOrders = computed(() =>
+  Boolean(editingPlan.value?.workOrders.some((order) => order.status === '已执行')),
+)
+
+const previewPreservedWorkOrders = computed(() => {
+  if (!editingPlan.value || !editingPlanHasExecutedWorkOrders.value) return []
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return editingPlan.value.workOrders.filter(
+    (order) =>
+      order.status === '已执行' ||
+      parseDate(order.scheduledDate) <= todayStart,
+  )
+})
+
+const previewEditableScheduleDates = computed(() => {
+  if (!editingPlanHasExecutedWorkOrders.value) return previewScheduleDates.value
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return previewScheduleDates.value.filter(
+    (scheduledDate) => parseDate(scheduledDate) > todayStart,
+  )
+})
+
+const previewGeneratedWorkOrderCount = computed(
+  () => previewEditableScheduleDates.value.length * selectedPlanChiefs.value.length,
 )
 
 const previewWorkOrderCount = computed(
-  () => previewScheduleDates.value.length * selectedPlanChiefs.value.length,
+  () => previewPreservedWorkOrders.value.length + previewGeneratedWorkOrderCount.value,
+)
+
+const previewPreservedExecutedCount = computed(
+  () =>
+    previewPreservedWorkOrders.value.filter((order) => order.status === '已执行')
+      .length,
+)
+
+const previewPendingWorkOrderCount = computed(
+  () =>
+    previewPreservedWorkOrders.value.filter((order) => order.status === '待执行')
+      .length + previewGeneratedWorkOrderCount.value,
 )
 
 const nextPlanId = computed(() => {
@@ -1004,18 +1533,17 @@ const visibleWorkOrders = computed(() => {
   )
 })
 
+const workOrderPageSize = 8
+const {
+  page: workOrderPage,
+  pageRows: workOrderPageRows,
+  resetPage: resetWorkOrderPage,
+} = useTablePagination(visibleWorkOrders, workOrderPageSize)
+
 const planWorkOrderCount = (plan: PatrolPlan, status: WorkOrderFilter = '全部') =>
   status === '全部'
     ? plan.workOrders.length
     : plan.workOrders.filter((workOrder) => workOrder.status === status).length
-
-const planStatusFromDates = (startDate: string, endDate: string): PlanStatus => {
-  const today = new Date()
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  if (parseDate(startDate) > todayStart) return '待执行'
-  if (parseDate(endDate) < todayStart) return '已生效'
-  return '执行中'
-}
 
 const formatCreatedAt = () => {
   const now = new Date()
@@ -1090,10 +1618,11 @@ const requestDeletePlan = (plan: PatrolPlan) => {
 
 const confirmDeletePlan = () => {
   if (!deletingPlan.value) return
+  const deletedWorkOrderCount = deletingPlan.value.workOrders.length
   plans.value = plans.value.filter((plan) => plan.id !== deletingPlan.value?.id)
   const deletedName = deletingPlan.value.name
   deletingPlan.value = null
-  showToast(`计划“${deletedName}”已删除`)
+  showToast(`计划“${deletedName}”及 ${deletedWorkOrderCount} 个关联工单已删除`)
 }
 
 const submitPlan = () => {
@@ -1130,18 +1659,43 @@ const submitPlan = () => {
     startDate: planForm.value.startDate,
     endDate: planForm.value.endDate,
     frequency: planForm.value.frequency,
-    status: planStatusFromDates(planForm.value.startDate, planForm.value.endDate),
+    status: '生效中',
     description: planForm.value.description.trim() || '按计划开展巡河（湖）检查，发现问题及时登记处置。',
     createdBy: existingPlan?.createdBy ?? currentUserName,
     createdAt: existingPlan?.createdAt ?? formatCreatedAt(),
   }
-  const plan = createPlanFromDraft(draft)
+  const rebuiltPlan = createPlanFromDraft(draft, 'pending')
+  let plan = rebuiltPlan
+  let adjustedFutureCount = rebuiltPlan.workOrders.length
   if (existingPlan) {
+    if (editingPlanHasExecutedWorkOrders.value) {
+      const now = new Date()
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      const preservedWorkOrders = existingPlan.workOrders.filter(
+        (order) =>
+          order.status === '已执行' ||
+          parseDate(order.scheduledDate) <= todayStart,
+      )
+      const futureWorkOrders = rebuiltPlan.workOrders.filter(
+        (order) => parseDate(order.scheduledDate) > todayStart,
+      )
+      const mergedWorkOrders = [...preservedWorkOrders, ...futureWorkOrders]
+      adjustedFutureCount = futureWorkOrders.length
+      plan = {
+        ...rebuiltPlan,
+        workOrders: mergedWorkOrders,
+        status: resolvePlanStatus(mergedWorkOrders),
+      }
+    }
     plans.value = plans.value.map((item) => (item.id === plan.id ? plan : item))
-    showToast(`计划已更新，重新生成 ${plan.workOrders.length} 个工单`)
+    showToast(
+      editingPlanHasExecutedWorkOrders.value
+        ? `计划已更新，保留已发生工单并调整 ${adjustedFutureCount} 个未来工单`
+        : `计划已更新，重新生成 ${plan.workOrders.length} 个待执行工单`,
+    )
   } else {
     plans.value = [plan, ...plans.value]
-    showToast(`计划已创建，自动生成 ${plan.workOrders.length} 个工单`)
+    showToast(`计划已创建，自动生成 ${plan.workOrders.length} 个待执行工单`)
   }
   closePlanCreator()
 }
@@ -1149,6 +1703,12 @@ const submitPlan = () => {
 const openWorkOrders = (plan: PatrolPlan, status: WorkOrderFilter = '全部') => {
   workOrderPlan.value = plan
   workOrderStatusFilter.value = status
+  resetWorkOrderPage()
+}
+
+const selectWorkOrderFilter = (filter: WorkOrderFilter) => {
+  workOrderStatusFilter.value = filter
+  resetWorkOrderPage()
 }
 
 const filteredIssues = computed(() => {
@@ -1167,6 +1727,13 @@ const filteredIssues = computed(() => {
     return matchesKeyword && matchesStatus && matchesCategory
   })
 })
+
+const issuePageSize = 5
+const {
+  page: issuePage,
+  pageRows: issuePageRows,
+  resetPage: resetIssuePage,
+} = useTablePagination(filteredIssues, issuePageSize)
 
 const completionQuarterLabels = ['第一季度', '第二季度', '第三季度', '第四季度']
 const completionFilteredRecords = computed(() =>
@@ -1280,6 +1847,13 @@ const completionStatRows = computed<CompletionStatRow[]>(() => {
   ]
 })
 
+const completionPageSize = 10
+const {
+  page: completionPage,
+  pageRows: completionPageRows,
+  resetPage: resetCompletionPage,
+} = useTablePagination(completionStatRows, completionPageSize)
+
 const completionFilteredPeopleCount = computed(
   () => new Set(completionFilteredRecords.value.map((record) => record.person)).size,
 )
@@ -1293,6 +1867,7 @@ const applyCompletionFilters = () => {
     regiment: completionDivisionFilter.value.regiment,
     company: completionDivisionFilter.value.company,
   }
+  resetCompletionPage()
 }
 
 const resetCompletionFilters = () => {
@@ -1304,10 +1879,14 @@ const resetCompletionFilters = () => {
 }
 
 const statusTone = (status: string) => {
-  if (['已完成', '已执行', '已办结', '已生效', '已闭环', '确认不是问题'].includes(status)) {
+  if (
+    ['已完成', '已执行', '已办结', '生效中', '已闭环', '确认不是问题'].includes(
+      status,
+    )
+  ) {
     return 'good'
   }
-  if (['待执行', '待确认', '草稿'].includes(status)) return 'warn'
+  if (['待提交', '待执行', '待确认', '草稿'].includes(status)) return 'warn'
   if (['已逾期', '逾期办结', '紧急', '确认是问题'].includes(status)) return 'danger'
   if (['执行中', '较重'].includes(status)) return 'active'
   return 'neutral'
@@ -1317,6 +1896,8 @@ const applyFilters = () => {
   appliedSearchText.value = searchText.value.trim()
   appliedStatusFilter.value = statusFilter.value
   appliedCategoryFilter.value = categoryFilter.value
+  resetPlanPage()
+  resetIssuePage()
 }
 
 const resetFilters = () => {
@@ -1340,6 +1921,48 @@ const openIssue = (issue: PatrolIssue) => {
     description: issue.description,
     attachments: issue.attachments ?? [],
   }
+}
+
+const openIssueEditor = (issue: PatrolIssue) => {
+  if (issue.status !== '待提交') return
+  editingIssueId.value = issue.id
+  issueForm.name = issue.name
+  issueForm.category = issue.category
+  issueForm.target = issue.target
+  issueForm.reporter = issue.reporter
+  issueForm.foundAt = issue.foundAt
+  issueForm.severity = issue.severity
+  issueForm.description = issue.description
+  issueEditorError.value = ''
+  issueEditorOpen.value = true
+}
+
+const closeIssueEditor = () => {
+  issueEditorOpen.value = false
+  editingIssueId.value = ''
+  issueEditorError.value = ''
+}
+
+const saveIssueEditor = () => {
+  const issue = issues.value.find((item) => item.id === editingIssueId.value)
+  if (!issue) return
+  if (!issueForm.name.trim() || !issueForm.target.trim() || !issueForm.reporter.trim()) {
+    issueEditorError.value = '请完整填写问题名称、所在河湖和上报人员'
+    return
+  }
+  if (!issueForm.foundAt.trim()) {
+    issueEditorError.value = '请填写发现时间'
+    return
+  }
+  issue.name = issueForm.name.trim()
+  issue.category = issueForm.category
+  issue.target = issueForm.target.trim()
+  issue.reporter = issueForm.reporter.trim()
+  issue.foundAt = issueForm.foundAt.trim()
+  issue.severity = issueForm.severity
+  issue.description = issueForm.description.trim()
+  closeIssueEditor()
+  showToast(`问题“${issue.name}”已保存`)
 }
 
 const updateIssueStatus = (status: IssueStatus) => {
@@ -1469,12 +2092,25 @@ onBeforeUnmount(() => {
           </header>
           <div class="region-analysis-body">
             <div class="region-overview">
-              <div
-                class="region-donut"
-                :style="patrolRegionDonutStyle"
-                role="img"
-                :aria-label="`本月巡河湖总次数 ${patrolRegionTotal}`"
-              >
+              <div class="region-donut" role="img" :aria-label="`巡河湖总次数 ${patrolRegionTotal}`">
+                <svg class="region-donut-ring" viewBox="0 0 42 42" aria-hidden="true">
+                  <circle
+                    v-for="region in patrolRegionDonutSegments"
+                    :key="region.name"
+                    class="region-donut-segment"
+                    :class="{ active: selectedPatrolRegion?.name === region.name }"
+                    cx="21"
+                    cy="21"
+                    r="15.9155"
+                    pathLength="100"
+                    :stroke="region.color"
+                    :stroke-dasharray="`${region.percent} ${100 - region.percent}`"
+                    :stroke-dashoffset="-region.offset"
+                    @click="selectPatrolRegion(region)"
+                  >
+                    <title>{{ region.name }}：{{ region.value }} 次</title>
+                  </circle>
+                </svg>
                 <div>
                   <strong>{{ patrolRegionTotal }}</strong>
                   <span>巡河湖总次数</span>
@@ -1485,9 +2121,9 @@ onBeforeUnmount(() => {
                   v-for="region in regionPatrolStats"
                   :key="region.name"
                   type="button"
-                  :class="{ active: selectedPatrolRegionName === region.name }"
-                  :aria-pressed="selectedPatrolRegionName === region.name"
-                  @click="selectedPatrolRegionName = region.name"
+                  :class="{ active: selectedPatrolRegion?.name === region.name }"
+                  :aria-pressed="selectedPatrolRegion?.name === region.name"
+                  @click="selectPatrolRegion(region)"
                 >
                   <i :style="{ backgroundColor: region.color }"></i>
                   <span>{{ region.name }}</span>
@@ -1499,30 +2135,84 @@ onBeforeUnmount(() => {
             <div class="region-drilldown">
               <div class="region-drilldown-head">
                 <div>
-                  <strong>{{ selectedPatrolRegion.name }}下级行政区划</strong>
+                  <button
+                    v-if="selectedPatrolRegionPath.length > 1"
+                    type="button"
+                    class="region-back-button"
+                    @click="goToParentPatrolRegion"
+                  >
+                    返回上级
+                  </button>
+                  <strong>{{ selectedPatrolRegion?.name ?? '行政区划' }}下级行政区划</strong>
+                  <small>{{ selectedPatrolRegionPath.join(' / ') }}</small>
                 </div>
-                <span>{{ selectedPatrolRegion.value }} 次</span>
+                <span>{{ selectedPatrolRegion?.value ?? 0 }} 次</span>
               </div>
               <div class="region-column-chart">
                 <div
                   v-for="child in selectedPatrolRegionChildren"
                   :key="child.name"
                   class="region-column"
+                  role="button"
+                  tabindex="0"
+                  @click="drillIntoPatrolRegion(child)"
+                  @keydown.enter="drillIntoPatrolRegion(child)"
+                  @keydown.space.prevent="drillIntoPatrolRegion(child)"
                 >
                   <strong>{{ child.value }}</strong>
                   <div class="region-column-track">
                     <span
                       :style="{
                         height: `${(child.value / selectedPatrolRegionMax) * 100}%`,
-                        background: selectedPatrolRegion.color,
+                        background: child.color || selectedPatrolRegion?.color,
                       }"
                     ></span>
                   </div>
                   <small>{{ child.name }}</small>
                 </div>
+                <div v-if="!selectedPatrolRegionChildren.length" class="region-empty">
+                  当前行政区划已是末级
+                </div>
               </div>
             </div>
           </div>
+          <Teleport to="body">
+            <div
+              v-if="regionDetail"
+              class="region-detail-overlay"
+              @click.self="closeRegionDetail"
+            >
+              <section class="region-detail-popover" role="dialog" aria-modal="true">
+                <header>
+                  <div>
+                    <small>行政区划巡河统计</small>
+                    <strong>{{ regionDetail.path.join(' / ') }}</strong>
+                  </div>
+                  <button type="button" aria-label="关闭行政区划浮窗" @click="closeRegionDetail">
+                    <CloseIcon />
+                  </button>
+                </header>
+                <div class="region-detail-grid">
+                  <div>
+                    <span>巡河次数</span>
+                    <strong>{{ regionDetail.value }}<i>次</i></strong>
+                  </div>
+                  <div>
+                    <span>巡河人数</span>
+                    <strong>{{ regionDetail.peopleCount }}<i>人</i></strong>
+                  </div>
+                  <div>
+                    <span>巡河时长</span>
+                    <strong>{{ regionDetail.duration.toFixed(1) }}<i>h</i></strong>
+                  </div>
+                  <div>
+                    <span>巡河距离</span>
+                    <strong>{{ regionDetail.distance.toFixed(1) }}<i>km</i></strong>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </Teleport>
         </article>
 
         <article class="ops-panel plan-summary-panel stats-metric-embed">
@@ -1531,7 +2221,7 @@ onBeforeUnmount(() => {
               <strong>计划情况</strong>
             </div>
           </header>
-          <div class="metric-grid combined-metric-card">
+          <div class="metric-grid combined-metric-card plan-metrics-grid">
             <article
               v-for="metric in metrics"
               :key="metric.label"
@@ -1579,8 +2269,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <footer class="issue-category-foot">
-            <span>确认问题 <strong>5</strong> 项</span>
-            <span>待属地核实 <strong>3</strong> 项</span>
+            <span>确认问题 <strong>{{ issueConfirmedTotal }}</strong> 项</span>
+            <span>待属地核实 <strong>{{ issuePendingTotal }}</strong> 项</span>
+            <span>核实排除 <strong>{{ issueExcludedTotal }}</strong> 项</span>
           </footer>
         </article>
 
@@ -1604,9 +2295,12 @@ onBeforeUnmount(() => {
               <small>{{ person.division }}</small>
             </div>
             <span class="person-rank-bar">
-              <i :style="{ width: `${(person.value / patrolPersonRanking[0].value) * 100}%` }"></i>
+              <i :style="{ width: `${(person.value / patrolPersonRankingMax) * 100}%` }"></i>
             </span>
             <strong class="person-rank-count">{{ person.value }}<small>次</small></strong>
+          </div>
+          <div v-if="!patrolPersonRanking.length" class="person-rank-empty">
+            当前时间范围内暂无巡河人员数据
           </div>
         </div>
       </article>
@@ -1698,14 +2392,22 @@ onBeforeUnmount(() => {
             </thead>
             <tbody>
               <tr
-                v-for="(row, index) in completionStatRows"
+                v-for="(row, index) in completionPageRows"
                 :key="row.id"
                 :class="{
                   'is-total': row.level === '合计',
                   'is-corps': row.level === '兵团',
                 }"
               >
-                <td><span class="rank-number">{{ String(index + 1).padStart(2, '0') }}</span></td>
+                <td>
+                  <span class="rank-number">
+                    {{
+                      String(
+                        (completionPage - 1) * completionPageSize + index + 1,
+                      ).padStart(2, '0')
+                    }}
+                  </span>
+                </td>
                 <td>
                   <span
                     class="completion-level-tag"
@@ -1726,13 +2428,18 @@ onBeforeUnmount(() => {
 
         <footer class="completion-report-foot">
           <span>统计口径：按巡查责任人季度完成情况汇总，已完成与未完成人数合计为应巡人数。</span>
-          <span>数据更新时间：2026-12-11 16:40</span>
+          <TablePagination
+            v-model:page="completionPage"
+            :total="completionStatRows.length"
+            :page-size="completionPageSize"
+            label="巡河湖情况分页"
+          />
         </footer>
       </article>
     </template>
 
     <article v-else-if="module === 'plans'" class="ops-panel">
-      <div class="list-toolbar">
+      <div class="list-toolbar plan-list-toolbar">
         <div class="list-title">
           <span><CalendarIcon /></span>
           <div>
@@ -1751,8 +2458,8 @@ onBeforeUnmount(() => {
           <select v-model="statusFilter" aria-label="按计划状态筛选">
             <option>全部状态</option>
             <option>执行中</option>
-            <option>待执行</option>
-            <option>已生效</option>
+            <option>生效中</option>
+            <option>已完成</option>
             <option>草稿</option>
           </select>
           <button type="button" class="query-action" @click="applyFilters">查询</button>
@@ -1778,12 +2485,21 @@ onBeforeUnmount(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(plan, index) in filteredPlans" :key="plan.id">
-              <td class="index-cell">{{ String(index + 1).padStart(2, '0') }}</td>
+            <tr v-for="(plan, index) in planPageRows" :key="plan.id">
+              <td class="index-cell">
+                {{ String((planPage - 1) * planPageSize + index + 1).padStart(2, '0') }}
+              </td>
               <td><span class="mono">{{ plan.id }}</span></td>
               <td>
                 <span class="plan-name-copy">
-                  <strong>{{ plan.name }}</strong>
+                  <button
+                    type="button"
+                    class="plan-name-link"
+                    title="查看该计划生成的工单及执行情况"
+                    @click="openWorkOrders(plan, '全部')"
+                  >
+                    {{ plan.name }}
+                  </button>
                 </span>
               </td>
               <td><span class="task-type-tag">{{ plan.type }}</span></td>
@@ -1845,7 +2561,12 @@ onBeforeUnmount(() => {
       </div>
       <footer class="list-footer">
         <span>工单生成规则：按巡河（湖）频率和日期范围自动排期</span>
-        <span>计划创建后自动生成工单并跟踪执行状态</span>
+        <TablePagination
+          v-model:page="planPage"
+          :total="filteredPlans.length"
+          :page-size="planPageSize"
+          label="巡河湖计划分页"
+        />
       </footer>
     </article>
 
@@ -1868,6 +2589,7 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="statusFilter" aria-label="按问题状态筛选">
             <option>全部状态</option>
+            <option>待提交</option>
             <option>待确认</option>
             <option>确认是问题</option>
             <option>确认不是问题</option>
@@ -1893,12 +2615,22 @@ onBeforeUnmount(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(issue, index) in filteredIssues" :key="issue.id">
-              <td class="index-cell">{{ String(index + 1).padStart(2, '0') }}</td>
+            <tr v-for="(issue, index) in issuePageRows" :key="issue.id">
+              <td class="index-cell">
+                {{ String((issuePage - 1) * issuePageSize + index + 1).padStart(2, '0') }}
+              </td>
               <td><span class="mono">{{ issue.issueNo }}</span></td>
               <td><span class="mono">{{ issue.workOrderNo }}</span></td>
               <td>
-                <button type="button" class="table-link" @click="openIssue(issue)">
+                <button
+                  type="button"
+                  class="table-link"
+                  @click="
+                    issue.status === '待提交'
+                      ? openIssueEditor(issue)
+                      : openIssue(issue)
+                  "
+                >
                   {{ issue.name }}
                 </button>
               </td>
@@ -1912,9 +2644,22 @@ onBeforeUnmount(() => {
                 </span>
               </td>
               <td>
-                <button type="button" class="row-action" @click="openIssue(issue)">
+                <button
+                  v-if="issue.status === '待提交'"
+                  type="button"
+                  class="row-action"
+                  @click="openIssueEditor(issue)"
+                >
+                  <Edit1Icon />
+                  编辑
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="row-action"
+                  @click="openIssue(issue)"
+                >
                   查看
-                  <ChevronRightIcon />
                 </button>
               </td>
             </tr>
@@ -1926,7 +2671,12 @@ onBeforeUnmount(() => {
       </div>
       <footer class="list-footer">
         <span>确认流程：登记 / 待确认 / 确认结果 / 归档</span>
-        <span>数据更新时间：2026-12-09 14:20</span>
+        <TablePagination
+          v-model:page="issuePage"
+          :total="filteredIssues.length"
+          :page-size="issuePageSize"
+          label="巡河湖问题分页"
+        />
       </footer>
     </article>
 
@@ -1993,7 +2743,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <label class="plan-field full-field">
+          <label class="plan-field full-field plan-date-range-field">
             <span>巡河（湖）日期范围 <b>*</b></span>
             <div class="date-range-inputs">
               <input v-model="planForm.startDate" type="date" />
@@ -2034,10 +2784,17 @@ onBeforeUnmount(() => {
           <div class="generation-preview full-field">
             <div class="generation-icon"><TaskIcon /></div>
             <div>
-              <strong>预计自动生成 {{ previewWorkOrderCount }} 个工单</strong>
-              <span>
-                已执行 {{ previewExecutedCount }} 个 · 待执行
-                {{ previewWorkOrderCount - previewExecutedCount }} 个
+              <strong>
+                {{ editingPlanHasExecutedWorkOrders ? '预计调整未来' : '预计自动生成' }}
+                {{ previewGeneratedWorkOrderCount }} 个工单
+              </strong>
+              <span v-if="editingPlanHasExecutedWorkOrders">
+                保留已发生工单 {{ previewPreservedWorkOrders.length }} 个（已执行
+                {{ previewPreservedExecutedCount }} 个） · 保存后待执行
+                {{ previewPendingWorkOrderCount }} 个
+              </span>
+              <span v-else>
+                保存后全部为待执行 · 共 {{ previewWorkOrderCount }} 个工单
               </span>
             </div>
             <span class="generation-rule">
@@ -2207,7 +2964,7 @@ onBeforeUnmount(() => {
               :key="filter"
               type="button"
               :class="{ active: workOrderStatusFilter === filter }"
-              @click="workOrderStatusFilter = filter"
+              @click="selectWorkOrderFilter(filter)"
             >
               {{ filter }}
               <strong>{{ planWorkOrderCount(workOrderPlan, filter) }}</strong>
@@ -2230,8 +2987,14 @@ onBeforeUnmount(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(workOrder, index) in visibleWorkOrders" :key="workOrder.id">
-                <td class="index-cell">{{ String(index + 1).padStart(2, '0') }}</td>
+              <tr v-for="(workOrder, index) in workOrderPageRows" :key="workOrder.id">
+                <td class="index-cell">
+                  {{
+                    String(
+                      (workOrderPage - 1) * workOrderPageSize + index + 1,
+                    ).padStart(2, '0')
+                  }}
+                </td>
                 <td><span class="mono">{{ workOrder.id }}</span></td>
                 <td><strong class="table-primary">{{ workOrder.name }}</strong></td>
                 <td><span class="task-type-tag">{{ workOrder.type }}</span></td>
@@ -2252,8 +3015,96 @@ onBeforeUnmount(() => {
 
         <footer class="detail-foot">
           <span><CalendarIcon />工单按计划频率与日期范围自动生成</span>
-          <button type="button" class="secondary-action" @click="workOrderPlan = null">关闭</button>
+          <div class="work-order-foot-actions">
+            <TablePagination
+              v-model:page="workOrderPage"
+              :total="visibleWorkOrders.length"
+              :page-size="workOrderPageSize"
+              label="计划工单分页"
+            />
+            <button type="button" class="secondary-action" @click="workOrderPlan = null">关闭</button>
+          </div>
         </footer>
+      </div>
+    </div>
+
+    <div v-if="issueEditorOpen" class="dialog-backdrop" @click.self="closeIssueEditor">
+      <div
+        class="detail-dialog plan-dialog issue-editor-dialog app-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="编辑巡河湖问题"
+      >
+        <header class="detail-head">
+          <div>
+            <span>待提交问题</span>
+            <h2>编辑问题</h2>
+          </div>
+          <button type="button" aria-label="关闭" @click="closeIssueEditor">
+            <CloseIcon />
+          </button>
+        </header>
+
+        <form class="plan-form issue-editor-form" @submit.prevent="saveIssueEditor">
+          <label class="plan-field full-field">
+            <span>问题名称 <b>*</b></span>
+            <input v-model="issueForm.name" type="text" placeholder="请输入问题名称" />
+          </label>
+
+          <label class="plan-field">
+            <span>问题类型</span>
+            <select v-model="issueForm.category">
+              <option v-for="category in issueCategories" :key="category">{{ category }}</option>
+            </select>
+          </label>
+
+          <label class="plan-field">
+            <span>严重程度</span>
+            <select v-model="issueForm.severity">
+              <option>一般</option>
+              <option>较重</option>
+              <option>紧急</option>
+            </select>
+          </label>
+
+          <label class="plan-field full-field">
+            <span>所在河湖 <b>*</b></span>
+            <input v-model="issueForm.target" type="text" placeholder="请输入所在河湖及河段" />
+          </label>
+
+          <label class="plan-field">
+            <span>上报人员 <b>*</b></span>
+            <input v-model="issueForm.reporter" type="text" placeholder="请输入上报人员" />
+          </label>
+
+          <label class="plan-field">
+            <span>发现时间 <b>*</b></span>
+            <input v-model="issueForm.foundAt" type="text" placeholder="YYYY-MM-DD HH:mm" />
+          </label>
+
+          <label class="plan-field full-field">
+            <span>问题描述</span>
+            <textarea
+              v-model="issueForm.description"
+              rows="4"
+              placeholder="请填写现场情况、问题位置和拟处置建议"
+            ></textarea>
+          </label>
+
+          <p v-if="issueEditorError" class="plan-form-error">
+            {{ issueEditorError }}
+          </p>
+
+          <footer class="plan-form-foot full-field">
+            <button type="button" class="secondary-action" @click="closeIssueEditor">
+              取消
+            </button>
+            <button type="submit" class="primary-action">
+              <CheckCircleIcon />
+              保存
+            </button>
+          </footer>
+        </form>
       </div>
     </div>
 
@@ -3158,6 +4009,11 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.stats-metric-embed .plan-metrics-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(78px, 1fr);
+}
+
 .patrol-analysis-grid {
   grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.7fr);
 }
@@ -3179,6 +4035,7 @@ onBeforeUnmount(() => {
 }
 
 .region-donut {
+  position: relative;
   display: grid;
   flex: 0 0 142px;
   width: 142px;
@@ -3188,7 +4045,32 @@ onBeforeUnmount(() => {
   box-shadow: inset 0 0 0 1px rgba(23, 53, 61, 0.06);
 }
 
+.region-donut-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.region-donut-segment {
+  fill: none;
+  stroke-width: 5.6;
+  cursor: pointer;
+  transition:
+    opacity 160ms ease,
+    stroke-width 160ms ease;
+}
+
+.region-donut-segment:hover,
+.region-donut-segment.active {
+  stroke-width: 7;
+}
+
 .region-donut > div {
+  position: relative;
+  z-index: 1;
   display: flex;
   width: 92px;
   height: 92px;
@@ -3214,9 +4096,11 @@ onBeforeUnmount(() => {
 
 .region-legend {
   display: grid;
+  max-height: 146px;
   width: 100%;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px 7px;
+  overflow-y: auto;
 }
 
 .region-legend button {
@@ -3287,6 +4171,22 @@ onBeforeUnmount(() => {
   gap: 2px;
 }
 
+.region-back-button {
+  align-self: flex-start;
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  color: var(--water-primary);
+  background: transparent;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.region-back-button:hover {
+  text-decoration: underline;
+}
+
 .region-drilldown-head strong {
   color: #2c4851;
   font-size: 13px;
@@ -3328,6 +4228,17 @@ onBeforeUnmount(() => {
   align-items: end;
   justify-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  outline-offset: 3px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.region-column:hover .region-column-track,
+.region-column:focus-visible .region-column-track {
+  background: #e3eef1;
 }
 
 .region-column > strong {
@@ -3360,6 +4271,122 @@ onBeforeUnmount(() => {
   line-height: 1.35;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.region-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: #8a999e;
+  font-size: 11px;
+}
+
+.region-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 42, 50, 0.28);
+}
+
+.region-detail-popover {
+  width: min(390px, calc(100vw - 32px));
+  overflow: hidden;
+  border: 1px solid #c7dde2;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 22px 60px rgba(16, 49, 59, 0.2);
+}
+
+.region-detail-popover header {
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #dce9ec;
+  background: #f5fafb;
+}
+
+.region-detail-popover header > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.region-detail-popover header small {
+  color: #7b8c92;
+  font-size: 10px;
+}
+
+.region-detail-popover header strong {
+  overflow: hidden;
+  color: #1f3d46;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.region-detail-popover header button {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #cadcdf;
+  border-radius: 4px;
+  color: #60747a;
+  background: #fff;
+  cursor: pointer;
+}
+
+.region-detail-popover header button:hover {
+  color: var(--water-primary);
+  border-color: #8abec8;
+}
+
+.region-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px;
+}
+
+.region-detail-grid > div {
+  display: flex;
+  min-height: 82px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid #e1ebee;
+  border-radius: 4px;
+  background: #fbfdfd;
+}
+
+.region-detail-grid span {
+  color: #71848a;
+  font-size: 11px;
+}
+
+.region-detail-grid strong {
+  color: #155f73;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.region-detail-grid i {
+  margin-left: 4px;
+  color: #7c8d93;
+  font-family: "Microsoft YaHei", sans-serif;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
 }
 
 .issue-stats-panel {
@@ -3511,6 +4538,14 @@ onBeforeUnmount(() => {
   font-family: "Microsoft YaHei", sans-serif;
   font-size: 9px;
   font-weight: 500;
+}
+
+.person-rank-empty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  color: #8a999e;
+  font-size: 11px;
+  text-align: center;
 }
 
 .ranking-panel {
@@ -4176,6 +5211,27 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.plan-name-link {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: #29454d;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.plan-name-link:hover {
+  color: var(--water-primary);
+  text-decoration: underline;
+}
+
 .plan-name-copy small,
 .table-stack small {
   color: #87959a;
@@ -4366,6 +5422,7 @@ onBeforeUnmount(() => {
   min-height: 35px;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 0 13px;
   border-top: 1px solid #dce7ea;
@@ -4879,6 +5936,12 @@ onBeforeUnmount(() => {
   gap: 6px;
   color: #839198;
   font-size: 14px;
+}
+
+.work-order-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .issue-decision-actions {
@@ -5828,6 +6891,12 @@ onBeforeUnmount(() => {
   .work-order-dialog {
     width: 100%;
     max-height: calc(100vh - 24px);
+  }
+
+  .work-order-foot-actions {
+    width: 100%;
+    align-items: flex-end;
+    flex-direction: column;
   }
 
   .plan-form {

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" role="img" aria-label="Lake icon">
+  <defs>
+    <linearGradient id="lake-bg" x1="10" y1="5" x2="108" y2="76" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#edf9f7"/>
+      <stop offset="1" stop-color="#d9f0ed"/>
+    </linearGradient>
+    <linearGradient id="lake-water" x1="27" y1="23" x2="93" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#30a8ad"/>
+      <stop offset="1" stop-color="#0c697f"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="80" rx="14" fill="url(#lake-bg)"/>
+  <path d="M24 22C37 11 52 15 59 24C69 11 91 16 98 30C106 45 90 53 79 56C68 60 57 56 49 60C36 66 18 57 18 43C18 34 19 28 24 22Z" fill="#ffffff" opacity=".75"/>
+  <path d="M28 23C39 14 52 18 58 27C69 14 89 20 94 32C100 46 85 51 76 54C66 58 57 54 48 58C36 63 22 55 23 43C23 34 24 28 28 23Z" fill="url(#lake-water)"/>
+  <path d="M36 34C49 30 58 31 69 35C78 38 86 38 94 35" fill="none" stroke="#a8e1e3" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>
+  <path d="M31 43C45 39 56 40 67 44C76 47 85 46 91 43" fill="none" stroke="#7fd0d4" stroke-width="2" stroke-linecap="round" opacity=".72"/>
+  <path d="M27 59C38 64 49 62 58 58C69 53 82 56 96 64" fill="none" stroke="#a7cdd0" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

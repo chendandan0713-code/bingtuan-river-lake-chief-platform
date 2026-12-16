@@ -22,7 +22,7 @@ const baseExpanded = ref(true)
 const patrolExpanded = ref(true)
 const userMenuOpen = ref(false)
 
-const isOverview = computed(() => route.name === 'overview')
+const isOverview = computed(() => route.name === 'overview' || route.name === 'river-detail')
 const isDirectory = computed(() => route.name === 'river-lake-directory')
 const isChiefDirectory = computed(() => route.name === 'chief-directory')
 const isRiverProject = computed(() => route.name === 'river-project')

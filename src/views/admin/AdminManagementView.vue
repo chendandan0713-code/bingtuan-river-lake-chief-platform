@@ -117,6 +117,18 @@ interface AdminModuleConfig {
   editable?: boolean
 }
 
+interface RolePermissionNode {
+  id: string
+  label: string
+  weight: number
+}
+
+interface RolePermissionGroup {
+  id: string
+  label: string
+  children: RolePermissionNode[]
+}
+
 interface ReviewHistoryEntry {
   action: '新增申请' | '审核通过' | '审核驳回'
   operator: string
@@ -185,8 +197,11 @@ interface RiverFormState {
   nameSource: string
   intervalRiverName: string
   alias: string
+  nameNote: string
+  sourceAttachmentName: string
   crossBoundaryType: string
   primaryBasin: string
+  plainRiverNetwork: string
   riverBank: string
   upperRiver: string
   upperRiverCode: string
@@ -234,14 +249,20 @@ interface LakeFormState {
   crossBoundary: string
   crossBoundaryType: string
   alias: string
+  nameNote: string
   nameSource: string
   waterTaste: string
   iceLake: string
   iceType: string
+  inflowRiverName: string
+  inflowRiverCode: string
+  outflowRiverName: string
+  outflowRiverCode: string
   fillingUnit: string
   reviewer: string
   reviewerPhone: string
   note: string
+  attachmentName: string
   images: string[]
 }
 
@@ -316,19 +337,7 @@ interface UserFormState {
   division: string
 }
 
-const USER_LEVEL_OPTIONS = [
-  '省级',
-  '副省级',
-  '地市级',
-  '副地市级',
-  '县级',
-  '副县级',
-  '科级',
-  '副科级',
-  '股级',
-  '副股级',
-  '其他',
-]
+const USER_LEVEL_OPTIONS = ['兵团级', '师级', '团级', '连级']
 const USER_TYPE_OPTIONS = ['总河湖长', '副总河湖长', '河长', '湖长']
 const REVIEW_STATUS_OPTIONS: ReviewStatus[] = [
   '新增待审',
@@ -350,7 +359,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     icon: UserIcon,
     nameKey: 'name',
     codeKey: 'account',
-    searchPlaceholder: '搜索姓名、账号、机构、职务或类型...',
+    searchPlaceholder: '搜索姓名、账号、机构、职务、级别或类型...',
     filters: [
       { key: 'userType', label: '用户类型', options: ['全部类型', ...USER_TYPE_OPTIONS] },
       { key: 'status', label: '账号状态', options: ['全部状态', '启用', '锁定', '停用'] },
@@ -360,6 +369,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'name', label: '用户姓名', kind: 'name', minWidth: 140 },
       { key: 'account', label: '登录账号', kind: 'mono', minWidth: 120 },
       { key: 'organization', label: '所属机构', minWidth: 150 },
+      { key: 'level', label: '级别', minWidth: 92 },
       { key: 'userType', label: '类型', minWidth: 150 },
       { key: 'position', label: '职务', minWidth: 150 },
       { key: 'phone', label: '手机号', minWidth: 120 },
@@ -367,19 +377,19 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'lastLogin', label: '最近登录', kind: 'time', minWidth: 144 },
     ],
     stats: [
-      { label: '用户总数', value: '28', note: '覆盖兵团、师、团三级', tone: 'teal' },
+      { label: '用户总数', value: '28', note: '覆盖兵团、师、团、连四级', tone: 'teal' },
       { label: '启用账号', value: '25', note: '当前可正常登录', tone: 'green' },
       { label: '锁定账号', value: '2', note: '等待管理员解锁', tone: 'amber' },
       { label: '今日登录', value: '11', note: '较昨日增加 3 次', tone: 'blue' },
     ],
     rows: [
-      { id: 'u-001', code: 'BT-U-0001', name: '陈志远', account: 'chenzhiyuan', organization: '兵团河长办', role: '总河湖长', level: '省级', position: '兵团河湖长制办公室主任', userType: '总河湖长', division: '兵团直属', phone: '138****0001', status: '启用', lastLogin: '2026-12-09 16:38', roleBindings: '超级管理员' },
-      { id: 'u-002', code: 'BT-U-0002', name: '李建军', account: 'lijianjun', organization: '第一师河长办', role: '副总河湖长', level: '地市级', position: '第一师河长制办公室主任', userType: '副总河湖长', division: '兵团 / 第一师', phone: '139****2618', status: '启用', lastLogin: '2026-12-09 15:22', roleBindings: '业务管理员' },
-      { id: 'u-003', code: 'BT-U-0003', name: '王海涛', account: 'wanghaitao', organization: '第二师河长办', role: '河长', level: '副地市级', position: '第二师河长制办公室副主任', userType: '河长', division: '兵团 / 第二师', phone: '136****7805', status: '启用', lastLogin: '2026-12-09 14:16', roleBindings: '数据维护员' },
-      { id: 'u-004', code: 'BT-U-0004', name: '张晓明', account: 'zhangxiaoming', organization: '第六师河长办', role: '河长', level: '县级', position: '第六师河湖长制数据负责人', userType: '河长', division: '兵团 / 第六师', phone: '135****4921', status: '锁定', lastLogin: '2026-12-08 18:03', roleBindings: '数据维护员' },
-      { id: 'u-005', code: 'BT-U-0005', name: '周立强', account: 'zhouliqiang', organization: '第八师河长办', role: '湖长', level: '副县级', position: '第八师河湖长制业务负责人', userType: '湖长', division: '兵团 / 第八师', phone: '137****6537', status: '启用', lastLogin: '2026-12-08 17:42', roleBindings: '业务管理员' },
-      { id: 'u-006', code: 'BT-U-0006', name: '赵刚', account: 'zhaogang', organization: '第二师22团', role: '河长', level: '科级', position: '第二师22团河长制工作负责人', userType: '河长', division: '兵团 / 第二师 / 22团', phone: '158****3209', status: '停用', lastLogin: '2026-11-26 09:31', roleBindings: '基层填报员' },
-      { id: 'u-007', code: 'BT-U-0007', name: '马晓燕', account: 'maxiaoyan', organization: '第十师河长办', role: '湖长', level: '副科级', position: '第十师河湖长制数据维护负责人', userType: '湖长', division: '兵团 / 第十师', phone: '186****1076', status: '启用', lastLogin: '2026-12-09 11:05', roleBindings: '数据维护员' },
+      { id: 'u-001', code: 'BT-U-0001', name: '陈志远', account: 'chenzhiyuan', organization: '兵团河长办', role: '总河湖长', level: '兵团级', position: '兵团河湖长制办公室主任', userType: '总河湖长', division: '兵团直属', phone: '138****0001', status: '启用', lastLogin: '2026-12-09 16:38', roleBindings: '超级管理员' },
+      { id: 'u-002', code: 'BT-U-0002', name: '李建军', account: 'lijianjun', organization: '第一师河长办', role: '副总河湖长', level: '师级', position: '第一师河长制办公室主任', userType: '副总河湖长', division: '兵团 / 第一师', phone: '139****2618', status: '启用', lastLogin: '2026-12-09 15:22', roleBindings: '业务管理员' },
+      { id: 'u-003', code: 'BT-U-0003', name: '王海涛', account: 'wanghaitao', organization: '第二师河长办', role: '河长', level: '师级', position: '第二师河长制办公室副主任', userType: '河长', division: '兵团 / 第二师', phone: '136****7805', status: '启用', lastLogin: '2026-12-09 14:16', roleBindings: '数据维护员' },
+      { id: 'u-004', code: 'BT-U-0004', name: '张晓明', account: 'zhangxiaoming', organization: '第六师河长办', role: '河长', level: '师级', position: '第六师河湖长制数据负责人', userType: '河长', division: '兵团 / 第六师', phone: '135****4921', status: '锁定', lastLogin: '2026-12-08 18:03', roleBindings: '数据维护员' },
+      { id: 'u-005', code: 'BT-U-0005', name: '周立强', account: 'zhouliqiang', organization: '第八师河长办', role: '湖长', level: '师级', position: '第八师河湖长制业务负责人', userType: '湖长', division: '兵团 / 第八师', phone: '137****6537', status: '启用', lastLogin: '2026-12-08 17:42', roleBindings: '业务管理员' },
+      { id: 'u-006', code: 'BT-U-0006', name: '赵刚', account: 'zhaogang', organization: '第二师22团', role: '河长', level: '团级', position: '第二师22团河长制工作负责人', userType: '河长', division: '兵团 / 第二师 / 22团', phone: '158****3209', status: '停用', lastLogin: '2026-11-26 09:31', roleBindings: '基层填报员' },
+      { id: 'u-007', code: 'BT-U-0007', name: '马晓燕', account: 'maxiaoyan', organization: '第十师河长办', role: '湖长', level: '连级', position: '第十师河湖长制数据维护负责人', userType: '湖长', division: '兵团 / 第十师', phone: '186****1076', status: '启用', lastLogin: '2026-12-09 11:05', roleBindings: '数据维护员' },
     ],
   },
   roles: {
@@ -588,9 +598,9 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'updateTime', label: '更新时间', kind: 'time', minWidth: 144 },
     ],
     stats: [
-      { label: '菜单节点', value: '31', note: '目录、菜单、按钮合计', tone: 'teal' },
-      { label: '一级目录', value: '3', note: '系统、基础、采砂', tone: 'blue' },
-      { label: '页面菜单', value: '12', note: '当前可访问业务页面', tone: 'green' },
+      { label: '菜单节点', value: '34', note: '目录、菜单、按钮合计', tone: 'teal' },
+      { label: '一级目录', value: '4', note: '系统、基础、采砂、数据监控', tone: 'blue' },
+      { label: '页面菜单', value: '14', note: '当前可访问业务页面', tone: 'green' },
       { label: '禁用节点', value: '2', note: '预留功能暂不展示', tone: 'amber' },
     ],
     rows: [
@@ -600,6 +610,9 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { id: 'm-004', menuName: '日志管理', type: '目录', path: '/admin/system/logs', permission: 'system:log', sort: 5, status: '启用', updateTime: '2026-12-08 10:30' },
       { id: 'm-005', menuName: '登录日志', type: '菜单', path: '/admin/system/login-logs', permission: 'system:login-log:list', sort: 5, status: '启用', updateTime: '2026-12-08 10:32' },
       { id: 'm-006', menuName: '采砂管理', type: '菜单', path: '/admin/sand-mining', permission: 'sand:mining', sort: 3, status: '启用', updateTime: '2026-12-09 09:18' },
+      { id: 'm-007', menuName: '数据监控', type: '目录', path: '/admin/data-monitor', permission: 'monitor', sort: 4, status: '启用', updateTime: '2026-12-15 16:40' },
+      { id: 'm-008', menuName: '监控数据', type: '菜单', path: '/admin/data-monitor/data', permission: 'monitor:data:list', sort: 1, status: '启用', updateTime: '2026-12-15 16:40' },
+      { id: 'm-009', menuName: '站点数据', type: '菜单', path: '/admin/data-monitor/stations', permission: 'monitor:station:list', sort: 2, status: '启用', updateTime: '2026-12-15 16:40' },
     ],
   },
   'water-rivers': {
@@ -892,6 +905,96 @@ const form = reactive({
   status: '启用',
   note: '',
 })
+const ROLE_DATA_SCOPE_OPTIONS = [
+  '全部数据',
+  '本师及下属团连',
+  '授权行政区划',
+  '本人所属团连',
+  '指定河湖',
+]
+const ROLE_PERMISSION_GROUPS: RolePermissionGroup[] = [
+  {
+    id: 'base-info',
+    label: '基础信息',
+    children: [
+      { id: 'water-rivers', label: '河流管理', weight: 6 },
+      { id: 'water-lakes', label: '湖泊管理', weight: 6 },
+      { id: 'river-sections', label: '河段管理', weight: 4 },
+      { id: 'lake-sections', label: '湖片管理', weight: 4 },
+      { id: 'reservoirs', label: '水库管理', weight: 4 },
+      { id: 'reviews', label: '数据审核', weight: 3 },
+    ],
+  },
+  {
+    id: 'sand-mining',
+    label: '采砂管理',
+    children: [{ id: 'sand-mining', label: '采砂管理', weight: 2 }],
+  },
+  {
+    id: 'data-monitor',
+    label: '数据监控',
+    children: [
+      { id: 'monitoring-data', label: '监控数据', weight: 4 },
+      { id: 'monitoring-stations', label: '站点数据', weight: 3 },
+    ],
+  },
+  {
+    id: 'system',
+    label: '系统管理',
+    children: [
+      { id: 'users', label: '用户管理', weight: 3 },
+      { id: 'roles', label: '角色管理', weight: 3 },
+      { id: 'organizations', label: '机构管理', weight: 2 },
+      { id: 'dictionaries', label: '字典管理', weight: 2 },
+      { id: 'logs', label: '日志管理', weight: 1 },
+      { id: 'menus', label: '菜单管理', weight: 1 },
+    ],
+  },
+]
+const ROLE_PERMISSION_SEEDS: Record<string, string[]> = {
+  SUPER_ADMIN: ROLE_PERMISSION_GROUPS.flatMap((group) =>
+    group.children.map((item) => item.id),
+  ),
+  BUSINESS_ADMIN: [
+    'water-rivers',
+    'water-lakes',
+    'river-sections',
+    'lake-sections',
+    'reservoirs',
+    'reviews',
+    'sand-mining',
+    'monitoring-data',
+    'monitoring-stations',
+  ],
+  DATA_EDITOR: [
+    'water-rivers',
+    'water-lakes',
+    'river-sections',
+    'lake-sections',
+    'reservoirs',
+  ],
+  BASE_REPORTER: ['water-rivers', 'river-sections', 'monitoring-stations'],
+  READONLY_AUDITOR: ['reviews', 'sand-mining', 'monitoring-data'],
+  TEMP_COOPERATOR: ['monitoring-stations', 'logs', 'menus'],
+}
+const roleForm = reactive({
+  dataScope: '全部数据',
+})
+const rolePermissionSelection = ref<string[]>([])
+const rolePermissionExpanded = ref<string[]>(
+  ROLE_PERMISSION_GROUPS.map((group) => group.id),
+)
+const rolePermissionWeightById = new Map(
+  ROLE_PERMISSION_GROUPS.flatMap((group) =>
+    group.children.map((item) => [item.id, item.weight] as const),
+  ),
+)
+const rolePermissionCount = computed(() =>
+  rolePermissionSelection.value.reduce(
+    (total, permissionId) => total + (rolePermissionWeightById.get(permissionId) ?? 0),
+    0,
+  ),
+)
 const nextUserCode = () => {
   const maxCode = rows.users.reduce((max, row) => {
     const matched = String(row.code ?? '').match(/(\d+)$/)
@@ -957,8 +1060,11 @@ const createDefaultRiverForm = (): RiverFormState => ({
   nameSource: '标准地名出版物',
   intervalRiverName: '',
   alias: '',
+  nameNote: '',
+  sourceAttachmentName: '',
   crossBoundaryType: '县界内',
   primaryBasin: '',
+  plainRiverNetwork: '否',
   riverBank: '无法确定',
   upperRiver: '',
   upperRiverCode: '',
@@ -1062,14 +1168,20 @@ const createDefaultLakeForm = (): LakeFormState => ({
   crossBoundary: '否',
   crossBoundaryType: '县界内',
   alias: '',
+  nameNote: '',
   nameSource: '标准地名出版物',
   waterTaste: '淡水湖',
   iceLake: '否',
   iceType: '其他',
+  inflowRiverName: '',
+  inflowRiverCode: '',
+  outflowRiverName: '',
+  outflowRiverCode: '',
   fillingUnit: '兵团河湖长制办公室',
   reviewer: '',
   reviewerPhone: '',
   note: '',
+  attachmentName: '',
   images: [riverImageFallback],
 })
 const lakeForm = reactive<LakeFormState>(createDefaultLakeForm())
@@ -1212,28 +1324,6 @@ const administrativeRegionValues = computed(() =>
         .filter(Boolean)
         .join(' / '),
     ),
-  ),
-)
-const publicSignRegionRecords = administrativeRegionRecords
-const publicSignDivisionOptions = computed(() =>
-  uniqueAdministrativeValues(publicSignRegionRecords.value.map((item) => item.division)),
-)
-const publicSignRegimentOptions = computed(() =>
-  uniqueAdministrativeValues(
-    publicSignRegionRecords.value
-      .filter((item) => item.division === publicSignDivision.division)
-      .map((item) => item.regiment),
-  ),
-)
-const publicSignCompanyOptions = computed(() =>
-  uniqueAdministrativeValues(
-    publicSignRegionRecords.value
-      .filter(
-        (item) =>
-          item.division === publicSignDivision.division &&
-          item.regiment === publicSignDivision.regiment,
-      )
-      .map((item) => item.company),
   ),
 )
 const createDefaultPublicSignForm = (): PublicSignFormState => ({
@@ -1483,6 +1573,7 @@ const modalTitle = computed(() => {
 })
 const isReadonly = computed(() => modalMode.value === 'view')
 const isUserEditor = computed(() => moduleKey.value === 'users')
+const isRoleEditor = computed(() => moduleKey.value === 'roles')
 const isRiverSectionEditor = computed(() => moduleKey.value === 'rivers')
 const isRiverLedgerEditor = computed(() => moduleKey.value === 'water-rivers')
 const isLakeSectionEditor = computed(() => moduleKey.value === 'lakes')
@@ -1706,6 +1797,17 @@ const reviewDataLabels: Record<string, string> = {
   level: '管理级别',
   waterSystem: '所在水系',
   primaryBasin: '所属流域',
+  plainRiverNetwork: '平原河网区河流',
+  nameSource: '河流名称来源',
+  intervalRiverName: '区间河流名称',
+  alias: '河流其他名称',
+  nameNote: '河流名称备注',
+  sourceAttachmentName: '源头补给附件',
+  inflowRiverName: '入湖河流名称',
+  inflowRiverCode: '入湖河流编码',
+  outflowRiverName: '出湖河流名称',
+  outflowRiverCode: '出湖河流编码',
+  attachmentName: '湖泊附件',
   length: '长度',
   basinArea: '流域面积',
   chief: '河湖长',
@@ -2096,10 +2198,13 @@ const resetRiverForm = (row?: AdminTableRow) => {
   riverForm.nameSource = String(row.nameSource ?? '标准地名出版物')
   riverForm.intervalRiverName = String(row.intervalRiverName ?? '')
   riverForm.alias = String(row.alias ?? '')
+  riverForm.nameNote = String(row.nameNote ?? '')
+  riverForm.sourceAttachmentName = String(row.sourceAttachmentName ?? '')
   riverForm.primaryBasin = String(
     row.primaryBasin ??
       riverForm.waterSystem.replace(/水系$/u, '流域'),
   )
+  riverForm.plainRiverNetwork = String(row.plainRiverNetwork ?? '否')
   riverForm.riverBank = String(row.riverBank ?? '无法确定')
   riverForm.upperRiver = String(row.upperRiver ?? '')
   riverForm.upperRiverCode = String(row.upperRiverCode ?? '')
@@ -2194,6 +2299,11 @@ const resetLakeForm = (row?: AdminTableRow) => {
   lakeForm.crossBoundary = String(row.crossBoundary ?? lakeForm.crossBoundary)
   lakeForm.crossBoundaryType = String(row.crossBoundaryType ?? lakeForm.crossBoundaryType)
   lakeForm.alias = String(row.alias ?? '')
+  lakeForm.nameNote = String(row.nameNote ?? '')
+  lakeForm.inflowRiverName = String(row.inflowRiverName ?? '')
+  lakeForm.inflowRiverCode = String(row.inflowRiverCode ?? '')
+  lakeForm.outflowRiverName = String(row.outflowRiverName ?? '')
+  lakeForm.outflowRiverCode = String(row.outflowRiverCode ?? '')
   const nameSource = String(row.nameSource ?? '标准地名出版物')
   const normalizedNameSource =
     nameSource === '地方志资料'
@@ -2222,6 +2332,7 @@ const resetLakeForm = (row?: AdminTableRow) => {
   lakeForm.reviewer = String(row.reviewer ?? '')
   lakeForm.reviewerPhone = String(row.reviewerPhone ?? '')
   lakeForm.note = String(row.note ?? '')
+  lakeForm.attachmentName = String(row.attachmentName ?? '')
   lakeForm.currentStatus =
     lakeForm.currentStatus || `${row.name}承担区域调蓄、生态补水和水生境维护功能。`
   lakeForm.images = lakeImageStore[row.id]
@@ -2241,6 +2352,16 @@ const resetLakeForm = (row?: AdminTableRow) => {
   lakeRiverEntries.value = storedEntries
     ? storedEntries.map((entry) => ({ ...entry }))
     : createSeedLakeRiverEntries(row)
+  const seededInflow = lakeRiverEntries.value.find((entry) => entry.type === '入湖')
+  const seededOutflow = lakeRiverEntries.value.find((entry) => entry.type === '出湖')
+  lakeForm.inflowRiverName =
+    lakeForm.inflowRiverName || String(row.inflowRiverName ?? seededInflow?.name ?? '')
+  lakeForm.inflowRiverCode =
+    lakeForm.inflowRiverCode || String(row.inflowRiverCode ?? seededInflow?.code ?? '')
+  lakeForm.outflowRiverName =
+    lakeForm.outflowRiverName || String(row.outflowRiverName ?? seededOutflow?.name ?? '')
+  lakeForm.outflowRiverCode =
+    lakeForm.outflowRiverCode || String(row.outflowRiverCode ?? seededOutflow?.code ?? '')
 }
 
 const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
@@ -2415,6 +2536,58 @@ const resetReservoirForm = (row?: AdminTableRow) => {
     : createSeedLakePoints(row.id)
 }
 
+const resetRoleForm = (row?: AdminTableRow) => {
+  form.name = String(row?.roleName ?? '')
+  form.code = String(row?.roleCode ?? '')
+  form.status = String(row?.status ?? '启用')
+  form.note = String(row?.remark ?? '')
+  roleForm.dataScope = String(row?.dataScope ?? '全部数据')
+  if (row) {
+    const storedPermissions = String(row.permissionKeys ?? '')
+      .split(',')
+      .filter(Boolean)
+    rolePermissionSelection.value =
+      row.permissionProfile === 'custom'
+        ? storedPermissions
+        : [...(ROLE_PERMISSION_SEEDS[String(row.roleCode ?? '')] ?? [])]
+  } else {
+    rolePermissionSelection.value = []
+  }
+  rolePermissionExpanded.value = ROLE_PERMISSION_GROUPS.map((group) => group.id)
+}
+
+const toggleRolePermissionNode = (permissionId: string) => {
+  rolePermissionSelection.value = rolePermissionSelection.value.includes(permissionId)
+    ? rolePermissionSelection.value.filter((item) => item !== permissionId)
+    : [...rolePermissionSelection.value, permissionId]
+}
+
+const isRolePermissionGroupChecked = (group: RolePermissionGroup) =>
+  group.children.every((item) => rolePermissionSelection.value.includes(item.id))
+const isRolePermissionGroupIndeterminate = (group: RolePermissionGroup) => {
+  const selectedCount = group.children.filter((item) =>
+    rolePermissionSelection.value.includes(item.id),
+  ).length
+  return selectedCount > 0 && selectedCount < group.children.length
+}
+const toggleRolePermissionGroup = (group: RolePermissionGroup) => {
+  const groupIds = group.children.map((item) => item.id)
+  if (isRolePermissionGroupChecked(group)) {
+    rolePermissionSelection.value = rolePermissionSelection.value.filter(
+      (item) => !groupIds.includes(item),
+    )
+    return
+  }
+  rolePermissionSelection.value = Array.from(
+    new Set([...rolePermissionSelection.value, ...groupIds]),
+  )
+}
+const toggleRolePermissionExpanded = (groupId: string) => {
+  rolePermissionExpanded.value = rolePermissionExpanded.value.includes(groupId)
+    ? rolePermissionExpanded.value.filter((item) => item !== groupId)
+    : [...rolePermissionExpanded.value, groupId]
+}
+
 const resetUserForm = (row?: AdminTableRow) => {
   Object.assign(userForm, createDefaultUserForm())
   if (row) {
@@ -2445,6 +2618,7 @@ const openCreate = () => {
   form.code = ''
   form.status = '启用'
   form.note = ''
+  if (isRoleEditor.value) resetRoleForm()
   if (isUserEditor.value) resetUserForm()
   if (isRiverEditor.value) resetRiverForm()
   if (isLakeEditor.value) resetLakeForm()
@@ -2462,6 +2636,8 @@ const openRow = (row: AdminTableRow, mode: 'edit' | 'view') => {
   editingId.value = row.id
   if (isUserEditor.value) {
     resetUserForm(row)
+  } else if (isRoleEditor.value) {
+    resetRoleForm(row)
   } else if (isRiverEditor.value) {
     resetRiverForm(row)
   } else if (isLakeEditor.value) {
@@ -2557,14 +2733,8 @@ const syncPublicSignRegion = () => {
     : ''
 }
 
-const handlePublicSignDivisionChange = () => {
-  publicSignDivision.regiment = ''
-  publicSignDivision.company = ''
-  syncPublicSignRegion()
-}
-
-const handlePublicSignRegimentChange = () => {
-  publicSignDivision.company = ''
+const applyPublicSignDivisionSelection = (value: AdministrativeDivision) => {
+  Object.assign(publicSignDivision, value)
   syncPublicSignRegion()
 }
 
@@ -2621,6 +2791,7 @@ const handlePublicSignImageChange = (event: Event) => {
     publicSignForm.image = String(reader.result ?? riverImageFallback)
   }
   reader.readAsDataURL(file)
+  input.value = ''
 }
 
 const validatePublicSign = () => {
@@ -2744,6 +2915,11 @@ const handleRiverImageChange = (event: Event) => {
   reader.readAsDataURL(file)
 }
 
+const handleRiverAttachmentChange = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  riverForm.sourceAttachmentName = input.files?.[0]?.name ?? ''
+}
+
 const saveRiverForm = () => {
   if (!validateRiverBasics()) return
   if (riverPoints.value.length < 2) {
@@ -2813,7 +2989,10 @@ const saveRiverForm = () => {
       nameSource: riverForm.nameSource,
       intervalRiverName: riverForm.intervalRiverName,
       alias: riverForm.alias,
+      nameNote: riverForm.nameNote,
+      sourceAttachmentName: riverForm.sourceAttachmentName,
       primaryBasin: riverForm.primaryBasin,
+      plainRiverNetwork: riverForm.plainRiverNetwork,
       riverBank: riverForm.riverBank,
       upperRiver: riverForm.upperRiver,
       upperRiverCode: riverForm.upperRiverCode,
@@ -2884,7 +3063,10 @@ const saveRiverForm = () => {
       target.nameSource = riverForm.nameSource
       target.intervalRiverName = riverForm.intervalRiverName
       target.alias = riverForm.alias
+      target.nameNote = riverForm.nameNote
+      target.sourceAttachmentName = riverForm.sourceAttachmentName
       target.primaryBasin = riverForm.primaryBasin
+      target.plainRiverNetwork = riverForm.plainRiverNetwork
       target.riverBank = riverForm.riverBank
       target.upperRiver = riverForm.upperRiver
       target.upperRiverCode = riverForm.upperRiverCode
@@ -2988,6 +3170,11 @@ const handleLakeImagesChange = async (event: Event) => {
   input.value = ''
 }
 
+const handleLakeAttachmentChange = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  lakeForm.attachmentName = input.files?.[0]?.name ?? ''
+}
+
 const removeLakeImage = (index: number) => {
   lakeForm.images.splice(index, 1)
   if (!lakeForm.images.length) lakeForm.images.push(riverImageFallback)
@@ -3075,14 +3262,20 @@ const saveLakeForm = () => {
       crossBoundary: lakeForm.crossBoundary,
       crossBoundaryType: lakeForm.crossBoundaryType,
       alias: lakeForm.alias,
+      nameNote: lakeForm.nameNote,
       nameSource: lakeForm.nameSource,
       waterTaste: lakeForm.waterTaste,
       iceLake: lakeForm.iceLake,
       iceType: lakeForm.iceType,
+      inflowRiverName: lakeForm.inflowRiverName,
+      inflowRiverCode: lakeForm.inflowRiverCode,
+      outflowRiverName: lakeForm.outflowRiverName,
+      outflowRiverCode: lakeForm.outflowRiverCode,
       fillingUnit: lakeForm.fillingUnit,
       reviewer: lakeForm.reviewer,
       reviewerPhone: lakeForm.reviewerPhone,
       note: lakeForm.note,
+      attachmentName: lakeForm.attachmentName,
     }
     rows[moduleKey.value].unshift(nextRow)
     lakePlotStore[rowId] = nextPointSnapshot
@@ -3130,14 +3323,20 @@ const saveLakeForm = () => {
       target.crossBoundary = lakeForm.crossBoundary
       target.crossBoundaryType = lakeForm.crossBoundaryType
       target.alias = lakeForm.alias
+      target.nameNote = lakeForm.nameNote
       target.nameSource = lakeForm.nameSource
       target.waterTaste = lakeForm.waterTaste
       target.iceLake = lakeForm.iceLake
       target.iceType = lakeForm.iceType
+      target.inflowRiverName = lakeForm.inflowRiverName
+      target.inflowRiverCode = lakeForm.inflowRiverCode
+      target.outflowRiverName = lakeForm.outflowRiverName
+      target.outflowRiverCode = lakeForm.outflowRiverCode
       target.fillingUnit = lakeForm.fillingUnit
       target.reviewer = lakeForm.reviewer
       target.reviewerPhone = lakeForm.reviewerPhone
       target.note = lakeForm.note
+      target.attachmentName = lakeForm.attachmentName
       const proposedData = snapshotRow(target)
       Object.assign(target, previousData)
       queueReview({
@@ -3489,6 +3688,52 @@ const saveResetPassword = () => {
   resetPasswordOpen.value = false
 }
 
+const saveRoleForm = () => {
+  if (!form.name.trim() || !form.code.trim()) {
+    showToast('请填写角色名称和角色编码')
+    return
+  }
+  if (!rolePermissionSelection.value.length) {
+    showToast('请至少选择一项菜单权限')
+    return
+  }
+
+  const permissionKeys = rolePermissionSelection.value.join(',')
+  const permissionCount = rolePermissionCount.value
+  if (modalMode.value === 'create') {
+    rows.roles.unshift({
+      id: `roles-${Date.now()}`,
+      roleName: form.name.trim(),
+      roleCode: form.code.trim(),
+      dataScope: roleForm.dataScope,
+      remark: form.note.trim(),
+      userCount: 0,
+      permissionCount,
+      status: form.status,
+      updateTime: '2026-12-15 17:05',
+      permissionKeys,
+      permissionProfile: 'custom',
+    })
+    currentPage.value = 1
+    showToast('角色已新增')
+  } else {
+    const target = rows.roles.find((row) => row.id === editingId.value)
+    if (target) {
+      target.roleName = form.name.trim()
+      target.roleCode = form.code.trim()
+      target.dataScope = roleForm.dataScope
+      target.remark = form.note.trim()
+      target.permissionCount = permissionCount
+      target.status = form.status
+      target.updateTime = '2026-12-15 17:05'
+      target.permissionKeys = permissionKeys
+      target.permissionProfile = 'custom'
+      showToast('角色已保存')
+    }
+  }
+  modalOpen.value = false
+}
+
 const saveForm = () => {
   if (isReadonly.value) {
     modalOpen.value = false
@@ -3496,6 +3741,10 @@ const saveForm = () => {
   }
   if (isUserEditor.value) {
     saveUserForm()
+    return
+  }
+  if (isRoleEditor.value) {
+    saveRoleForm()
     return
   }
   if (isRiverEditor.value) {
@@ -4236,6 +4485,7 @@ watch(
         :class="{
           'river-editor-dialog': isStructuredEditor,
           'user-editor-dialog': isUserEditor,
+          'role-editor-dialog': isRoleEditor,
         }"
         @submit.prevent="saveForm"
       >
@@ -4354,7 +4604,7 @@ watch(
         <template v-else-if="isRiverEditor">
           <div class="river-editor-body">
             <section v-show="riverStep === 1" class="river-basic-step">
-              <div class="river-form-section-head">
+              <div v-if="isRiverSectionEditor" class="river-form-section-head">
                 <div>
                   <strong>{{ isRiverSectionEditor ? '河段基础档案' : '河流基础档案' }}</strong>
                   <small>{{ isRiverSectionEditor ? '编码与归属信息用于河段唯一标识和业务联动' : '参考河流基本信息调查表维护河流属性和空间信息' }}</small>
@@ -4616,10 +4866,10 @@ watch(
                   </div>
                 </div>
               </div>
-              <div v-else class="river-form-groups">
+              <div v-else class="river-form-groups river-form-groups-numbered">
                 <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>基础信息</strong>
+                  <header class="river-form-group-head is-stacked">
+                    <strong>1、河流名称及编码</strong>
                     <span>流域面积小于10km²的河流需填写</span>
                   </header>
                   <div class="river-form-group-grid">
@@ -4653,35 +4903,74 @@ watch(
                       <input v-model="riverForm.alias" :disabled="isReadonly" placeholder="请输入河流其他名称" />
                     </label>
                     <label class="river-field">
-                      <span>跨界类型</span>
-                      <select v-model="riverForm.crossBoundaryType" :disabled="isReadonly">
-                        <option>跨国并跨省</option>
-                        <option>跨国</option>
-                        <option>跨省</option>
-                        <option>跨地市</option>
-                        <option>跨县</option>
-                        <option>县界内</option>
-                      </select>
-                    </label>
-                    <label class="river-field river-field-wide">
-                      <span>流经行政区 <b>*</b></span>
-                      <input v-model="riverForm.region" :disabled="isReadonly" placeholder="兵团 / 师 / 团 / 连" />
-                    </label>
-                    <label class="river-field">
-                      <span>河流长度（km）</span>
-                      <input v-model="riverForm.length" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                    </label>
-                    <label class="river-field">
-                      <span>流域面积（km²）</span>
-                      <input v-model="riverForm.basinArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                      <span>河流名称备注</span>
+                      <input v-model="riverForm.nameNote" :disabled="isReadonly" placeholder="请输入河流名称备注" />
                     </label>
                   </div>
                 </section>
 
+                <div class="river-form-row">
+                  <section class="river-form-group">
+                    <header class="river-form-group-head">
+                      <strong>2、跨界类型</strong>
+                    </header>
+                    <div class="river-form-group-grid">
+                      <label class="river-field river-field-wide-2">
+                        <span class="sr-only">跨界类型</span>
+                        <select v-model="riverForm.crossBoundaryType" :disabled="isReadonly">
+                          <option>跨国并跨省</option>
+                          <option>跨国</option>
+                          <option>跨省</option>
+                          <option>跨地市</option>
+                          <option>跨县</option>
+                          <option>县界内</option>
+                        </select>
+                      </label>
+                    </div>
+                  </section>
+
+                  <section class="river-form-group">
+                    <header class="river-form-group-head">
+                      <strong>3、流经行政区</strong>
+                    </header>
+                    <div class="river-form-group-grid">
+                      <label class="river-field river-field-wide-2">
+                        <span class="sr-only">流经行政区</span>
+                        <input v-model="riverForm.region" :disabled="isReadonly" placeholder="兵团 / 师 / 团 / 连" />
+                      </label>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="river-form-row">
+                  <section class="river-form-group">
+                    <header class="river-form-group-head">
+                      <strong>4、河流长度</strong>
+                    </header>
+                    <div class="river-form-group-grid">
+                      <label class="river-field river-field-wide-2">
+                        <span class="sr-only">河流长度（km）</span>
+                        <input v-model="riverForm.length" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                      </label>
+                    </div>
+                  </section>
+
+                  <section class="river-form-group">
+                    <header class="river-form-group-head">
+                      <strong>5、流域面积</strong>
+                    </header>
+                    <div class="river-form-group-grid">
+                      <label class="river-field river-field-wide-2">
+                        <span class="sr-only">流域面积（km²）</span>
+                        <input v-model="riverForm.basinArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                      </label>
+                    </div>
+                  </section>
+                </div>
+
                 <section class="river-form-group">
                   <header class="river-form-group-head">
-                    <strong>河流水系、级别与终止信息</strong>
-                    <span>流域面积大于等于10km²且小于100km²的河流需填写</span>
+                    <strong>6、所在一级流域（区域）和水系</strong>
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
@@ -4692,6 +4981,21 @@ watch(
                       <span>所在水系</span>
                       <input v-model="riverForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
                     </label>
+                    <label class="river-field">
+                      <span>平原河网区河流</span>
+                      <select v-model="riverForm.plainRiverNetwork" :disabled="isReadonly">
+                        <option>是</option>
+                        <option>否</option>
+                      </select>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>7、河流级别和岸别</strong>
+                  </header>
+                  <div class="river-form-group-grid">
                     <label class="river-field">
                       <span>河流级别</span>
                       <select v-model="riverForm.grade" :disabled="isReadonly">
@@ -4713,16 +5017,32 @@ watch(
                         <option>无法确定</option>
                       </select>
                     </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>8、上一级河流</strong>
+                  </header>
+                  <div class="river-form-group-grid">
                     <label class="river-field">
-                      <span>上一级河流名称</span>
+                      <span>河流名称</span>
                       <input v-model="riverForm.upperRiver" :disabled="isReadonly" placeholder="请输入上一级河流名称" />
                     </label>
                     <label class="river-field">
-                      <span>上一级河流编码</span>
+                      <span>河流编码</span>
                       <input v-model="riverForm.upperRiverCode" :disabled="isReadonly" placeholder="请输入上一级河流编码" />
                     </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>9、河流终止类型</strong>
+                  </header>
+                  <div class="river-form-group-grid is-half-field-grid">
                     <label class="river-field">
-                      <span>终止类型</span>
+                      <span class="sr-only">终止类型</span>
                       <select v-model="riverForm.terminationType" :disabled="isReadonly">
                         <option>入海</option>
                         <option>汇入湖泊</option>
@@ -4738,8 +5058,7 @@ watch(
 
                 <section class="river-form-group">
                   <header class="river-form-group-head">
-                    <strong>河源、河口与源头补给信息</strong>
-                    <span>流域面积大于等于100km²的河流填写全部指标</span>
+                    <strong>10、河源位置</strong>
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
@@ -4774,6 +5093,14 @@ watch(
                         placeholder="行政区、地理实体或标志物"
                       />
                     </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>11、河口位置</strong>
+                  </header>
+                  <div class="river-form-group-grid">
                     <label class="river-field">
                       <span>河口经度（°）</span>
                       <input
@@ -4806,8 +5133,16 @@ watch(
                         placeholder="行政区、地理实体或标志物"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>补给类型</span>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>12、河流源头补给类型</strong>
+                  </header>
+                  <div class="river-form-group-grid">
+                    <label class="river-field river-field-wide-2">
+                      <span class="sr-only">补给类型</span>
                       <select v-model="riverForm.sourceType" :disabled="isReadonly">
                         <option>冰川融水</option>
                         <option>季节性积雪融水</option>
@@ -4820,8 +5155,25 @@ watch(
                         <option>其他</option>
                       </select>
                     </label>
+                    <div class="river-field river-field-wide-2">
+                      <span>附件上传</span>
+                      <div class="river-attachment-row">
+                        <label class="river-image-upload">
+                          <UploadIcon />
+                          选择附件
+                          <input
+                            type="file"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                            :disabled="isReadonly"
+                            @change="handleRiverAttachmentChange"
+                          />
+                        </label>
+                        <span>{{ riverForm.sourceAttachmentName || '未选择附件' }}</span>
+                      </div>
+                    </div>
                   </div>
                 </section>
+
               </div>
             </section>
 
@@ -4938,10 +5290,6 @@ watch(
           <div class="river-editor-body">
             <section v-show="lakeStep === 1" class="river-basic-step lake-basic-step">
               <div class="river-form-section-head">
-                <div>
-                  <strong>{{ isLakeSectionEditor ? '湖片基础档案' : '湖泊基础档案' }}</strong>
-                  <small>{{ isLakeSectionEditor ? '维护湖泊属性、水文数据、生态信息和主要出入湖河流' : '参考湖泊基本信息调查表维护湖泊属性、水文数据和出入湖河流' }}</small>
-                </div>
                 <span>必填项已标记</span>
               </div>
 
@@ -5201,19 +5549,19 @@ watch(
               <div v-else class="river-form-groups lake-form-groups">
                 <section class="river-form-group">
                   <header class="river-form-group-head">
-                    <strong>基础信息</strong>
+                    <strong>1、湖泊名称及编码</strong>
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '所属湖泊' : '湖泊名称' }} <b>*</b></span>
+                      <span>湖泊名称 <b>*</b></span>
                       <input
                         v-model="lakeForm.name"
                         :disabled="isReadonly"
-                        :placeholder="isLakeSectionEditor ? '请输入所属湖泊' : '请输入湖泊名称'"
+                        placeholder="请输入湖泊名称"
                       />
                     </label>
                     <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '所属湖泊编码' : '湖泊编码' }} <b>*</b></span>
+                      <span>湖泊编码 <b>*</b></span>
                       <input
                         v-model="lakeForm.code"
                         :disabled="isReadonly"
@@ -5237,6 +5585,18 @@ watch(
                       <input v-model="lakeForm.alias" :disabled="isReadonly" placeholder="请输入湖泊其他名称" />
                     </label>
                     <label class="river-field">
+                      <span>湖泊名称备注</span>
+                      <input v-model="lakeForm.nameNote" :disabled="isReadonly" placeholder="请输入湖泊名称备注" />
+                    </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>2~4、跨界类型、所属行政区划、常年水面面积</strong>
+                  </header>
+                  <div class="river-form-group-grid lake-inline-field-grid">
+                    <label class="river-field">
                       <span>跨界类型</span>
                       <select v-model="lakeForm.crossBoundaryType" :disabled="isReadonly">
                         <option>跨国</option>
@@ -5246,7 +5606,7 @@ watch(
                         <option>县界内</option>
                       </select>
                     </label>
-                    <label class="river-field river-field-wide">
+                    <label class="river-field">
                       <span>所属行政区划 <b>*</b></span>
                       <input
                         v-model="lakeForm.region"
@@ -5258,7 +5618,15 @@ watch(
                       <span>常年水面面积（km²）</span>
                       <input v-model="lakeForm.waterArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
                     </label>
-                    <label class="river-field">
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>5、所在一级流域（区域）和水系</strong>
+                  </header>
+                  <div class="river-form-group-grid">
+                    <label class="river-field river-field-wide">
                       <span>所在一级流域（区域）</span>
                       <input
                         v-model="lakeForm.primaryBasin"
@@ -5266,10 +5634,18 @@ watch(
                         placeholder="请输入一级流域或区域"
                       />
                     </label>
-                    <label class="river-field">
+                    <label class="river-field river-field-wide">
                       <span>所在水系</span>
                       <input v-model="lakeForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
                     </label>
+                  </div>
+                </section>
+
+                <section class="river-form-group">
+                  <header class="river-form-group-head">
+                    <strong>6、湖泊属性</strong>
+                  </header>
+                  <div class="river-form-group-grid lake-inline-field-grid">
                     <label class="river-field">
                       <span>咸淡水属性</span>
                       <select v-model="lakeForm.waterTaste" :disabled="isReadonly">
@@ -5280,7 +5656,7 @@ watch(
                       </select>
                     </label>
                     <label class="river-field">
-                      <span>是否为冰湖</span>
+                      <span>7、是否为冰湖</span>
                       <select v-model="lakeForm.iceLake" :disabled="isReadonly">
                         <option>否</option>
                         <option>是</option>
@@ -5294,96 +5670,50 @@ watch(
                         <option>其他</option>
                       </select>
                     </label>
-                    <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '湖片管理级别' : '湖泊管理级别' }} <b>*</b></span>
-                      <select v-model="lakeForm.classification" :disabled="isReadonly">
-                        <option>兵团级</option>
-                        <option>师级</option>
-                        <option>团级</option>
-                        <option>连级</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '所属湖泊等级' : '湖泊等级' }}</span>
-                      <select v-model="lakeForm.grade" :disabled="isReadonly">
-                        <option>大型</option>
-                        <option>中型</option>
-                        <option>小型</option>
-                        <option>其他</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>是否跨界</span>
-                      <select v-model="lakeForm.crossBoundary" :disabled="isReadonly">
-                        <option>否</option>
-                        <option>是</option>
-                      </select>
-                    </label>
                   </div>
                 </section>
 
                 <section class="river-form-group">
                   <header class="river-form-group-head">
-                    <strong>出入湖河流与特征位置</strong>
+                    <strong>8~9、出入湖河流与特征位置</strong>
                   </header>
-                  <section class="lake-river-section">
-                    <header>
-                      <div>
-                        <strong>主要出入湖河流</strong>
-                      </div>
-                      <button type="button" :disabled="isReadonly" @click="addLakeRiverEntry">
-                        <AddIcon />
-                        新增一行
-                      </button>
-                    </header>
-                    <div class="lake-river-table-wrap">
-                      <table class="lake-river-table">
-                        <thead>
-                          <tr>
-                            <th>河流名称</th>
-                            <th>类型</th>
-                            <th>河流编码</th>
-                            <th>交会位置经度</th>
-                            <th>交会位置纬度</th>
-                            <th>多年平均入湖/出湖水量（万 m³）</th>
-                            <th>操作</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr v-for="entry in lakeRiverEntries" :key="entry.id">
-                            <td><input v-model="entry.name" :disabled="isReadonly" placeholder="请输入河流名称" /></td>
-                            <td>
-                              <select v-model="entry.type" :disabled="isReadonly">
-                                <option>入湖</option>
-                                <option>出湖</option>
-                              </select>
-                            </td>
-                            <td><input v-model="entry.code" :disabled="isReadonly" placeholder="请输入河流编码" /></td>
-                            <td><input v-model="entry.longitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" /></td>
-                            <td><input v-model="entry.latitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" /></td>
-                            <td><input v-model="entry.volume" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" /></td>
-                            <td>
-                              <button
-                                type="button"
-                                class="lake-river-remove"
-                                title="删除该行"
-                                :disabled="isReadonly"
-                                @click="removeLakeRiverEntry(entry.id)"
-                              >
-                                <DeleteIcon />
-                              </button>
-                            </td>
-                          </tr>
-                          <tr v-if="!lakeRiverEntries.length">
-                            <td colspan="7" class="lake-river-empty">暂无主要出入湖河流，请点击“新增一行”添加</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
+                  <div class="river-form-group-grid lake-river-basic-grid">
+                    <label class="river-field">
+                      <span>入湖河流名称</span>
+                      <input
+                        v-model="lakeForm.inflowRiverName"
+                        :disabled="isReadonly"
+                        placeholder="请输入入湖河流名称"
+                      />
+                    </label>
+                    <label class="river-field">
+                      <span>入湖河流编码</span>
+                      <input
+                        v-model="lakeForm.inflowRiverCode"
+                        :disabled="isReadonly"
+                        placeholder="请输入入湖河流编码"
+                      />
+                    </label>
+                    <label class="river-field">
+                      <span>出湖河流名称</span>
+                      <input
+                        v-model="lakeForm.outflowRiverName"
+                        :disabled="isReadonly"
+                        placeholder="请输入出湖河流名称"
+                      />
+                    </label>
+                    <label class="river-field">
+                      <span>出湖河流编码</span>
+                      <input
+                        v-model="lakeForm.outflowRiverCode"
+                        :disabled="isReadonly"
+                        placeholder="请输入出湖河流编码"
+                      />
+                    </label>
+                  </div>
                   <div class="river-form-group-grid lake-position-grid">
                     <div class="river-field river-field-wide-2">
-                      <span>湖泊特征位置经纬度</span>
+                      <span>10、湖泊特征位置经纬度</span>
                       <div class="lake-coordinate-editor">
                         <label>
                           <span>经度</span>
@@ -5418,7 +5748,7 @@ watch(
 
                 <section class="river-form-group">
                   <header class="river-form-group-head">
-                    <strong>水深与容积</strong>
+                    <strong>11、水深与容积</strong>
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
@@ -5430,20 +5760,8 @@ watch(
                       <input v-model="lakeForm.maximumDepth" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
                     </label>
                     <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '湖片容积（万 m³）' : '湖泊容积（万 m³）' }}</span>
+                      <span>12、{{ isLakeSectionEditor ? '湖片容积（万 m³）' : '湖泊容积（万 m³）' }}</span>
                       <input v-model="lakeForm.volume" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                    </label>
-                    <label class="river-field">
-                      <span>正常蓄水位（m）</span>
-                      <input v-model="lakeForm.normalLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                    </label>
-                    <label class="river-field">
-                      <span>最低调蓄水位（m）</span>
-                      <input v-model="lakeForm.minimumLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                    </label>
-                    <label class="river-field">
-                      <span>集水面积（km²）</span>
-                      <input v-model="lakeForm.catchmentArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
                     </label>
                     <div class="river-field river-field-wide-2">
                       <span>{{ isLakeSectionEditor ? '湖片图片' : '湖泊图片' }}</span>
@@ -5467,6 +5785,22 @@ watch(
                             @change="handleLakeImagesChange"
                           />
                         </label>
+                      </div>
+                    </div>
+                    <div class="river-field river-field-wide-2">
+                      <span>附件上传</span>
+                      <div class="river-attachment-row">
+                        <label class="river-image-upload">
+                          <UploadIcon />
+                          选择附件
+                          <input
+                            type="file"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                            :disabled="isReadonly"
+                            @change="handleLakeAttachmentChange"
+                          />
+                        </label>
+                        <span>{{ lakeForm.attachmentName || '未选择附件' }}</span>
                       </div>
                     </div>
                   </div>
@@ -5929,6 +6263,146 @@ watch(
           </div>
         </template>
 
+        <div v-else-if="isRoleEditor" class="role-editor-form">
+          <section class="role-editor-basics">
+            <div class="role-editor-grid">
+              <label class="role-editor-field">
+                <span>角色名称 <b>*</b></span>
+                <input
+                  v-model="form.name"
+                  :disabled="isReadonly"
+                  placeholder="请输入角色名称"
+                />
+              </label>
+              <label class="role-editor-field">
+                <span>角色编码 <b>*</b></span>
+                <input
+                  v-model="form.code"
+                  :disabled="isReadonly"
+                  placeholder="请输入角色编码"
+                />
+              </label>
+              <label class="role-editor-field">
+                <span>数据范围</span>
+                <select v-model="roleForm.dataScope" :disabled="isReadonly">
+                  <option v-for="option in ROLE_DATA_SCOPE_OPTIONS" :key="option">
+                    {{ option }}
+                  </option>
+                </select>
+              </label>
+              <label class="role-editor-field">
+                <span>角色状态</span>
+                <select v-model="form.status" :disabled="isReadonly">
+                  <option>启用</option>
+                  <option>停用</option>
+                </select>
+              </label>
+              <label class="role-editor-field full-field">
+                <span>备注</span>
+                <textarea
+                  v-model="form.note"
+                  :disabled="isReadonly"
+                  rows="2"
+                  placeholder="请输入角色职责或使用说明"
+                ></textarea>
+              </label>
+            </div>
+          </section>
+
+          <section class="role-permission-panel">
+            <header class="role-permission-head">
+              <div>
+                <strong>菜单权限 <b>*</b></strong>
+                <small>按业务菜单配置角色可访问的功能范围</small>
+              </div>
+              <span>已选 {{ rolePermissionCount }} 项权限</span>
+            </header>
+
+            <div class="role-permission-tree">
+              <article
+                v-for="group in ROLE_PERMISSION_GROUPS"
+                :key="group.id"
+                class="role-permission-group"
+              >
+                <div class="role-permission-group-row">
+                  <button
+                    type="button"
+                    class="role-permission-expand"
+                    :aria-label="
+                      `${rolePermissionExpanded.includes(group.id) ? '收起' : '展开'}${group.label}`
+                    "
+                    :aria-expanded="rolePermissionExpanded.includes(group.id)"
+                    @click="toggleRolePermissionExpanded(group.id)"
+                  >
+                    <ChevronDownIcon
+                      :class="{ 'is-collapsed': !rolePermissionExpanded.includes(group.id) }"
+                    />
+                  </button>
+                  <label
+                    class="role-tree-check"
+                    :class="{
+                      'is-checked': isRolePermissionGroupChecked(group),
+                      'is-indeterminate': isRolePermissionGroupIndeterminate(group),
+                    }"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="isRolePermissionGroupChecked(group)"
+                      :indeterminate="isRolePermissionGroupIndeterminate(group)"
+                      :disabled="isReadonly"
+                      :aria-label="`选择${group.label}`"
+                      @change="toggleRolePermissionGroup(group)"
+                    />
+                    <i aria-hidden="true"></i>
+                  </label>
+                  <button
+                    type="button"
+                    class="role-permission-group-label"
+                    @click="toggleRolePermissionExpanded(group.id)"
+                  >
+                    <strong>{{ group.label }}</strong>
+                    <small>
+                      {{
+                        group.children.filter((item) =>
+                          rolePermissionSelection.includes(item.id),
+                        ).length
+                      }}
+                      / {{ group.children.length }}
+                    </small>
+                  </button>
+                </div>
+
+                <div
+                  v-if="rolePermissionExpanded.includes(group.id)"
+                  class="role-permission-children"
+                >
+                  <label
+                    v-for="item in group.children"
+                    :key="item.id"
+                    class="role-permission-child"
+                    :class="{ 'is-selected': rolePermissionSelection.includes(item.id) }"
+                  >
+                    <span
+                      class="role-tree-check"
+                      :class="{ 'is-checked': rolePermissionSelection.includes(item.id) }"
+                    >
+                      <input
+                        type="checkbox"
+                        :checked="rolePermissionSelection.includes(item.id)"
+                        :disabled="isReadonly"
+                        :aria-label="`选择${item.label}`"
+                        @change="toggleRolePermissionNode(item.id)"
+                      />
+                      <i aria-hidden="true"></i>
+                    </span>
+                    <span>{{ item.label }}</span>
+                  </label>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+
         <div v-else class="dialog-form">
           <label>
             <span>{{ config.singular }}名称 <b>*</b></span>
@@ -6183,68 +6657,12 @@ watch(
                 <input v-model="publicSignForm.name" placeholder="请输入公示牌名称" />
               </label>
               <div class="public-sign-region">
-                <span>所在地区 <b>*</b></span>
-                <div class="public-sign-region-grid">
-                  <label>
-                    <span>兵团</span>
-                    <select v-model="publicSignDivision.corps" disabled aria-label="兵团">
-                      <option :value="BINGTUAN_CORPS">{{ BINGTUAN_CORPS }}</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>师</span>
-                    <select
-                      v-model="publicSignDivision.division"
-                      aria-label="师"
-                      @change="handlePublicSignDivisionChange"
-                    >
-                      <option value="">请选择师</option>
-                      <option
-                        v-for="option in publicSignDivisionOptions"
-                        :key="option"
-                        :value="option"
-                      >
-                        {{ option }}
-                      </option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>团</span>
-                    <select
-                      v-model="publicSignDivision.regiment"
-                      :disabled="!publicSignDivision.division"
-                      aria-label="团"
-                      @change="handlePublicSignRegimentChange"
-                    >
-                      <option value="">请选择团</option>
-                      <option
-                        v-for="option in publicSignRegimentOptions"
-                        :key="option"
-                        :value="option"
-                      >
-                        {{ option }}
-                      </option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>连</span>
-                    <select
-                      v-model="publicSignDivision.company"
-                      :disabled="!publicSignDivision.regiment"
-                      aria-label="连"
-                      @change="syncPublicSignRegion"
-                    >
-                      <option value="">请选择连</option>
-                      <option
-                        v-for="option in publicSignCompanyOptions"
-                        :key="option"
-                        :value="option"
-                      >
-                        {{ option }}
-                      </option>
-                    </select>
-                  </label>
-                </div>
+                <span>行政区划 <b>*</b></span>
+                <AdministrativeDivisionTreeSelect
+                  :model-value="publicSignDivision"
+                  :regions="administrativeRegionValues"
+                  @update:model-value="applyPublicSignDivisionSelection"
+                />
               </div>
               <label>
                 <span>经度 <b>*</b></span>
@@ -6288,11 +6706,15 @@ watch(
               <img :src="publicSignForm.image || riverImageFallback" alt="公示牌图片预览" />
               <div>
                 <strong>{{ publicSignImageName || '公示牌现场图片' }}</strong>
-                <small>支持 JPG、PNG，建议上传清晰的正面照片</small>
+                <small>仅支持上传 1 张 JPG、PNG 图片，重新选择将替换当前图片</small>
                 <label class="river-image-upload">
                   <ImageIcon />
                   上传图片
-                  <input type="file" accept="image/*" @change="handlePublicSignImageChange" />
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    @change="handlePublicSignImageChange"
+                  />
                 </label>
               </div>
             </div>
@@ -7473,6 +7895,306 @@ watch(
   width: min(760px, calc(100vw - 36px));
 }
 
+.role-editor-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(820px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+}
+
+.role-editor-form {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  background: #f6fafb;
+}
+
+.role-editor-basics,
+.role-permission-panel {
+  overflow: hidden;
+  border: 1px solid #dce8eb;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.role-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 16px;
+  padding: 16px;
+}
+
+.role-editor-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.role-editor-field > span {
+  color: #53666d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.role-editor-field > span b,
+.role-permission-head b {
+  color: var(--water-danger);
+}
+
+.role-editor-field > input,
+.role-editor-field > textarea,
+.role-editor-field > select {
+  width: 100%;
+  border: 1px solid #c8d5da;
+  border-radius: 4px;
+  outline: 0;
+  color: #2b424a;
+  background: #fff;
+  font-size: 11px;
+}
+
+.role-editor-field > input,
+.role-editor-field > select {
+  height: 35px;
+  padding: 0 10px;
+}
+
+.role-editor-field > textarea {
+  min-height: 62px;
+  padding: 9px 10px;
+  resize: vertical;
+}
+
+.role-editor-field > input:focus,
+.role-editor-field > textarea:focus,
+.role-editor-field > select:focus {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.07);
+}
+
+.role-editor-field > input:disabled,
+.role-editor-field > textarea:disabled,
+.role-editor-field > select:disabled {
+  color: #728188;
+  background: #f5f8f9;
+}
+
+.role-permission-head {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 15px;
+  border-bottom: 1px solid #e3ebee;
+  background: #fbfdfe;
+}
+
+.role-permission-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.role-permission-head strong {
+  color: #314a51;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.role-permission-head small,
+.role-permission-head > span {
+  color: #829298;
+  font-size: 9px;
+}
+
+.role-permission-head > span {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 10px;
+  color: var(--water-primary);
+  background: #edf7f9;
+  font-weight: 600;
+}
+
+.role-permission-tree {
+  padding: 2px 14px 12px;
+}
+
+.role-permission-group {
+  border-bottom: 1px solid #e8eff1;
+}
+
+.role-permission-group:last-child {
+  border-bottom: 0;
+}
+
+.role-permission-group-row {
+  display: grid;
+  grid-template-columns: 24px 20px minmax(0, 1fr);
+  min-height: 40px;
+  align-items: center;
+  gap: 5px;
+}
+
+.role-permission-expand {
+  display: grid;
+  width: 24px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  color: #667b82;
+  background: transparent;
+}
+
+.role-permission-expand:hover {
+  color: var(--water-primary);
+  background: #eff7f9;
+}
+
+.role-permission-expand svg {
+  font-size: 13px;
+  transition: transform 0.16s ease;
+}
+
+.role-permission-expand svg.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.role-tree-check {
+  position: relative;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.role-tree-check input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.role-tree-check i {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #afc1c6;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.role-tree-check.is-checked i,
+.role-tree-check.is-indeterminate i {
+  border-color: var(--water-primary);
+  background: var(--water-primary);
+}
+
+.role-tree-check.is-checked i::after {
+  position: absolute;
+  top: 1px;
+  left: 4px;
+  width: 3px;
+  height: 6px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.role-tree-check.is-indeterminate i::after {
+  position: absolute;
+  top: 5px;
+  left: 3px;
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+  content: "";
+}
+
+.role-tree-check input:disabled {
+  cursor: not-allowed;
+}
+
+.role-tree-check:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.role-permission-group-label {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+}
+
+.role-permission-group-label:hover {
+  background: #f5fafb;
+}
+
+.role-permission-group-label strong {
+  color: #304950;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.role-permission-group-label small {
+  color: #8b999e;
+  font-size: 9px;
+}
+
+.role-permission-children {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px 49px;
+  padding-left: 8px;
+  border-left: 1px solid #dce8eb;
+}
+
+.role-permission-child {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: #536970;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.role-permission-child:hover,
+.role-permission-child.is-selected {
+  color: var(--water-primary);
+  background: #eff7f9;
+}
+
+.role-permission-child > span:last-child {
+  font-weight: 550;
+}
+
 .user-form-field {
   display: flex;
   min-width: 0;
@@ -7742,11 +8464,31 @@ watch(
   border-top: 0;
 }
 
+.river-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid #e4edef;
+}
+
+.river-form-row > .river-form-group,
+.river-form-row > .river-form-group:first-child {
+  padding: 0;
+  border-top: 0;
+}
+
 .river-form-group-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
   margin-bottom: 9px;
+}
+
+.river-form-group-head.is-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .river-form-group-head strong {
@@ -7764,6 +8506,22 @@ watch(
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px 14px;
+}
+
+.river-form-group-grid.lake-inline-field-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.river-form-group-grid.lake-river-basic-grid {
+  padding-bottom: 12px;
+}
+
+.river-form-group-grid.is-half-field-grid {
+  display: block;
+}
+
+.river-form-group-grid.is-half-field-grid > .river-field {
+  width: calc(50% - 7px);
 }
 
 .river-field {
@@ -8069,6 +8827,22 @@ watch(
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+.river-attachment-row {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 10px;
+}
+
+.river-attachment-row > span {
+  min-width: 0;
+  overflow: hidden;
+  color: #75878d;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lake-coordinate-editor {
@@ -9151,21 +9925,6 @@ watch(
   font-weight: 600;
 }
 
-.public-sign-region-grid {
-  display: grid;
-  grid-template-columns: 1.35fr repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.public-sign-region-grid label {
-  gap: 4px;
-}
-
-.public-sign-region-grid label > span {
-  color: #6d7f86;
-  font-weight: 500;
-}
-
 .public-sign-form b {
   color: var(--water-danger);
 }
@@ -9478,10 +10237,6 @@ watch(
 }
 
 @media (max-width: 760px) {
-  .public-sign-region-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .admin-page {
     padding: 14px 12px 16px;
   }
@@ -9505,6 +10260,30 @@ watch(
 
   .user-editor-dialog {
     width: calc(100vw - 20px);
+  }
+
+  .role-editor-dialog {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+  }
+
+  .role-editor-grid {
+    grid-template-columns: 1fr;
+    padding: 13px;
+  }
+
+  .role-editor-form {
+    padding: 12px;
+  }
+
+  .role-permission-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .role-permission-children {
+    margin-left: 34px;
   }
 
   .full-field {
@@ -9558,8 +10337,26 @@ watch(
     padding: 0 12px 12px;
   }
 
+  .river-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .river-form-row > .river-form-group + .river-form-group {
+    padding-top: 12px;
+    border-top: 1px solid #e4edef;
+  }
+
   .river-form-group-grid {
     grid-template-columns: 1fr;
+  }
+
+  .river-form-group-grid.lake-inline-field-grid,
+  .river-form-group-grid.lake-river-basic-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .river-form-group-grid.is-half-field-grid > .river-field {
+    width: 100%;
   }
 
   .river-field-wide,
@@ -9769,10 +10566,6 @@ watch(
 }
 
 @media (max-width: 480px) {
-  .public-sign-region-grid {
-    grid-template-columns: 1fr;
-  }
-
   .stats-grid {
     grid-template-columns: 1fr;
   }

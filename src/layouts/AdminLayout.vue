@@ -4,11 +4,13 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
   ApplicationIcon,
   BookOpenIcon,
+  ChartLineIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DataBaseIcon,
+  DataDisplayIcon,
   EarthIcon,
   InstitutionIcon,
   LayersIcon,
@@ -19,6 +21,7 @@ import {
   MenuUnfoldIcon,
   MenuIcon,
   MobileIcon,
+  PreciseMonitorIcon,
   SystemLogIcon,
   SystemSettingIcon,
   UserIcon,
@@ -47,7 +50,8 @@ const mobileMenuOpen = ref(false)
 const expanded = ref<Record<string, boolean>>({
   system: true,
   basic: true,
-  logs: true,
+  monitor: true,
+  logs: false,
 })
 
 const navGroups: AdminNavGroup[] = [
@@ -81,6 +85,25 @@ const navGroups: AdminNavGroup[] = [
         label: '数据审核',
         path: '/admin/base/reviews',
         icon: CheckCircleIcon,
+      },
+    ],
+  },
+  {
+    key: 'monitor',
+    label: '数据监控',
+    icon: DataDisplayIcon,
+    children: [
+      {
+        key: 'monitoring-data',
+        label: '监控数据',
+        path: '/admin/data-monitor/data',
+        icon: ChartLineIcon,
+      },
+      {
+        key: 'monitoring-stations',
+        label: '站点数据',
+        path: '/admin/data-monitor/stations',
+        icon: PreciseMonitorIcon,
       },
     ],
   },
@@ -355,7 +378,6 @@ onBeforeUnmount(() => {
             </div>
 
             <template v-if="group.key === 'basic'">
-              <div class="nav-divider"></div>
               <button
                 type="button"
                 class="nav-group-head standalone"

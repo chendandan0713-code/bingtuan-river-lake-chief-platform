@@ -19,6 +19,8 @@ import {
   VideoIcon,
 } from 'tdesign-icons-vue-next'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
+import TablePagination from '@/components/TablePagination.vue'
+import { useTablePagination } from '@/composables/useTablePagination'
 import { lakeEntries, riverEntries } from '@/data/platform'
 
 type PatrolType = '巡河' | '巡湖'
@@ -125,6 +127,7 @@ interface PatrolTask {
   distance: number
   riverLakeResult: RiverLakeResult
   deadline: string
+  plannedExecutionAt?: string
   status: TaskStatus
   progress: number
   issuedAt: string
@@ -147,7 +150,13 @@ const executors: ExecutorOption[] = [
   { name: '张晓明', division: '第六师 / 102团', role: '师级河长' },
   { name: '周立强', division: '第八师 / 142团', role: '团级河长' },
   { name: '赵刚', division: '第二师 / 22团', role: '团级河长' },
+  { name: '马晓东', division: '第八师 / 143团 / 3连', role: '连级河长' },
+  { name: '刘帅鹏', division: '第八师 / 142团 / 6连', role: '连级河长' },
 ]
+
+const selfPatrolExecutors = executors.filter(
+  (executor) => executor.role.startsWith('兵团级') || executor.role.startsWith('师级'),
+)
 
 const demoTrackPoints: TrackPoint[] = [
   { id: 'track-demo-1', x: 8, y: 82 },
@@ -676,9 +685,21 @@ const resetIssueLocation = () => {
   issueReportForm.coordinates = reportCoordinateForPoint(issueReportForm.point)
 }
 
+const parseTaskDateTime = (value: string) => {
+  const timestamp = Date.parse(value.replace(' ', 'T'))
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
+const visibleTasks = computed(() =>
+  tasks.value.filter((task) => {
+    if (task.status !== '待执行') return true
+    return parseTaskDateTime(task.plannedExecutionAt ?? task.deadline) <= Date.now()
+  }),
+)
+
 const filteredTasks = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
-  return tasks.value.filter((task) => {
+  return visibleTasks.value.filter((task) => {
     const matchText =
       !keyword ||
       [
@@ -705,6 +726,13 @@ const filteredTasks = computed(() => {
   })
 })
 
+const taskPageSize = 8
+const {
+  page: taskPage,
+  pageRows: taskPageRows,
+  resetPage: resetTaskPage,
+} = useTablePagination(filteredTasks, taskPageSize)
+
 const statusCards = computed(() => {
   const definitions: Array<{ status: TaskStatus; note: string; icon: 'task' | 'mobile' | 'check' | 'history' }> = [
     { status: '待执行', note: '已下发待开始', icon: 'task' },
@@ -714,16 +742,23 @@ const statusCards = computed(() => {
   ]
   return definitions.map((item) => ({
     ...item,
-    count: tasks.value.filter((task) => task.status === item.status).length,
+    count: visibleTasks.value.filter((task) => task.status === item.status).length,
   }))
 })
 
 const completionRate = computed(() => {
-  if (!tasks.value.length) return 0
+  if (!visibleTasks.value.length) return 0
   return Math.round(
-    (tasks.value.filter((task) => task.status === '已完成').length / tasks.value.length) * 100,
+    (visibleTasks.value.filter((task) => task.status === '已完成').length /
+      visibleTasks.value.length) *
+      100,
   )
 })
+
+const selfPatrolMode = computed(() => reportForm.workOrderType === '自主巡河(湖)')
+const reportExecutorOptions = computed(() =>
+  selfPatrolMode.value ? selfPatrolExecutors : executors,
+)
 
 const activeTask = computed(
   () => reportTask.value ?? tasks.value.find((task) => task.id === activeTaskId.value),
@@ -814,7 +849,7 @@ const openIssueDialog = () => {
 }
 
 const startReport = (task: PatrolTask) => {
-  reportForm.workOrderType = '自主巡河(湖)'
+  reportForm.workOrderType = task.patrolMethod
   reportForm.executor = task.executor
   reportForm.target = task.target
   reportForm.startTime = ''
@@ -842,6 +877,7 @@ const openSelfPatrolDialog = () => {
   const target = reportTargetOptions.value[0]
   const now = formatDateTime()
   const taskId = `XH-2026-${String(nextTaskSerial.value).padStart(3, '0')}`
+  const defaultExecutor = selfPatrolExecutors[0]?.name ?? '陈志远'
   const task: PatrolTask = {
     id: taskId,
     orderNo: taskId,
@@ -849,7 +885,7 @@ const openSelfPatrolDialog = () => {
     type: target?.type === '湖泊' ? '巡湖' : '巡河',
     target: target?.value ?? '',
     division: target?.division ?? '兵团直属',
-    executor: executors[0]?.name ?? '陈志远',
+    executor: defaultExecutor,
     patrolMethod: '自主巡河(湖)',
     patrolTime: now,
     distance: 0,
@@ -930,6 +966,7 @@ const issueTask = () => {
     distance: 0,
     riverLakeResult: '正常',
     deadline: formatDeadline(issueForm.deadline),
+    plannedExecutionAt: formatDeadline(issueForm.deadline),
     status: '待执行',
     progress: 0,
     issuedAt: now,
@@ -1179,6 +1216,7 @@ const applyFilters = () => {
   appliedStatusFilter.value = statusFilter.value
   appliedMethodFilter.value = methodFilter.value
   appliedResultFilter.value = resultFilter.value
+  resetTaskPage()
 }
 
 const resetFilters = () => {
@@ -1192,6 +1230,7 @@ const resetFilters = () => {
 const selectStatus = (status: TaskStatus) => {
   statusFilter.value = statusFilter.value === status ? '全部状态' : status
   appliedStatusFilter.value = statusFilter.value
+  resetTaskPage()
 }
 </script>
 
@@ -1239,7 +1278,7 @@ const selectStatus = (status: TaskStatus) => {
           <span class="view-icon"><TaskIcon /></span>
           <div>
             <strong>工单列表</strong>
-            <small>当前展示 {{ filteredTasks.length }} / {{ tasks.length }} 项工单</small>
+            <small>当前展示 {{ filteredTasks.length }} / {{ visibleTasks.length }} 项工单</small>
           </div>
         </div>
         <div class="filter-actions">
@@ -1298,8 +1337,10 @@ const selectStatus = (status: TaskStatus) => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(task, index) in filteredTasks" :key="task.id">
-              <td class="task-index">{{ String(index + 1).padStart(2, '0') }}</td>
+            <tr v-for="(task, index) in taskPageRows" :key="task.id">
+              <td class="task-index">
+                {{ String((taskPage - 1) * taskPageSize + index + 1).padStart(2, '0') }}
+              </td>
               <td>
                 <span class="task-code">{{ task.orderNo }}</span>
               </td>
@@ -1370,7 +1411,15 @@ const selectStatus = (status: TaskStatus) => {
 
       <footer class="table-footer">
         <span>工单记录：下发、执行、移动端上报全过程留痕</span>
-        <span>数据更新时间：2026-12-09 14:20</span>
+        <div class="task-footer-end">
+          <span>数据更新时间：2026-12-09 14:20</span>
+          <TablePagination
+            v-model:page="taskPage"
+            :total="filteredTasks.length"
+            :page-size="taskPageSize"
+            label="巡河巡湖工单分页"
+          />
+        </div>
       </footer>
     </div>
 
@@ -1932,12 +1981,12 @@ const selectStatus = (status: TaskStatus) => {
         class="task-dialog report-dialog self-patrol-dialog app-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="新建自主巡河"
+        :aria-label="selfPatrolMode ? '新建自主巡河' : '执行巡河工单'"
       >
         <header class="self-patrol-head">
           <div>
             <span>工单上报</span>
-            <h2>新建自主巡河</h2>
+            <h2>{{ selfPatrolMode ? '新建自主巡河' : '执行巡河工单' }}</h2>
           </div>
           <button type="button" class="report-back" @click="closeDialog('report')">
             ← 返回工单列表
@@ -1960,15 +2009,22 @@ const selectStatus = (status: TaskStatus) => {
           <div class="self-patrol-grid">
             <label>
               <span>工单类型</span>
-              <select v-model="reportForm.workOrderType">
+              <select v-model="reportForm.workOrderType" :disabled="!selfPatrolMode">
                 <option>自主巡河(湖)</option>
+                <option>日常工单</option>
+                <option>临时工单(紧急突发情况)</option>
+                <option>其他工单</option>
               </select>
             </label>
             <label>
               <span>巡河（湖）人 <b>*</b></span>
               <select v-model="reportForm.executor">
-                <option v-for="executor in executors" :key="executor.name" :value="executor.name">
-                  {{ executor.name }}
+                <option
+                  v-for="executor in reportExecutorOptions"
+                  :key="executor.name"
+                  :value="executor.name"
+                >
+                  {{ executor.name }} · {{ executor.role }}
                 </option>
               </select>
             </label>
@@ -2776,8 +2832,8 @@ const selectStatus = (status: TaskStatus) => {
   padding: 0 13px;
   border: 1px solid var(--water-primary);
   border-radius: 4px;
-  color: var(--water-primary);
-  background: #fff;
+  color: #fff;
+  background: var(--water-primary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -2786,8 +2842,8 @@ const selectStatus = (status: TaskStatus) => {
 }
 
 .filter-self-patrol:hover {
-  color: #fff;
-  background: var(--water-primary);
+  border-color: var(--water-primary-hover);
+  background: var(--water-primary-hover);
 }
 
 .filter-reset {
@@ -3142,6 +3198,12 @@ const selectStatus = (status: TaskStatus) => {
   color: #77878d;
   background: #f5f9fa;
   font-size: 9px;
+}
+
+.task-footer-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .dialog-backdrop {

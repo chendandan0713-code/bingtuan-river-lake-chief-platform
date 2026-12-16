@@ -17,10 +17,12 @@ const props = withDefaults(
     regions: string[]
     placeholder?: string
     disabled?: boolean
+    compact?: boolean
   }>(),
   {
     placeholder: '请选择兵团、师、团、连行政区划',
     disabled: false,
+    compact: false,
   },
 )
 
@@ -115,8 +117,10 @@ const updatePanelPosition = () => {
   if (!rootElement.value || !panelOpen.value) return
 
   const rect = rootElement.value.getBoundingClientRect()
-  const width = Math.min(Math.max(rect.width, 620), window.innerWidth - 24)
-  const estimatedHeight = 330
+  const width = props.compact
+    ? Math.min(Math.max(rect.width, 300), window.innerWidth - 24)
+    : Math.min(Math.max(rect.width, 620), window.innerWidth - 24)
+  const estimatedHeight = props.compact ? 300 : 330
   const left = Math.min(
     Math.max(rect.left, 12),
     Math.max(12, window.innerWidth - width - 12),
@@ -203,6 +207,7 @@ onBeforeUnmount(() => {
         v-if="panelOpen"
         ref="panelElement"
         class="division-tree-select-panel"
+        :class="{ 'is-compact': compact }"
         :style="panelStyle"
       >
         <header class="division-tree-select-head">
@@ -454,6 +459,31 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+.division-tree-select-panel.is-compact .division-tree-select-head {
+  height: 38px;
+  padding: 0 10px;
+}
+
+.division-tree-select-panel.is-compact .division-tree-columns {
+  min-width: 0;
+  max-height: min(300px, calc(100vh - 130px));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.division-tree-select-panel.is-compact .division-tree-column {
+  padding: 5px;
+}
+
+.division-tree-select-panel.is-compact .division-tree-column > header {
+  padding: 0 5px;
+}
+
+.division-tree-select-panel.is-compact .division-tree-option {
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
 @media (max-width: 720px) {
   .division-tree-select-head small {
     display: none;
@@ -462,6 +492,10 @@ onBeforeUnmount(() => {
   .division-tree-columns {
     max-height: min(320px, calc(100vh - 100px));
     grid-template-columns: repeat(4, 138px);
+  }
+
+  .division-tree-select-panel.is-compact .division-tree-columns {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

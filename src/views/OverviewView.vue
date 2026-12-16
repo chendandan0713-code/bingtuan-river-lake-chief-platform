@@ -13,6 +13,8 @@ import lakeMarker from '@/assets/map/lake-marker.png'
 import publicNoticeBoardImage from '@/assets/map/public-notice-board.svg'
 import reservoirMarker from '@/assets/map/reservoir-marker.png'
 import sandMiningMarker from '@/assets/map/sand-mining-marker.png'
+import lakeWaterIcon from '@/assets/rivers/lake-water-icon.svg'
+import riverWaterIcon from '@/assets/rivers/river-water-icon.svg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
 import {
@@ -28,7 +30,17 @@ import {
   type AdministrativeDivision,
 } from '@/utils/administrativeDivision'
 
-const waterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries]
+const waterVisualIcon = (type: WaterEntry['type']) =>
+  type === '湖泊' ? lakeWaterIcon : riverWaterIcon
+
+const waterImageById = new Map(
+  [...riverEntries, ...lakeEntries].map((entry) => [entry.id, entry.image]),
+)
+
+const waterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries].map((entry) => ({
+  ...entry,
+  image: waterVisualIcon(entry.type),
+}))
 
 type RightPanel = 'layers' | 'basemap' | 'stats' | null
 type MapFeature = {
@@ -82,7 +94,12 @@ type PublicNoticeBoard = {
   sectionName: string
   title: string
   code: string
+  administrativeDivision: string
   location: string
+  longitude: string
+  latitude: string
+  contact: string
+  phone: string
   x: number
   y: number
   image: string
@@ -433,7 +450,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '红山嘴段',
     title: '玛纳斯河红山嘴段河湖长制公示牌',
     code: 'BT-HHZ-MNS-001',
+    administrativeDivision: '第八师 / 143团 / 3连',
     location: '第八师143团3连红山嘴段左岸',
+    longitude: '86.0811',
+    latitude: '43.8717',
+    contact: '陈志远',
+    phone: '0993-2033186',
     x: 480,
     y: 270,
     image: publicNoticeBoardImage,
@@ -445,7 +467,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '石河子段',
     title: '玛纳斯河石河子段河湖长制公示牌',
     code: 'BT-HHZ-MNS-002',
+    administrativeDivision: '第八师 / 石河子市 / 城区',
     location: '第八师石河子市北三路滨河步道',
+    longitude: '86.0412',
+    latitude: '44.3054',
+    contact: '陈志远',
+    phone: '0993-2033186',
     x: 516,
     y: 319,
     image: publicNoticeBoardImage,
@@ -457,7 +484,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '下野地段',
     title: '玛纳斯河下野地段河湖长制公示牌',
     code: 'BT-HHZ-MNS-003',
+    administrativeDivision: '第八师 / 下野地垦区',
     location: '第八师下野地垦区西岸管理站',
+    longitude: '85.9468',
+    latitude: '44.6418',
+    contact: '周立强',
+    phone: '0993-5912072',
     x: 625,
     y: 390,
     image: publicNoticeBoardImage,
@@ -469,7 +501,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '上游段',
     title: '塔里木河上游段河湖长制公示牌',
     code: 'BT-HHZ-TLM-001',
+    administrativeDivision: '第一师 / 阿拉尔市 / 上游段',
     location: '第一师阿拉尔市上游段左岸巡河道',
+    longitude: '81.2782',
+    latitude: '40.5480',
+    contact: '李建军',
+    phone: '0997-4612088',
     x: 395,
     y: 646,
     image: publicNoticeBoardImage,
@@ -481,7 +518,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '阿拉尔段',
     title: '塔里木河阿拉尔段河湖长制公示牌',
     code: 'BT-HHZ-TLM-002',
+    administrativeDivision: '第一师 / 12团 / 8连',
     location: '第一师12团8连阿拉尔段右岸',
+    longitude: '81.2718',
+    latitude: '40.4932',
+    contact: '李建军',
+    phone: '0997-4612088',
     x: 625,
     y: 613,
     image: publicNoticeBoardImage,
@@ -493,7 +535,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '下游段',
     title: '塔里木河下游段河湖长制公示牌',
     code: 'BT-HHZ-TLM-003',
+    administrativeDivision: '第一师 / 下游生态控制区',
     location: '第一师下游生态控制断面管理点',
+    longitude: '81.8682',
+    latitude: '40.4662',
+    contact: '赵刚',
+    phone: '0997-4621356',
     x: 846,
     y: 617,
     image: publicNoticeBoardImage,
@@ -505,7 +552,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '铁门关段',
     title: '孔雀河铁门关段河湖长制公示牌',
     code: 'BT-HHZ-KQH-001',
+    administrativeDivision: '第二师 / 铁门关市 / 城区',
     location: '第二师铁门关市滨河公园东岸',
+    longitude: '86.1665',
+    latitude: '41.8275',
+    contact: '王海涛',
+    phone: '0996-2036172',
     x: 775,
     y: 536,
     image: publicNoticeBoardImage,
@@ -517,7 +569,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '库尔勒垦区段',
     title: '孔雀河库尔勒垦区段河湖长制公示牌',
     code: 'BT-HHZ-KQH-002',
+    administrativeDivision: '第二师 / 29团 / 5连',
     location: '第二师29团5连孔雀河右岸',
+    longitude: '86.1108',
+    latitude: '41.7092',
+    contact: '王海涛',
+    phone: '0996-2036172',
     x: 846,
     y: 478,
     image: publicNoticeBoardImage,
@@ -529,7 +586,12 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
     sectionName: '普惠段',
     title: '孔雀河普惠段河湖长制公示牌',
     code: 'BT-HHZ-KQH-003',
+    administrativeDivision: '第二师 / 普惠农场',
     location: '第二师普惠农场河湖管理站',
+    longitude: '85.9632',
+    latitude: '41.5868',
+    contact: '赵刚',
+    phone: '0996-2968031',
     x: 905,
     y: 430,
     image: publicNoticeBoardImage,
@@ -840,6 +902,10 @@ const openRiverRecord = () => {
   nextTick(() => {
     riverDetailScroller.value?.scrollTo({ top: 0 })
   })
+}
+
+const openWaterDetail = () => {
+  if (activeWaterDetail.value) openRiverRecord()
 }
 
 const openWaterSectionRecord = (section: RiverSection | LakeSection) => {
@@ -1197,12 +1263,12 @@ onMounted(() => {
 
         <div class="river-detail-scroll">
           <div class="river-detail-hero">
-            <img :src="activeWaterDetail.image || satelliteImage" :alt="activeWaterDetail.name" />
+            <img :src="activeWaterDetail.image || waterVisualIcon(activeWaterDetail.type)" :alt="activeWaterDetail.name" />
             <div>
               <strong>{{ activeWaterDetail.name }}</strong>
               <span class="river-detail-code">{{ activeWaterDetail.code }}</span>
             </div>
-            <button type="button" class="river-detail-more" @click="openRiverRecord">
+            <button type="button" class="river-detail-more" @click="openWaterDetail">
               {{ activeWaterDetail.type }}详情
               <ChevronRightIcon />
             </button>
@@ -1258,7 +1324,7 @@ onMounted(() => {
                 @click="selectWaterSection(section)"
               >
                 <img
-                  :src="activeWaterDetail.image || satelliteImage"
+                  :src="waterImageById.get(activeWaterDetail.id) || satelliteImage"
                   :alt="`${section.name}${activeWaterDetail.type === '湖泊' ? '湖片' : '河段'}图片`"
                 />
                 <span class="river-section-copy">
@@ -1348,7 +1414,7 @@ onMounted(() => {
             :class="{ selected: selectedWaterId === item.id }"
             @click="selectWater(item)"
           >
-            <img :src="item.image || satelliteImage" :alt="item.name" />
+            <img :src="item.image || waterVisualIcon(item.type)" :alt="item.name" />
             <span class="river-card-copy">
               <strong>{{ item.name }}</strong>
               <span class="river-card-code">{{ item.type }} · {{ item.code }}</span>
@@ -1514,16 +1580,36 @@ onMounted(() => {
         </div>
         <footer class="notice-board-meta">
           <div>
-            <span>点位编码</span>
+            <span>公示牌编码</span>
             <strong>{{ selectedNoticeBoard.code }}</strong>
+          </div>
+          <div>
+            <span>公示牌名称</span>
+            <strong>{{ selectedNoticeBoard.title }}</strong>
+          </div>
+          <div>
+            <span>经纬度</span>
+            <strong>{{ selectedNoticeBoard.longitude }}°E · {{ selectedNoticeBoard.latitude }}°N</strong>
+          </div>
+          <div>
+            <span>行政区划</span>
+            <strong>{{ selectedNoticeBoard.administrativeDivision }}</strong>
+          </div>
+          <div>
+            <span>所属河段</span>
+            <strong>{{ selectedNoticeBoard.sectionName }}</strong>
           </div>
           <div>
             <span>设置位置</span>
             <strong>{{ selectedNoticeBoard.location }}</strong>
           </div>
           <div>
-            <span>所属河段</span>
-            <strong>{{ selectedNoticeBoard.sectionName }}</strong>
+            <span>联系人</span>
+            <strong>{{ selectedNoticeBoard.contact }}</strong>
+          </div>
+          <div>
+            <span>联系方式</span>
+            <strong>{{ selectedNoticeBoard.phone }}</strong>
           </div>
         </footer>
       </section>
@@ -1543,16 +1629,16 @@ onMounted(() => {
         class="river-record-modal app-dialog"
         role="dialog"
         aria-modal="true"
-        :aria-label="`${riverRecordData.basic.waterName}${riverRecordData.basic.waterType}综合档案`"
+        :aria-label="`${riverRecordData.basic.waterName}基础档案`"
       >
         <header class="river-record-head">
           <div>
-            <h2>{{ riverRecordData.basic.waterName }}</h2>
+            <h2>{{ riverRecordData.basic.waterName }}基础档案</h2>
           </div>
           <button
             type="button"
             class="river-record-close"
-            :aria-label="`关闭${riverRecordData.basic.waterType}综合档案`"
+            :aria-label="`关闭${riverRecordData.basic.waterType}基础档案`"
             @click="closeRiverRecord"
           >
             ×
@@ -3812,7 +3898,7 @@ onMounted(() => {
 
 .notice-board-meta {
   display: grid;
-  grid-template-columns: 0.9fr 1.5fr 0.8fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   padding: 0 16px;
   border-top: 1px solid #cfe0e3;
@@ -3824,12 +3910,18 @@ onMounted(() => {
   min-width: 0;
   flex-direction: column;
   gap: 3px;
-  padding: 10px 14px 11px 0;
+  padding: 9px 14px 10px;
+  border-top: 1px solid #dbe8ea;
+  border-left: 1px solid #dbe8ea;
 }
 
-.notice-board-meta > div + div {
-  padding-left: 14px;
-  border-left: 1px solid #dbe8ea;
+.notice-board-meta > div:nth-child(4n + 1) {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.notice-board-meta > div:nth-child(-n + 4) {
+  border-top: 0;
 }
 
 .notice-board-meta span {
@@ -3838,13 +3930,11 @@ onMounted(() => {
 }
 
 .notice-board-meta strong {
-  overflow: hidden;
   color: #2c464d;
   font-size: 11px;
   font-weight: 650;
   line-height: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .locate-river-action {
@@ -3949,18 +4039,23 @@ onMounted(() => {
   }
 
   .notice-board-meta {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0 14px;
   }
 
   .notice-board-meta > div,
-  .notice-board-meta > div + div {
+  .notice-board-meta > div:nth-child(4n + 1) {
     padding: 8px 0;
     border-left: 0;
     border-top: 1px solid #dbe8ea;
   }
 
-  .notice-board-meta > div:first-child {
+  .notice-board-meta > div:nth-child(even) {
+    padding-left: 12px;
+    border-left: 1px solid #dbe8ea;
+  }
+
+  .notice-board-meta > div:nth-child(-n + 2) {
     border-top: 0;
   }
 }
