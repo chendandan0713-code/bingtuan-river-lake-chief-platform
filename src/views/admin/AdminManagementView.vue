@@ -22,6 +22,7 @@ import {
   MenuIcon,
   RefreshIcon,
   RollbackIcon,
+  SaveIcon,
   SearchIcon,
   SystemLogIcon,
   UploadIcon,
@@ -195,6 +196,7 @@ interface RiverFormState {
   currentStatus: string
   basinArea: string
   nameSource: string
+  nameSourceOther: string
   intervalRiverName: string
   alias: string
   nameNote: string
@@ -206,7 +208,9 @@ interface RiverFormState {
   upperRiver: string
   upperRiverCode: string
   terminationType: string
+  terminationTypeOther: string
   sourceType: string
+  sourceTypeOther: string
   sourceLongitude: string
   sourceLatitude: string
   sourceLocation: string
@@ -216,6 +220,14 @@ interface RiverFormState {
   fillingUnit: string
   reviewer: string
   reviewerPhone: string
+  reviewerOrg: string
+  reviewDate: string
+  reporter: string
+  reporterPhone: string
+  reporterOrg: string
+  reportDate: string
+  submitLeader: string
+  submitDate: string
   note: string
   image: string
 }
@@ -251,6 +263,7 @@ interface LakeFormState {
   alias: string
   nameNote: string
   nameSource: string
+  nameSourceOther: string
   waterTaste: string
   iceLake: string
   iceType: string
@@ -261,6 +274,16 @@ interface LakeFormState {
   fillingUnit: string
   reviewer: string
   reviewerPhone: string
+  reviewerOrg: string
+  reviewDate: string
+  reporter: string
+  reporterPhone: string
+  reporterOrg: string
+  reportDate: string
+  submitLeader: string
+  submitDate: string
+  longitudeText: string
+  latitudeText: string
   note: string
   attachmentName: string
   images: string[]
@@ -339,6 +362,56 @@ interface UserFormState {
 
 const USER_LEVEL_OPTIONS = ['兵团级', '师级', '团级', '连级']
 const USER_TYPE_OPTIONS = ['总河湖长', '副总河湖长', '河长', '湖长']
+const RIVER_NAME_SOURCE_OPTIONS = [
+  '国家地名信息库',
+  '标准地名出版物',
+  '第一次全国水利普查',
+  '地方志',
+  '参照离河口最近乡镇或村庄名称命名',
+  '参照上一级河流名称命名',
+  '省级行政区简称加河流编码命名',
+  '其他',
+]
+const RIVER_CROSS_BOUNDARY_OPTIONS = [
+  '跨国并跨省',
+  '跨国',
+  '跨省',
+  '跨地市',
+  '跨县',
+  '县界内',
+]
+const RIVER_BANK_OPTIONS = ['左岸', '右岸', '无法确定']
+const RIVER_TERMINATION_OPTIONS = [
+  '入海',
+  '汇入湖泊',
+  '消亡于沙漠',
+  '汇入上一级河流',
+  '流入地下',
+  '流出国境',
+]
+const RIVER_SOURCE_TYPE_OPTIONS = [
+  '冰川融水',
+  '季节性积雪融水',
+  '地下水',
+  '湖泊沼泽汇流',
+  '山区地表水',
+  '冻土冻融',
+  '工程汇流',
+  '流入国境',
+]
+const LAKE_NAME_SOURCE_OPTIONS = [
+  '国家地名信息库',
+  '标准地名出版物',
+  '第一次全国水利普查',
+  '地方志',
+  '参照最近乡镇或村庄命名',
+  '省级简称加湖泊编码命名',
+  '其他',
+]
+const LAKE_CROSS_BOUNDARY_OPTIONS = ['跨国', '跨省', '跨地市', '跨县', '县界内']
+const LAKE_WATER_TASTE_OPTIONS = ['淡水湖', '咸水湖', '盐湖', '未知']
+const LAKE_GLACIAL_OPTIONS = ['是', '否']
+const LAKE_GLACIAL_TYPE_OPTIONS = ['冰碛阻塞湖', '冰川阻塞湖', '其他']
 const REVIEW_STATUS_OPTIONS: ReviewStatus[] = [
   '新增待审',
   '编辑待审',
@@ -632,6 +705,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     columns: [
       { key: 'name', label: '河流名称', kind: 'name', minWidth: 150 },
       { key: 'code', label: '河流编码', kind: 'mono', minWidth: 150 },
+      { key: 'relatedCount', label: '关联河段', minWidth: 92 },
       { key: 'waterSystem', label: '所在水系', minWidth: 145 },
       { key: 'length', label: '河流长度', minWidth: 105 },
       { key: 'basinArea', label: '流域面积', minWidth: 115 },
@@ -671,6 +745,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     columns: [
       { key: 'name', label: '湖泊名称', kind: 'name', minWidth: 150 },
       { key: 'code', label: '湖泊编码', kind: 'mono', minWidth: 145 },
+      { key: 'relatedCount', label: '关联湖片', minWidth: 92 },
       { key: 'waterSystem', label: '所在水系', minWidth: 145 },
       { key: 'area', label: '常年水面面积', minWidth: 125 },
       { key: 'division', label: '行政区划', minWidth: 180 },
@@ -851,6 +926,23 @@ const REVIEW_MODULE_LABELS: Record<ReviewModuleKey, string> = {
 }
 const isReviewWorkflowModuleKey = (key: string): key is ReviewModuleKey =>
   REVIEW_MODULE_KEYS.includes(key as ReviewModuleKey)
+const relatedDirectoryCounts: Partial<Record<AdminModule, Record<string, string>>> = {
+  'water-rivers': {
+    玛纳斯河: '3 段',
+    塔里木河干流: '3 段',
+    孔雀河: '3 段',
+    乌伦古河: '2 段',
+    金沟河: '2 段',
+    团结排碱沟: '3 段',
+  },
+  'water-lakes': {
+    博斯腾湖: '2 个',
+    乌伦古湖: '2 个',
+    台特玛湖: '2 个',
+    艾比湖: '2 个',
+    青格达湖: '2 个',
+  },
+}
 
 const moduleKey = computed<AdminModule>(() => {
   const value = route.meta.module
@@ -864,6 +956,9 @@ const rows = reactive<Record<AdminModule, AdminTableRow[]>>(
       key,
       value.rows.map((row) => ({
         ...row,
+        ...(relatedDirectoryCounts[key as AdminModule]?.[String(row.name)]
+          ? { relatedCount: relatedDirectoryCounts[key as AdminModule]?.[String(row.name)] }
+          : {}),
         ...(isReviewWorkflowModuleKey(key) ? { reviewStatus: '已完成' } : {}),
       })),
     ]),
@@ -1058,6 +1153,7 @@ const createDefaultRiverForm = (): RiverFormState => ({
   currentStatus: '',
   basinArea: '',
   nameSource: '标准地名出版物',
+  nameSourceOther: '',
   intervalRiverName: '',
   alias: '',
   nameNote: '',
@@ -1069,7 +1165,9 @@ const createDefaultRiverForm = (): RiverFormState => ({
   upperRiver: '',
   upperRiverCode: '',
   terminationType: '汇入上一级河流',
+  terminationTypeOther: '',
   sourceType: '冰川融水',
+  sourceTypeOther: '',
   sourceLongitude: '',
   sourceLatitude: '',
   sourceLocation: '',
@@ -1077,8 +1175,16 @@ const createDefaultRiverForm = (): RiverFormState => ({
   mouthLatitude: '',
   mouthLocation: '',
   fillingUnit: '兵团河湖长制办公室',
-  reviewer: '',
-  reviewerPhone: '',
+  reviewer: '周立强',
+  reviewerPhone: '13765370001',
+  reviewerOrg: '第八师河湖长制办公室',
+  reviewDate: '2026-12-16',
+  reporter: '陈志远',
+  reporterPhone: '13899120001',
+  reporterOrg: '兵团河湖长制办公室',
+  reportDate: '2026-12-16',
+  submitLeader: '陈志远',
+  submitDate: '2026-12-16',
   note: '',
   image: riverImageFallback,
 })
@@ -1127,6 +1233,36 @@ const filteredRiverSectionRiverOptions = computed(() => {
 const lakePickerOpen = ref(false)
 const lakePickerSearch = ref('')
 
+const formatDmsCoordinate = (value: string | number) => {
+  const coordinate = Number(value)
+  if (!Number.isFinite(coordinate)) return ''
+  const absolute = Math.abs(coordinate)
+  const degrees = Math.floor(absolute)
+  const minutesValue = (absolute - degrees) * 60
+  const minutes = Math.floor(minutesValue)
+  const seconds = ((minutesValue - minutes) * 60).toFixed(2)
+  return `${degrees}°${String(minutes).padStart(2, '0')}′${seconds.padStart(5, '0')}″`
+}
+
+const parseDmsCoordinate = (value: string) => {
+  const matched = value
+    .trim()
+    .match(/^(\d{1,3})°\s*(\d{1,2})′\s*(\d{1,2}(?:\.\d+)?)″$/)
+  if (!matched) return null
+  const degrees = Number(matched[1])
+  const minutes = Number(matched[2])
+  const seconds = Number(matched[3])
+  if (minutes >= 60 || seconds >= 60) return null
+  return degrees + minutes / 60 + seconds / 3600
+}
+
+const normalizeDmsInput = (value: unknown) => {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  if (text.includes('°')) return text
+  return formatDmsCoordinate(text) || text
+}
+
 const lakeSectionLakeOptions = computed<RiverPickerOption[]>(() =>
   rows['water-lakes'].map((row) => ({
     name: String(row.name ?? ''),
@@ -1170,6 +1306,7 @@ const createDefaultLakeForm = (): LakeFormState => ({
   alias: '',
   nameNote: '',
   nameSource: '标准地名出版物',
+  nameSourceOther: '',
   waterTaste: '淡水湖',
   iceLake: '否',
   iceType: '其他',
@@ -1178,8 +1315,18 @@ const createDefaultLakeForm = (): LakeFormState => ({
   outflowRiverName: '',
   outflowRiverCode: '',
   fillingUnit: '兵团河湖长制办公室',
-  reviewer: '',
-  reviewerPhone: '',
+  reviewer: '周立强',
+  reviewerPhone: '13765370001',
+  reviewerOrg: '第八师河湖长制办公室',
+  reviewDate: '2026-12-16',
+  reporter: '陈志远',
+  reporterPhone: '13899120001',
+  reporterOrg: '兵团河湖长制办公室',
+  reportDate: '2026-12-16',
+  submitLeader: '陈志远',
+  submitDate: '2026-12-16',
+  longitudeText: formatDmsCoordinate('84.1024'),
+  latitudeText: formatDmsCoordinate('41.8635'),
   note: '',
   attachmentName: '',
   images: [riverImageFallback],
@@ -2176,10 +2323,9 @@ const resetRiverForm = (row?: AdminTableRow) => {
     row.currentStatus ??
       `${riverForm.sectionName || riverForm.name}承担灌区输水、生态补水和岸线保护等功能。`,
   )
-  riverForm.basinArea = String(row.basinArea ?? (row.id === 'rv-001' ? '5156' : '')).replace(
-    /\s*km²$/i,
-    '',
-  )
+  riverForm.basinArea = String(row.basinArea ?? (row.id === 'rv-001' ? '5156' : ''))
+    .replace(/\s*km²$/i, '')
+    .replace(/,/g, '')
   riverForm.type = isRiverSectionEditor.value ? '河段' : '河流'
   riverForm.grade = String(row.grade ?? '干流')
   riverForm.crossCounty = String(row.crossCounty ?? '不跨界')
@@ -2195,7 +2341,11 @@ const resetRiverForm = (row?: AdminTableRow) => {
   riverForm.treatmentTarget = String(
     row.treatmentTarget ?? '河畅、水清、岸绿、景美',
   )
-  riverForm.nameSource = String(row.nameSource ?? '标准地名出版物')
+  const nameSource = String(row.nameSource ?? '标准地名出版物')
+  riverForm.nameSource = RIVER_NAME_SOURCE_OPTIONS.includes(nameSource)
+    ? nameSource
+    : '标准地名出版物'
+  riverForm.nameSourceOther = String(row.nameSourceOther ?? '')
   riverForm.intervalRiverName = String(row.intervalRiverName ?? '')
   riverForm.alias = String(row.alias ?? '')
   riverForm.nameNote = String(row.nameNote ?? '')
@@ -2208,17 +2358,46 @@ const resetRiverForm = (row?: AdminTableRow) => {
   riverForm.riverBank = String(row.riverBank ?? '无法确定')
   riverForm.upperRiver = String(row.upperRiver ?? '')
   riverForm.upperRiverCode = String(row.upperRiverCode ?? '')
-  riverForm.terminationType = String(row.terminationType ?? '汇入上一级河流')
-  riverForm.sourceType = String(row.sourceType ?? '冰川融水')
-  riverForm.sourceLongitude = String(row.sourceLongitude ?? '')
-  riverForm.sourceLatitude = String(row.sourceLatitude ?? '')
+  const terminationType = String(row.terminationType ?? '汇入上一级河流')
+  riverForm.terminationType =
+    terminationType === '消失于沙漠'
+      ? '消亡于沙漠'
+      : RIVER_TERMINATION_OPTIONS.includes(terminationType)
+        ? terminationType
+        : '汇入上一级河流'
+  riverForm.terminationTypeOther = String(row.terminationTypeOther ?? '')
+  const sourceType = String(row.sourceType ?? '冰川融水')
+  riverForm.sourceType = RIVER_SOURCE_TYPE_OPTIONS.includes(sourceType)
+    ? sourceType
+    : '冰川融水'
+  riverForm.sourceTypeOther = String(row.sourceTypeOther ?? '')
+  riverForm.sourceLongitude = isRiverLedgerEditor.value
+    ? normalizeDmsInput(row.sourceLongitude)
+    : String(row.sourceLongitude ?? '')
+  riverForm.sourceLatitude = isRiverLedgerEditor.value
+    ? normalizeDmsInput(row.sourceLatitude)
+    : String(row.sourceLatitude ?? '')
   riverForm.sourceLocation = String(row.sourceLocation ?? row.start ?? '')
-  riverForm.mouthLongitude = String(row.mouthLongitude ?? '')
-  riverForm.mouthLatitude = String(row.mouthLatitude ?? '')
+  riverForm.mouthLongitude = isRiverLedgerEditor.value
+    ? normalizeDmsInput(row.mouthLongitude)
+    : String(row.mouthLongitude ?? '')
+  riverForm.mouthLatitude = isRiverLedgerEditor.value
+    ? normalizeDmsInput(row.mouthLatitude)
+    : String(row.mouthLatitude ?? '')
   riverForm.mouthLocation = String(row.mouthLocation ?? row.end ?? '')
-  riverForm.fillingUnit = String(row.fillingUnit ?? '兵团河湖长制办公室')
-  riverForm.reviewer = String(row.reviewer ?? '')
-  riverForm.reviewerPhone = String(row.reviewerPhone ?? '')
+  riverForm.fillingUnit = String(row.fillingUnit || '兵团河湖长制办公室')
+  riverForm.reviewer = String(row.reviewer || riverForm.reviewer)
+  riverForm.reviewerPhone = String(row.reviewerPhone || riverForm.reviewerPhone)
+  riverForm.reviewerOrg = String(row.reviewerOrg || riverForm.reviewerOrg)
+  riverForm.reviewDate = String(row.reviewDate || riverForm.reviewDate)
+  riverForm.reporter = String(row.reporter || riverForm.reporter)
+  riverForm.reporterPhone = String(row.reporterPhone || riverForm.reporterPhone)
+  riverForm.reporterOrg = String(
+    row.reporterOrg || row.fillingUnit || riverForm.reporterOrg,
+  )
+  riverForm.reportDate = String(row.reportDate || riverForm.reportDate)
+  riverForm.submitLeader = String(row.submitLeader || riverForm.submitLeader)
+  riverForm.submitDate = String(row.submitDate || riverForm.submitDate)
   riverForm.note = String(row.note ?? '')
 
   const storedPoints = riverPlotStore[row.id]
@@ -2310,27 +2489,34 @@ const resetLakeForm = (row?: AdminTableRow) => {
       ? '地方志'
       : nameSource === '水利普查成果'
         ? '第一次全国水利普查'
+        : nameSource === '参照离湖泊最近的乡镇或村庄名称命名'
+          ? '参照最近乡镇或村庄命名'
+          : nameSource === '省级行政区简称加湖泊编码命名'
+            ? '省级简称加湖泊编码命名'
         : nameSource
-  lakeForm.nameSource = [
-    '国家地名信息库',
-    '标准地名出版物',
-    '第一次全国水利普查',
-    '地方志',
-    '参照离湖泊最近的乡镇或村庄名称命名',
-    '省级行政区简称加湖泊编码命名',
-    '其他',
-  ].includes(normalizedNameSource)
+  lakeForm.nameSource = LAKE_NAME_SOURCE_OPTIONS.includes(normalizedNameSource)
     ? normalizedNameSource
     : '标准地名出版物'
+  lakeForm.nameSourceOther = String(row.nameSourceOther ?? '')
   lakeForm.waterTaste = String(row.waterTaste ?? '淡水湖')
   lakeForm.iceLake = String(row.iceLake ?? '否')
   const iceType = String(row.iceType ?? '其他')
   lakeForm.iceType = ['冰碛阻塞湖', '冰川阻塞湖', '其他'].includes(iceType)
     ? iceType
     : '其他'
-  lakeForm.fillingUnit = String(row.fillingUnit ?? '兵团河湖长制办公室')
-  lakeForm.reviewer = String(row.reviewer ?? '')
-  lakeForm.reviewerPhone = String(row.reviewerPhone ?? '')
+  lakeForm.fillingUnit = String(row.fillingUnit || '兵团河湖长制办公室')
+  lakeForm.reviewer = String(row.reviewer || lakeForm.reviewer)
+  lakeForm.reviewerPhone = String(row.reviewerPhone || lakeForm.reviewerPhone)
+  lakeForm.reviewerOrg = String(row.reviewerOrg || lakeForm.reviewerOrg)
+  lakeForm.reviewDate = String(row.reviewDate || lakeForm.reviewDate)
+  lakeForm.reporter = String(row.reporter || lakeForm.reporter)
+  lakeForm.reporterPhone = String(row.reporterPhone || lakeForm.reporterPhone)
+  lakeForm.reporterOrg = String(
+    row.reporterOrg || row.fillingUnit || lakeForm.reporterOrg,
+  )
+  lakeForm.reportDate = String(row.reportDate || lakeForm.reportDate)
+  lakeForm.submitLeader = String(row.submitLeader || lakeForm.submitLeader)
+  lakeForm.submitDate = String(row.submitDate || lakeForm.submitDate)
   lakeForm.note = String(row.note ?? '')
   lakeForm.attachmentName = String(row.attachmentName ?? '')
   lakeForm.currentStatus =
@@ -2347,6 +2533,8 @@ const resetLakeForm = (row?: AdminTableRow) => {
     lakeForm.centerLongitude = formatCoordinate(lakePoints.value[0]?.longitude ?? 84.1024)
     lakeForm.centerLatitude = formatCoordinate(lakePoints.value[0]?.latitude ?? 41.8635)
   }
+  lakeForm.longitudeText = formatDmsCoordinate(lakeForm.centerLongitude)
+  lakeForm.latitudeText = formatDmsCoordinate(lakeForm.centerLatitude)
 
   const storedEntries = lakeRiverStore[row.id]
   lakeRiverEntries.value = storedEntries
@@ -2852,6 +3040,103 @@ const validateRiverBasics = () => {
     )
     return false
   }
+  if (isRiverLedgerEditor.value) {
+    if (
+      !riverForm.nameSource.trim() ||
+      !riverForm.crossBoundaryType.trim() ||
+      !riverForm.region.trim() ||
+      !riverForm.length.trim() ||
+      !riverForm.basinArea.trim() ||
+      !riverForm.primaryBasin.trim() ||
+      !riverForm.waterSystem.trim() ||
+      !riverForm.plainRiverNetwork.trim() ||
+      !riverForm.grade.trim() ||
+      !riverForm.riverBank.trim() ||
+      !riverForm.terminationType.trim() ||
+      !riverForm.sourceType.trim()
+    ) {
+      showToast('请完整填写河流属性、行政区与流域水系信息')
+      return false
+    }
+    if (riverForm.nameSource === '其他' && !riverForm.nameSourceOther.trim()) {
+      showToast('请补充河流名称来源依据')
+      return false
+    }
+    if (
+      riverForm.terminationType === '其他' &&
+      !riverForm.terminationTypeOther.trim()
+    ) {
+      showToast('请补充河流终止类型说明')
+      return false
+    }
+    if (riverForm.sourceType === '其他' && !riverForm.sourceTypeOther.trim()) {
+      showToast('请补充河流源头补给类型说明')
+      return false
+    }
+    const sourceLongitude = parseDmsCoordinate(riverForm.sourceLongitude)
+    const sourceLatitude = parseDmsCoordinate(riverForm.sourceLatitude)
+    const mouthLongitude = parseDmsCoordinate(riverForm.mouthLongitude)
+    const mouthLatitude = parseDmsCoordinate(riverForm.mouthLatitude)
+    if (
+      sourceLongitude === null ||
+      sourceLatitude === null ||
+      mouthLongitude === null ||
+      mouthLatitude === null
+    ) {
+      showToast('请按度分秒格式填写河源与河口经纬度')
+      return false
+    }
+    if (
+      sourceLongitude < 73.5 ||
+      sourceLongitude > 96 ||
+      sourceLatitude < 34.7 ||
+      sourceLatitude > 48.4 ||
+      mouthLongitude < 73.5 ||
+      mouthLongitude > 96 ||
+      mouthLatitude < 34.7 ||
+      mouthLatitude > 48.4
+    ) {
+      showToast('河源或河口经纬度超出当前区域范围')
+      return false
+    }
+    if (!riverForm.sourceLocation.trim() || !riverForm.mouthLocation.trim()) {
+      showToast('请填写河源地点和河口地点')
+      return false
+    }
+    const length = Number(riverForm.length)
+    const basinArea = Number(riverForm.basinArea)
+    if (
+      !Number.isFinite(length) ||
+      !Number.isFinite(basinArea) ||
+      length < 0 ||
+      basinArea < 0
+    ) {
+      showToast('请填写有效的河流长度和流域面积')
+      return false
+    }
+    if (
+      !riverForm.reporter.trim() ||
+      !riverForm.reporterPhone.trim() ||
+      !riverForm.reporterOrg.trim() ||
+      !riverForm.reportDate.trim() ||
+      !riverForm.reviewer.trim() ||
+      !riverForm.reviewerPhone.trim() ||
+      !riverForm.reviewerOrg.trim() ||
+      !riverForm.reviewDate.trim() ||
+      !riverForm.submitLeader.trim() ||
+      !riverForm.submitDate.trim()
+    ) {
+      showToast('请完整填写填报、审核与报送签章信息')
+      return false
+    }
+    if (
+      riverForm.reportDate > riverForm.reviewDate ||
+      riverForm.reviewDate > riverForm.submitDate
+    ) {
+      showToast('日期需满足：填表日期 ≤ 审核日期 ≤ 报送日期')
+      return false
+    }
+  }
   if (isRiverSectionEditor.value && (!riverForm.sectionName.trim() || !riverForm.sectionCode.trim())) {
     showToast('请填写河段名称和河段编码')
     return false
@@ -2922,34 +3207,51 @@ const handleRiverAttachmentChange = (event: Event) => {
 
 const saveRiverForm = () => {
   if (!validateRiverBasics()) return
-  if (riverPoints.value.length < 2) {
-    showToast('请至少标记 2 个河段坐标点')
-    riverStep.value = 2
-    return
-  }
-  const invalidPoint = riverPoints.value.some((point) => {
-    const longitude = Number(point.longitude)
-    const latitude = Number(point.latitude)
-    return (
-      !Number.isFinite(longitude) ||
-      !Number.isFinite(latitude) ||
-      longitude < 73.5 ||
-      longitude > 96 ||
-      latitude < 34.7 ||
-      latitude > 48.4
-    )
-  })
-  if (invalidPoint) {
-    showToast('请填写有效的经纬度坐标')
-    riverStep.value = 2
-    return
+  const isLedger = isRiverLedgerEditor.value
+  if (!isLedger) {
+    if (riverPoints.value.length < 2) {
+      showToast('请至少标记 2 个河段坐标点')
+      riverStep.value = 2
+      return
+    }
+    const invalidPoint = riverPoints.value.some((point) => {
+      const longitude = Number(point.longitude)
+      const latitude = Number(point.latitude)
+      return (
+        !Number.isFinite(longitude) ||
+        !Number.isFinite(latitude) ||
+        longitude < 73.5 ||
+        longitude > 96 ||
+        latitude < 34.7 ||
+        latitude > 48.4
+      )
+    })
+    if (invalidPoint) {
+      showToast('请填写有效的经纬度坐标')
+      riverStep.value = 2
+      return
+    }
   }
 
-  const nextPointSnapshot = riverPoints.value.map((point) => ({
-    ...point,
-    longitude: Number(point.longitude),
-    latitude: Number(point.latitude),
-  }))
+  const nextPointSnapshot = isLedger
+    ? []
+    : riverPoints.value.map((point) => ({
+        ...point,
+        longitude: Number(point.longitude),
+        latitude: Number(point.latitude),
+      }))
+  const sourceLongitude = isLedger
+    ? String(parseDmsCoordinate(riverForm.sourceLongitude) ?? '')
+    : riverForm.sourceLongitude
+  const sourceLatitude = isLedger
+    ? String(parseDmsCoordinate(riverForm.sourceLatitude) ?? '')
+    : riverForm.sourceLatitude
+  const mouthLongitude = isLedger
+    ? String(parseDmsCoordinate(riverForm.mouthLongitude) ?? '')
+    : riverForm.mouthLongitude
+  const mouthLatitude = isLedger
+    ? String(parseDmsCoordinate(riverForm.mouthLatitude) ?? '')
+    : riverForm.mouthLatitude
   if (modalMode.value === 'create') {
     const rowId = `${moduleKey.value}-${Date.now()}`
     const nextRow: AdminTableRow = {
@@ -2967,12 +3269,16 @@ const saveRiverForm = () => {
       waterSystem: riverForm.waterSystem,
       basinArea: riverForm.basinArea ? `${riverForm.basinArea} km²` : '待完善',
       grade: riverForm.grade,
-      start: riverForm.start,
-      end: riverForm.end,
-      sourceLongitude: riverForm.sourceLongitude,
-      sourceLatitude: riverForm.sourceLatitude,
-      mouthLongitude: riverForm.mouthLongitude,
-      mouthLatitude: riverForm.mouthLatitude,
+      start: isLedger ? riverForm.sourceLocation : riverForm.start,
+      end: isLedger ? riverForm.mouthLocation : riverForm.end,
+      sourceLongitude,
+      sourceLatitude,
+      sourceLongitudeDms: isLedger ? riverForm.sourceLongitude : '',
+      sourceLatitudeDms: isLedger ? riverForm.sourceLatitude : '',
+      mouthLongitude,
+      mouthLatitude,
+      mouthLongitudeDms: isLedger ? riverForm.mouthLongitude : '',
+      mouthLatitudeDms: isLedger ? riverForm.mouthLatitude : '',
       crossCounty: riverForm.crossCounty,
       crossType: riverForm.crossType,
       crossBoundaryType: riverForm.crossBoundaryType,
@@ -2987,6 +3293,7 @@ const saveRiverForm = () => {
       treatmentTarget: riverForm.treatmentTarget,
       currentStatus: riverForm.currentStatus,
       nameSource: riverForm.nameSource,
+      nameSourceOther: riverForm.nameSourceOther,
       intervalRiverName: riverForm.intervalRiverName,
       alias: riverForm.alias,
       nameNote: riverForm.nameNote,
@@ -2997,12 +3304,22 @@ const saveRiverForm = () => {
       upperRiver: riverForm.upperRiver,
       upperRiverCode: riverForm.upperRiverCode,
       terminationType: riverForm.terminationType,
+      terminationTypeOther: riverForm.terminationTypeOther,
       sourceType: riverForm.sourceType,
+      sourceTypeOther: riverForm.sourceTypeOther,
       sourceLocation: riverForm.sourceLocation,
       mouthLocation: riverForm.mouthLocation,
-      fillingUnit: riverForm.fillingUnit,
+      fillingUnit: isLedger ? riverForm.reporterOrg : riverForm.fillingUnit,
+      reporter: riverForm.reporter,
+      reporterPhone: riverForm.reporterPhone,
+      reporterOrg: riverForm.reporterOrg,
+      reportDate: riverForm.reportDate,
       reviewer: riverForm.reviewer,
       reviewerPhone: riverForm.reviewerPhone,
+      reviewerOrg: riverForm.reviewerOrg,
+      reviewDate: riverForm.reviewDate,
+      submitLeader: riverForm.submitLeader,
+      submitDate: riverForm.submitDate,
       note: riverForm.note,
     }
     rows[moduleKey.value].unshift(nextRow)
@@ -3033,6 +3350,8 @@ const saveRiverForm = () => {
       if (isRiverSectionEditor.value) {
         target.sectionName = riverForm.sectionName.trim()
         target.sectionCode = riverForm.sectionCode.trim()
+      } else {
+        target.sectionName = `${riverForm.name.trim()}河段`
       }
       target.length = `${riverForm.length || '0'} km`
       target.chief = riverForm.contact || '待落实'
@@ -3041,12 +3360,16 @@ const saveRiverForm = () => {
       target.waterSystem = riverForm.waterSystem
       target.basinArea = riverForm.basinArea ? `${riverForm.basinArea} km²` : '待完善'
       target.grade = riverForm.grade
-      target.start = riverForm.start
-      target.end = riverForm.end
-      target.sourceLongitude = riverForm.sourceLongitude
-      target.sourceLatitude = riverForm.sourceLatitude
-      target.mouthLongitude = riverForm.mouthLongitude
-      target.mouthLatitude = riverForm.mouthLatitude
+      target.start = isLedger ? riverForm.sourceLocation : riverForm.start
+      target.end = isLedger ? riverForm.mouthLocation : riverForm.end
+      target.sourceLongitude = sourceLongitude
+      target.sourceLatitude = sourceLatitude
+      target.sourceLongitudeDms = isLedger ? riverForm.sourceLongitude : ''
+      target.sourceLatitudeDms = isLedger ? riverForm.sourceLatitude : ''
+      target.mouthLongitude = mouthLongitude
+      target.mouthLatitude = mouthLatitude
+      target.mouthLongitudeDms = isLedger ? riverForm.mouthLongitude : ''
+      target.mouthLatitudeDms = isLedger ? riverForm.mouthLatitude : ''
       target.crossCounty = riverForm.crossCounty
       target.crossType = riverForm.crossType
       target.crossBoundaryType = riverForm.crossBoundaryType
@@ -3061,6 +3384,7 @@ const saveRiverForm = () => {
       target.treatmentTarget = riverForm.treatmentTarget
       target.currentStatus = riverForm.currentStatus
       target.nameSource = riverForm.nameSource
+      target.nameSourceOther = riverForm.nameSourceOther
       target.intervalRiverName = riverForm.intervalRiverName
       target.alias = riverForm.alias
       target.nameNote = riverForm.nameNote
@@ -3071,12 +3395,22 @@ const saveRiverForm = () => {
       target.upperRiver = riverForm.upperRiver
       target.upperRiverCode = riverForm.upperRiverCode
       target.terminationType = riverForm.terminationType
+      target.terminationTypeOther = riverForm.terminationTypeOther
       target.sourceType = riverForm.sourceType
+      target.sourceTypeOther = riverForm.sourceTypeOther
       target.sourceLocation = riverForm.sourceLocation
       target.mouthLocation = riverForm.mouthLocation
-      target.fillingUnit = riverForm.fillingUnit
+      target.fillingUnit = isLedger ? riverForm.reporterOrg : riverForm.fillingUnit
+      target.reporter = riverForm.reporter
+      target.reporterPhone = riverForm.reporterPhone
+      target.reporterOrg = riverForm.reporterOrg
+      target.reportDate = riverForm.reportDate
       target.reviewer = riverForm.reviewer
       target.reviewerPhone = riverForm.reviewerPhone
+      target.reviewerOrg = riverForm.reviewerOrg
+      target.reviewDate = riverForm.reviewDate
+      target.submitLeader = riverForm.submitLeader
+      target.submitDate = riverForm.submitDate
       target.note = riverForm.note
       const proposedData = snapshotRow(target)
       Object.assign(target, previousData)
@@ -3093,10 +3427,86 @@ const saveRiverForm = () => {
   modalOpen.value = false
 }
 
+const saveReferenceDraft = () => {
+  showToast('已暂存草稿至本地')
+}
+
+const toggleRiverSourceType = (option: string, event: Event) => {
+  const checked = (event.target as HTMLInputElement).checked
+  riverForm.sourceType = checked ? option : ''
+  if (!checked && option === '其他') riverForm.sourceTypeOther = ''
+}
+
 const validateLakeBasics = () => {
   if (!lakeForm.name.trim() || !lakeForm.code.trim()) {
     showToast('请填写湖泊名称和湖泊编码')
     return false
+  }
+  if (isLakeLedgerEditor.value) {
+    if (
+      !lakeForm.crossBoundaryType.trim() ||
+      !lakeForm.region.trim() ||
+      !lakeForm.waterArea.trim() ||
+      !lakeForm.primaryBasin.trim() ||
+      !lakeForm.waterSystem.trim() ||
+      !lakeForm.waterTaste.trim() ||
+      !lakeForm.iceLake.trim()
+    ) {
+      showToast('请完整填写湖泊属性、行政区和水系信息')
+      return false
+    }
+    if (lakeForm.nameSource === '其他' && !lakeForm.nameSourceOther.trim()) {
+      showToast('请补充湖泊名称来源依据')
+      return false
+    }
+    const longitude = parseDmsCoordinate(lakeForm.longitudeText)
+    const latitude = parseDmsCoordinate(lakeForm.latitudeText)
+    if (longitude === null || latitude === null) {
+      showToast('请按度分秒格式填写有效的湖泊经纬度')
+      return false
+    }
+    const averageDepth = Number(lakeForm.averageDepth)
+    const maximumDepth = Number(lakeForm.maximumDepth)
+    if (
+      !Number.isFinite(averageDepth) ||
+      !Number.isFinite(maximumDepth) ||
+      averageDepth < 0 ||
+      maximumDepth < 0 ||
+      !lakeForm.volume.trim()
+    ) {
+      showToast('请完整填写湖泊水深与容积')
+      return false
+    }
+    if (averageDepth > maximumDepth) {
+      showToast('平均水深不能大于最大水深')
+      return false
+    }
+    if (
+      !lakeForm.reporter.trim() ||
+      !lakeForm.reporterPhone.trim() ||
+      !lakeForm.reporterOrg.trim() ||
+      !lakeForm.reportDate ||
+      !lakeForm.reviewer.trim() ||
+      !lakeForm.reviewerPhone.trim() ||
+      !lakeForm.reviewerOrg.trim() ||
+      !lakeForm.reviewDate ||
+      !lakeForm.submitLeader.trim() ||
+      !lakeForm.submitDate
+    ) {
+      showToast('请完整填写填报、审核与报送单位签章信息')
+      return false
+    }
+    if (
+      lakeForm.reportDate > lakeForm.reviewDate ||
+      lakeForm.reviewDate > lakeForm.submitDate
+    ) {
+      showToast('请保证填表日期不晚于审核日期，审核日期不晚于报送日期')
+      return false
+    }
+    lakeForm.centerLongitude = String(longitude)
+    lakeForm.centerLatitude = String(latitude)
+    lakeForm.crossBoundary = lakeForm.crossBoundaryType === '县界内' ? '否' : '是'
+    lakeForm.fillingUnit = lakeForm.reporterOrg
   }
   return true
 }
@@ -3229,7 +3639,12 @@ const validateLakeMap = () => {
 }
 
 const saveLakeForm = () => {
-  if (!validateLakeBasics() || !validateLakeMap()) return
+  if (
+    !validateLakeBasics() ||
+    (!isLakeLedgerEditor.value && !validateLakeMap())
+  ) {
+    return
+  }
   const nextPointSnapshot = lakePoints.value.map((point) => ({
     ...point,
     longitude: Number(point.longitude),
@@ -3257,6 +3672,10 @@ const saveLakeForm = () => {
       averageDepth: lakeForm.averageDepth,
       maximumDepth: lakeForm.maximumDepth,
       volume: lakeForm.volume,
+      centerLongitude: lakeForm.centerLongitude,
+      centerLatitude: lakeForm.centerLatitude,
+      longitudeText: lakeForm.longitudeText,
+      latitudeText: lakeForm.latitudeText,
       treatmentTarget: lakeForm.treatmentTarget,
       currentStatus: lakeForm.currentStatus,
       crossBoundary: lakeForm.crossBoundary,
@@ -3264,6 +3683,7 @@ const saveLakeForm = () => {
       alias: lakeForm.alias,
       nameNote: lakeForm.nameNote,
       nameSource: lakeForm.nameSource,
+      nameSourceOther: lakeForm.nameSourceOther,
       waterTaste: lakeForm.waterTaste,
       iceLake: lakeForm.iceLake,
       iceType: lakeForm.iceType,
@@ -3274,6 +3694,14 @@ const saveLakeForm = () => {
       fillingUnit: lakeForm.fillingUnit,
       reviewer: lakeForm.reviewer,
       reviewerPhone: lakeForm.reviewerPhone,
+      reviewerOrg: lakeForm.reviewerOrg,
+      reviewDate: lakeForm.reviewDate,
+      reporter: lakeForm.reporter,
+      reporterPhone: lakeForm.reporterPhone,
+      reporterOrg: lakeForm.reporterOrg,
+      reportDate: lakeForm.reportDate,
+      submitLeader: lakeForm.submitLeader,
+      submitDate: lakeForm.submitDate,
       note: lakeForm.note,
       attachmentName: lakeForm.attachmentName,
     }
@@ -3318,6 +3746,10 @@ const saveLakeForm = () => {
       target.averageDepth = lakeForm.averageDepth
       target.maximumDepth = lakeForm.maximumDepth
       target.volume = lakeForm.volume
+      target.centerLongitude = lakeForm.centerLongitude
+      target.centerLatitude = lakeForm.centerLatitude
+      target.longitudeText = lakeForm.longitudeText
+      target.latitudeText = lakeForm.latitudeText
       target.treatmentTarget = lakeForm.treatmentTarget
       target.currentStatus = lakeForm.currentStatus
       target.crossBoundary = lakeForm.crossBoundary
@@ -3325,6 +3757,7 @@ const saveLakeForm = () => {
       target.alias = lakeForm.alias
       target.nameNote = lakeForm.nameNote
       target.nameSource = lakeForm.nameSource
+      target.nameSourceOther = lakeForm.nameSourceOther
       target.waterTaste = lakeForm.waterTaste
       target.iceLake = lakeForm.iceLake
       target.iceType = lakeForm.iceType
@@ -3335,6 +3768,14 @@ const saveLakeForm = () => {
       target.fillingUnit = lakeForm.fillingUnit
       target.reviewer = lakeForm.reviewer
       target.reviewerPhone = lakeForm.reviewerPhone
+      target.reviewerOrg = lakeForm.reviewerOrg
+      target.reviewDate = lakeForm.reviewDate
+      target.reporter = lakeForm.reporter
+      target.reporterPhone = lakeForm.reporterPhone
+      target.reporterOrg = lakeForm.reporterOrg
+      target.reportDate = lakeForm.reportDate
+      target.submitLeader = lakeForm.submitLeader
+      target.submitDate = lakeForm.submitDate
       target.note = lakeForm.note
       target.attachmentName = lakeForm.attachmentName
       const proposedData = snapshotRow(target)
@@ -3748,6 +4189,10 @@ const saveForm = () => {
     return
   }
   if (isRiverEditor.value) {
+    if (isRiverLedgerEditor.value) {
+      saveRiverForm()
+      return
+    }
     if (riverStep.value === 1) {
       goToRiverStep(2)
       return
@@ -3756,6 +4201,10 @@ const saveForm = () => {
     return
   }
   if (isLakeEditor.value) {
+    if (isLakeLedgerEditor.value) {
+      saveLakeForm()
+      return
+    }
     if (lakeStep.value === 1) {
       goToLakeStep(2)
       return
@@ -4484,13 +4933,25 @@ watch(
         class="admin-dialog app-dialog"
         :class="{
           'river-editor-dialog': isStructuredEditor,
+          'lake-reference-dialog': isLakeLedgerEditor || isRiverLedgerEditor,
           'user-editor-dialog': isUserEditor,
           'role-editor-dialog': isRoleEditor,
         }"
         @submit.prevent="saveForm"
       >
-        <header class="dialog-head">
-          <div>
+        <header
+          class="dialog-head"
+          :class="{ 'lake-reference-head': isLakeLedgerEditor || isRiverLedgerEditor }"
+        >
+          <div v-if="isLakeLedgerEditor || isRiverLedgerEditor" class="lake-reference-heading">
+            <div class="lake-reference-head-icon">
+              <DataBaseIcon />
+            </div>
+            <div>
+              <h2>{{ isRiverLedgerEditor ? '河流信息填报' : '湖泊信息填报' }}</h2>
+            </div>
+          </div>
+          <div v-else>
             <span v-if="!isStructuredEditor">{{ config.eyebrow }}</span>
             <h2>{{ modalTitle }}</h2>
           </div>
@@ -4499,7 +4960,11 @@ watch(
           </button>
         </header>
 
-        <nav v-if="isStructuredEditor" class="river-steps" aria-label="档案编辑步骤">
+        <nav
+          v-if="isStructuredEditor && !isLakeLedgerEditor && !isRiverLedgerEditor"
+          class="river-steps"
+          aria-label="档案编辑步骤"
+        >
           <button
             type="button"
             :class="{ 'is-active': currentEditorStep === 1, 'is-complete': currentEditorStep === 2 }"
@@ -4602,8 +5067,15 @@ watch(
         </template>
 
         <template v-else-if="isRiverEditor">
-          <div class="river-editor-body">
-            <section v-show="riverStep === 1" class="river-basic-step">
+          <div
+            class="river-editor-body"
+            :class="{ 'lake-reference-body': isRiverLedgerEditor }"
+          >
+            <section
+              v-show="riverStep === 1"
+              class="river-basic-step"
+              :class="{ 'lake-reference-basic-step': isRiverLedgerEditor }"
+            >
               <div v-if="isRiverSectionEditor" class="river-form-section-head">
                 <div>
                   <strong>{{ isRiverSectionEditor ? '河段基础档案' : '河流基础档案' }}</strong>
@@ -4866,11 +5338,488 @@ watch(
                   </div>
                 </div>
               </div>
+              <div v-else-if="isRiverLedgerEditor" class="lake-reference-form">
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">1</span>
+                      <h3>河流名称及编码</h3>
+                    </div>
+                    <small>对应原表 1.1–1.6</small>
+                  </header>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>1.1 河流名称 <b>*</b></span>
+                      <input
+                        v-model="riverForm.name"
+                        :disabled="isReadonly"
+                        placeholder="例如：玛纳斯河"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>1.2 河流编码 <b>*</b></span>
+                      <input
+                        v-model="riverForm.code"
+                        :disabled="isReadonly"
+                        placeholder="例如：BT-RV-659001"
+                      />
+                    </label>
+                  </div>
+
+                  <fieldset class="lake-reference-choice-group">
+                    <legend>1.3 河流名称来源（单选） <b>*</b></legend>
+                    <div class="lake-reference-options is-source">
+                      <label
+                        v-for="(option, index) in RIVER_NAME_SOURCE_OPTIONS"
+                        :key="option"
+                        class="lake-reference-option"
+                        :class="{ 'is-other': option === '其他' }"
+                      >
+                        <input
+                          v-model="riverForm.nameSource"
+                          type="radio"
+                          :value="option"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>{{ index + 1 }}. {{ option }}</span>
+                      </label>
+                      <input
+                        v-if="riverForm.nameSource === '其他'"
+                        v-model="riverForm.nameSourceOther"
+                        class="lake-reference-other-input"
+                        :disabled="isReadonly"
+                        placeholder="选择「8. 其他」时请补充来源依据"
+                      />
+                    </div>
+                  </fieldset>
+
+                  <div class="lake-reference-grid is-three">
+                    <label class="lake-reference-field">
+                      <span>1.4 区间河流名称</span>
+                      <input
+                        v-model="riverForm.intervalRiverName"
+                        :disabled="isReadonly"
+                        placeholder="分段/区间名称（选填）"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>1.5 河流其他名称</span>
+                      <input
+                        v-model="riverForm.alias"
+                        :disabled="isReadonly"
+                        placeholder="别名或历史名称（选填）"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>1.6 河流名称备注</span>
+                      <input
+                        v-model="riverForm.nameNote"
+                        :disabled="isReadonly"
+                        placeholder="名称变更说明（选填）"
+                      />
+                    </label>
+                  </div>
+                </section>
+
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">2–6</span>
+                      <h3>跨界类型、流经行政区、规模与流域水系</h3>
+                    </div>
+                  </header>
+
+                  <fieldset class="lake-reference-choice-group">
+                    <legend>2. 跨界类型（单选） <b>*</b></legend>
+                    <div class="lake-reference-options is-compact">
+                      <label
+                        v-for="(option, index) in RIVER_CROSS_BOUNDARY_OPTIONS"
+                        :key="option"
+                        class="lake-reference-option"
+                      >
+                        <input
+                          v-model="riverForm.crossBoundaryType"
+                          type="radio"
+                          :value="option"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>{{ index + 1 }}. {{ option }}</span>
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  <div class="lake-reference-grid is-three">
+                    <label class="lake-reference-field">
+                      <span>3. 流经行政区 <b>*</b></span>
+                      <input
+                        v-model="riverForm.region"
+                        :disabled="isReadonly"
+                        placeholder="例如：兵团 / 第八师 / 143团 / 3连"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>4. 河流长度 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="riverForm.length"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="例如：132.70"
+                        />
+                        <span>km</span>
+                      </div>
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>5. 流域面积 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="riverForm.basinArea"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="例如：5156.00"
+                        />
+                        <span>km²</span>
+                      </div>
+                    </label>
+                  </div>
+
+                  <div class="river-reference-subsection">
+                    <div class="lake-reference-grid is-three">
+                      <label class="lake-reference-field">
+                        <span>6.1 所在一级流域（区域） <b>*</b></span>
+                        <input
+                          v-model="riverForm.primaryBasin"
+                          :disabled="isReadonly"
+                          placeholder="例如：玛纳斯河流域"
+                        />
+                      </label>
+                      <label class="lake-reference-field">
+                        <span>6.2 所在水系 <b>*</b></span>
+                        <input
+                          v-model="riverForm.waterSystem"
+                          :disabled="isReadonly"
+                          placeholder="例如：玛纳斯河水系"
+                        />
+                      </label>
+                      <fieldset class="lake-reference-choice-group">
+                        <legend>6.3 平原河网区河流 <b>*</b></legend>
+                        <div class="lake-reference-options is-compact">
+                          <label
+                            v-for="(option, index) in ['是', '否']"
+                            :key="option"
+                            class="lake-reference-option"
+                          >
+                            <input
+                              v-model="riverForm.plainRiverNetwork"
+                              type="radio"
+                              :value="option"
+                              :disabled="isReadonly"
+                            />
+                            <i aria-hidden="true"></i>
+                            <span>{{ index + 1 }}. {{ option }}</span>
+                          </label>
+                        </div>
+                      </fieldset>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">7–9</span>
+                      <h3>河流级别岸别与汇流关系</h3>
+                    </div>
+                  </header>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>7.1 河流级别 <b>*</b></span>
+                      <input
+                        v-model="riverForm.grade"
+                        :disabled="isReadonly"
+                        placeholder="例如：干流、一级支流"
+                      />
+                    </label>
+                    <fieldset class="lake-reference-choice-group">
+                      <legend>7.2 岸别 <b>*</b></legend>
+                      <div class="lake-reference-options is-compact">
+                        <label
+                          v-for="(option, index) in RIVER_BANK_OPTIONS"
+                          :key="option"
+                          class="lake-reference-option"
+                        >
+                          <input
+                            v-model="riverForm.riverBank"
+                            type="radio"
+                            :value="option"
+                            :disabled="isReadonly"
+                          />
+                          <i aria-hidden="true"></i>
+                          <span>{{ index === RIVER_BANK_OPTIONS.length - 1 ? 0 : index + 1 }}. {{ option }}</span>
+                        </label>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div class="river-reference-subsection">
+                    <div class="lake-reference-grid is-two">
+                      <label class="lake-reference-field">
+                        <span>8.1 上一级河流名称</span>
+                        <input
+                          v-model="riverForm.upperRiver"
+                          :disabled="isReadonly"
+                          placeholder="请输入上一级河流名称"
+                        />
+                      </label>
+                      <label class="lake-reference-field">
+                        <span>8.2 上一级河流编码</span>
+                        <input
+                          v-model="riverForm.upperRiverCode"
+                          :disabled="isReadonly"
+                          placeholder="请输入上一级河流编码"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <fieldset class="lake-reference-choice-group river-reference-subsection">
+                    <legend>9. 河流终止类型（单选） <b>*</b></legend>
+                    <div class="lake-reference-options is-compact">
+                      <label
+                        v-for="(option, index) in RIVER_TERMINATION_OPTIONS"
+                        :key="option"
+                        class="lake-reference-option"
+                      >
+                        <input
+                          v-model="riverForm.terminationType"
+                          type="radio"
+                          :value="option"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>{{ index + 1 }}. {{ option }}</span>
+                      </label>
+                      <label class="lake-reference-option">
+                        <input
+                          v-model="riverForm.terminationType"
+                          type="radio"
+                          value="其他"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>7. 其他</span>
+                      </label>
+                    </div>
+                    <input
+                      v-if="riverForm.terminationType === '其他'"
+                      v-model="riverForm.terminationTypeOther"
+                      class="lake-reference-other-input"
+                      :disabled="isReadonly"
+                      placeholder="选择「7. 其他」时请补充说明"
+                    />
+                  </fieldset>
+                </section>
+
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">10–11</span>
+                      <h3>河源位置与河口位置</h3>
+                    </div>
+                  </header>
+
+                  <div class="river-reference-subsection">
+                    <strong class="river-reference-subsection-title">10. 河源位置</strong>
+                    <div class="lake-reference-grid is-two">
+                      <label class="lake-reference-field">
+                        <span>10.1 经度（度分秒） <b>*</b></span>
+                        <input
+                          v-model="riverForm.sourceLongitude"
+                          :disabled="isReadonly"
+                          placeholder="例如：86°01′04.80″"
+                        />
+                      </label>
+                      <label class="lake-reference-field">
+                        <span>10.2 纬度（度分秒） <b>*</b></span>
+                        <input
+                          v-model="riverForm.sourceLatitude"
+                          :disabled="isReadonly"
+                          placeholder="例如：43°39′14.40″"
+                        />
+                      </label>
+                    </div>
+                    <label class="lake-reference-field">
+                      <span>10.3 河源地点 <b>*</b></span>
+                      <input
+                        v-model="riverForm.sourceLocation"
+                        :disabled="isReadonly"
+                        placeholder="请填写行政区、地理实体或标志物"
+                      />
+                    </label>
+                  </div>
+
+                  <div class="river-reference-subsection">
+                    <strong class="river-reference-subsection-title">11. 河口位置</strong>
+                    <div class="lake-reference-grid is-two">
+                      <label class="lake-reference-field">
+                        <span>11.1 经度（度分秒） <b>*</b></span>
+                        <input
+                          v-model="riverForm.mouthLongitude"
+                          :disabled="isReadonly"
+                          placeholder="例如：86°07′15.60″"
+                        />
+                      </label>
+                      <label class="lake-reference-field">
+                        <span>11.2 纬度（度分秒） <b>*</b></span>
+                        <input
+                          v-model="riverForm.mouthLatitude"
+                          :disabled="isReadonly"
+                          placeholder="例如：45°49′44.40″"
+                        />
+                      </label>
+                    </div>
+                    <label class="lake-reference-field">
+                      <span>11.3 河口地点 <b>*</b></span>
+                      <input
+                        v-model="riverForm.mouthLocation"
+                        :disabled="isReadonly"
+                        placeholder="请填写行政区、地理实体或标志物"
+                      />
+                    </label>
+                  </div>
+                </section>
+
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">12</span>
+                      <h3>河流源头补给类型 <b class="river-reference-required">*</b></h3>
+                    </div>
+                  </header>
+
+                  <div class="lake-reference-options is-supply">
+                    <label
+                      v-for="(option, index) in RIVER_SOURCE_TYPE_OPTIONS"
+                      :key="option"
+                      class="lake-reference-option"
+                    >
+                      <input
+                        type="checkbox"
+                        :checked="riverForm.sourceType === option"
+                        :disabled="isReadonly"
+                        @change="toggleRiverSourceType(option, $event)"
+                      />
+                      <i aria-hidden="true"></i>
+                      <span>{{ index + 1 }}. {{ option }}</span>
+                    </label>
+                    <label class="lake-reference-option">
+                      <input
+                        type="checkbox"
+                        :checked="riverForm.sourceType === '其他'"
+                        :disabled="isReadonly"
+                        @change="toggleRiverSourceType('其他', $event)"
+                      />
+                      <i aria-hidden="true"></i>
+                      <span>9. 其他</span>
+                    </label>
+                    <input
+                      v-if="riverForm.sourceType === '其他'"
+                      v-model="riverForm.sourceTypeOther"
+                      class="lake-reference-other-input"
+                      :disabled="isReadonly"
+                      placeholder="选择「9. 其他」时请补充说明"
+                    />
+                  </div>
+                </section>
+
+                <section class="lake-reference-card lake-reference-signature-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <h3>填报、审核与报送单位签章信息</h3>
+                    </div>
+                    <small>填表日期 ≤ 审核日期 ≤ 报送日期</small>
+                  </header>
+                  <div class="lake-reference-grid is-four">
+                    <label class="lake-reference-field">
+                      <span>填表人 <b>*</b></span>
+                      <input v-model="riverForm.reporter" :disabled="isReadonly" placeholder="姓名" />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>联系电话 <b>*</b></span>
+                      <input
+                        v-model="riverForm.reporterPhone"
+                        type="tel"
+                        :disabled="isReadonly"
+                        placeholder="手机号或区号-座机"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>工作单位 <b>*</b></span>
+                      <input
+                        v-model="riverForm.reporterOrg"
+                        :disabled="isReadonly"
+                        placeholder="单位全称"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>填表日期 <b>*</b></span>
+                      <input v-model="riverForm.reportDate" type="date" :disabled="isReadonly" />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>审核人 <b>*</b></span>
+                      <input v-model="riverForm.reviewer" :disabled="isReadonly" placeholder="姓名" />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>联系电话 <b>*</b></span>
+                      <input
+                        v-model="riverForm.reviewerPhone"
+                        type="tel"
+                        :disabled="isReadonly"
+                        placeholder="手机号或区号-座机"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>工作单位 <b>*</b></span>
+                      <input
+                        v-model="riverForm.reviewerOrg"
+                        :disabled="isReadonly"
+                        placeholder="单位全称"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>审核日期 <b>*</b></span>
+                      <input v-model="riverForm.reviewDate" type="date" :disabled="isReadonly" />
+                    </label>
+                    <label class="lake-reference-field is-span-three">
+                      <span>报送单位负责人 <b>*</b></span>
+                      <input
+                        v-model="riverForm.submitLeader"
+                        :disabled="isReadonly"
+                        placeholder="报送单位分管负责人姓名"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>报送日期 <b>*</b></span>
+                      <input v-model="riverForm.submitDate" type="date" :disabled="isReadonly" />
+                    </label>
+                  </div>
+                </section>
+              </div>
+
               <div v-else class="river-form-groups river-form-groups-numbered">
                 <section class="river-form-group">
-                  <header class="river-form-group-head is-stacked">
+                  <header class="river-form-group-head">
                     <strong>1、河流名称及编码</strong>
-                    <span>流域面积小于10km²的河流需填写</span>
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
@@ -5177,7 +6126,7 @@ watch(
               </div>
             </section>
 
-            <section v-show="riverStep === 2" class="river-map-step">
+            <section v-if="!isRiverLedgerEditor" v-show="riverStep === 2" class="river-map-step">
               <div
                 class="river-map-canvas"
                 :class="{ 'is-readonly': isReadonly }"
@@ -5287,9 +6236,16 @@ watch(
         </template>
 
         <template v-else-if="isLakeEditor">
-          <div class="river-editor-body">
-            <section v-show="lakeStep === 1" class="river-basic-step lake-basic-step">
-              <div class="river-form-section-head">
+          <div
+            class="river-editor-body"
+            :class="{ 'lake-reference-body': isLakeLedgerEditor }"
+          >
+            <section
+              v-show="lakeStep === 1"
+              class="river-basic-step lake-basic-step"
+              :class="{ 'lake-reference-basic-step': isLakeLedgerEditor }"
+            >
+              <div v-if="!isLakeLedgerEditor" class="river-form-section-head">
                 <span>必填项已标记</span>
               </div>
 
@@ -5546,263 +6502,439 @@ watch(
                 </section>
               </div>
 
-              <div v-else class="river-form-groups lake-form-groups">
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>1、湖泊名称及编码</strong>
+              <div v-else class="lake-reference-form">
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">1</span>
+                      <h3>湖泊名称及编码</h3>
+                    </div>
+                    <small>对应原表 1.1–1.5</small>
                   </header>
-                  <div class="river-form-group-grid">
-                    <label class="river-field">
-                      <span>湖泊名称 <b>*</b></span>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>1.1 湖泊名称 <b>*</b></span>
                       <input
                         v-model="lakeForm.name"
                         :disabled="isReadonly"
-                        placeholder="请输入湖泊名称"
+                        placeholder="例如：太湖"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>湖泊编码 <b>*</b></span>
+                    <label class="lake-reference-field">
+                      <span>1.2 湖泊编码 <b>*</b></span>
                       <input
                         v-model="lakeForm.code"
                         :disabled="isReadonly"
-                        placeholder="请输入湖泊编码"
+                        placeholder="12位编码，例如：F32000000001"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>湖泊名称来源</span>
-                      <select v-model="lakeForm.nameSource" :disabled="isReadonly">
-                        <option>国家地名信息库</option>
-                        <option>标准地名出版物</option>
-                        <option>第一次全国水利普查</option>
-                        <option>地方志</option>
-                        <option>参照离湖泊最近的乡镇或村庄名称命名</option>
-                        <option>省级行政区简称加湖泊编码命名</option>
-                        <option>其他</option>
-                      </select>
+                  </div>
+
+                  <fieldset class="lake-reference-choice-group">
+                    <legend>1.3 湖泊名称来源（单选） <b>*</b></legend>
+                    <div class="lake-reference-options is-source">
+                      <label
+                        v-for="(option, index) in LAKE_NAME_SOURCE_OPTIONS"
+                        :key="option"
+                        class="lake-reference-option"
+                        :class="{ 'is-other': option === '其他' }"
+                      >
+                        <input
+                          v-model="lakeForm.nameSource"
+                          type="radio"
+                          :value="option"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>{{ index + 1 }}. {{ option }}</span>
+                      </label>
+                      <input
+                        v-if="lakeForm.nameSource === '其他'"
+                        v-model="lakeForm.nameSourceOther"
+                        class="lake-reference-other-input"
+                        :disabled="isReadonly"
+                        placeholder="请补充来源依据"
+                      />
+                    </div>
+                  </fieldset>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>1.4 湖泊其他名称</span>
+                      <input
+                        v-model="lakeForm.alias"
+                        :disabled="isReadonly"
+                        placeholder="如：震泽、笠泽（选填）"
+                      />
                     </label>
-                    <label class="river-field">
-                      <span>湖泊其他名称</span>
-                      <input v-model="lakeForm.alias" :disabled="isReadonly" placeholder="请输入湖泊其他名称" />
-                    </label>
-                    <label class="river-field">
-                      <span>湖泊名称备注</span>
-                      <input v-model="lakeForm.nameNote" :disabled="isReadonly" placeholder="请输入湖泊名称备注" />
+                    <label class="lake-reference-field">
+                      <span>1.5 湖泊名称备注</span>
+                      <input
+                        v-model="lakeForm.nameNote"
+                        :disabled="isReadonly"
+                        placeholder="名称变更或地方习惯称呼说明（选填）"
+                      />
                     </label>
                   </div>
                 </section>
 
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>2~4、跨界类型、所属行政区划、常年水面面积</strong>
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">2–4</span>
+                      <h3>跨界类型、行政区与水面面积</h3>
+                    </div>
                   </header>
-                  <div class="river-form-group-grid lake-inline-field-grid">
-                    <label class="river-field">
-                      <span>跨界类型</span>
-                      <select v-model="lakeForm.crossBoundaryType" :disabled="isReadonly">
-                        <option>跨国</option>
-                        <option>跨省</option>
-                        <option>跨地市</option>
-                        <option>跨县</option>
-                        <option>县界内</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>所属行政区划 <b>*</b></span>
+
+                  <fieldset class="lake-reference-choice-group">
+                    <legend>2. 跨界类型（单选） <b>*</b></legend>
+                    <div class="lake-reference-options is-compact">
+                      <label
+                        v-for="(option, index) in LAKE_CROSS_BOUNDARY_OPTIONS"
+                        :key="option"
+                        class="lake-reference-option"
+                      >
+                        <input
+                          v-model="lakeForm.crossBoundaryType"
+                          type="radio"
+                          :value="option"
+                          :disabled="isReadonly"
+                        />
+                        <i aria-hidden="true"></i>
+                        <span>{{ index + 1 }}. {{ option }}</span>
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>3. 所属行政区 <b>*</b></span>
                       <input
                         v-model="lakeForm.region"
                         :disabled="isReadonly"
-                        placeholder="兵团 / 师 / 团 / 连"
+                        placeholder="例如：兵团 / 第八师 / 143团 / 3连"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>常年水面面积（km²）</span>
-                      <input v-model="lakeForm.waterArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                    <label class="lake-reference-field">
+                      <span>4. 常年水面面积 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="lakeForm.waterArea"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="例如：2338.10"
+                        />
+                        <span>km²</span>
+                      </div>
                     </label>
                   </div>
                 </section>
 
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>5、所在一级流域（区域）和水系</strong>
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">5–7</span>
+                      <h3>流域水系、咸淡水与冰湖属性</h3>
+                    </div>
                   </header>
-                  <div class="river-form-group-grid">
-                    <label class="river-field river-field-wide">
-                      <span>所在一级流域（区域）</span>
+
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>5.1 所在一级流域（区域） <b>*</b></span>
                       <input
                         v-model="lakeForm.primaryBasin"
                         :disabled="isReadonly"
-                        placeholder="请输入一级流域或区域"
+                        placeholder="例如：长江流域"
                       />
                     </label>
-                    <label class="river-field river-field-wide">
-                      <span>所在水系</span>
-                      <input v-model="lakeForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
+                    <label class="lake-reference-field">
+                      <span>5.2 所在水系 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.waterSystem"
+                        :disabled="isReadonly"
+                        placeholder="例如：太湖水系"
+                      />
                     </label>
+                  </div>
+
+                  <div class="lake-reference-grid is-two is-property-row">
+                    <fieldset class="lake-reference-choice-group">
+                      <legend>6. 咸淡水属性 <b>*</b></legend>
+                      <div class="lake-reference-options is-compact">
+                        <label
+                          v-for="(option, index) in LAKE_WATER_TASTE_OPTIONS"
+                          :key="option"
+                          class="lake-reference-option"
+                        >
+                          <input
+                            v-model="lakeForm.waterTaste"
+                            type="radio"
+                            :value="option"
+                            :disabled="isReadonly"
+                          />
+                          <i aria-hidden="true"></i>
+                          <span>{{ index + 1 }}. {{ option }}</span>
+                        </label>
+                      </div>
+                    </fieldset>
+
+                    <div class="lake-reference-glacial-block">
+                      <fieldset class="lake-reference-choice-group">
+                        <legend>7.1 是否为冰湖 <b>*</b></legend>
+                        <div class="lake-reference-options is-compact">
+                          <label
+                            v-for="(option, index) in LAKE_GLACIAL_OPTIONS"
+                            :key="option"
+                            class="lake-reference-option"
+                          >
+                            <input
+                              v-model="lakeForm.iceLake"
+                              type="radio"
+                              :value="option"
+                              :disabled="isReadonly"
+                            />
+                            <i aria-hidden="true"></i>
+                            <span>{{ index + 1 }}. {{ option }}</span>
+                          </label>
+                        </div>
+                      </fieldset>
+                      <fieldset
+                        class="lake-reference-choice-group is-subgroup"
+                        :class="{ 'is-disabled': lakeForm.iceLake !== '是' }"
+                      >
+                        <legend>7.2 冰湖类型（仅 7.1 选“是”时可选）</legend>
+                        <div class="lake-reference-options is-compact">
+                          <label
+                            v-for="(option, index) in LAKE_GLACIAL_TYPE_OPTIONS"
+                            :key="option"
+                            class="lake-reference-option"
+                          >
+                            <input
+                              v-model="lakeForm.iceType"
+                              type="radio"
+                              :value="option"
+                              :disabled="isReadonly || lakeForm.iceLake !== '是'"
+                            />
+                            <i aria-hidden="true"></i>
+                            <span>{{ index + 1 }}. {{ option }}</span>
+                          </label>
+                        </div>
+                      </fieldset>
+                    </div>
                   </div>
                 </section>
 
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>6、湖泊属性</strong>
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">8–9</span>
+                      <h3>入湖河流与出湖河流</h3>
+                    </div>
                   </header>
-                  <div class="river-form-group-grid lake-inline-field-grid">
-                    <label class="river-field">
-                      <span>咸淡水属性</span>
-                      <select v-model="lakeForm.waterTaste" :disabled="isReadonly">
-                        <option>淡水湖</option>
-                        <option>咸水湖</option>
-                        <option>盐湖</option>
-                        <option>未知</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>7、是否为冰湖</span>
-                      <select v-model="lakeForm.iceLake" :disabled="isReadonly">
-                        <option>否</option>
-                        <option>是</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>冰湖类型</span>
-                      <select v-model="lakeForm.iceType" :disabled="isReadonly">
-                        <option>冰碛阻塞湖</option>
-                        <option>冰川阻塞湖</option>
-                        <option>其他</option>
-                      </select>
-                    </label>
-                  </div>
-                </section>
-
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>8~9、出入湖河流与特征位置</strong>
-                  </header>
-                  <div class="river-form-group-grid lake-river-basic-grid">
-                    <label class="river-field">
-                      <span>入湖河流名称</span>
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>8.1 入湖河流名称</span>
                       <input
                         v-model="lakeForm.inflowRiverName"
                         :disabled="isReadonly"
-                        placeholder="请输入入湖河流名称"
+                        placeholder="多条河流用顿号分隔"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>入湖河流编码</span>
+                    <label class="lake-reference-field">
+                      <span>8.2 入湖河流编码</span>
                       <input
                         v-model="lakeForm.inflowRiverCode"
                         :disabled="isReadonly"
-                        placeholder="请输入入湖河流编码"
+                        placeholder="与名称顺序对应"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>出湖河流名称</span>
+                    <label class="lake-reference-field">
+                      <span>9.1 出湖河流名称</span>
                       <input
                         v-model="lakeForm.outflowRiverName"
                         :disabled="isReadonly"
-                        placeholder="请输入出湖河流名称"
+                        placeholder="无出湖河流请填“无”"
                       />
                     </label>
-                    <label class="river-field">
-                      <span>出湖河流编码</span>
+                    <label class="lake-reference-field">
+                      <span>9.2 出湖河流编码</span>
                       <input
                         v-model="lakeForm.outflowRiverCode"
                         :disabled="isReadonly"
-                        placeholder="请输入出湖河流编码"
+                        placeholder="与名称顺序对应"
                       />
                     </label>
                   </div>
-                  <div class="river-form-group-grid lake-position-grid">
-                    <div class="river-field river-field-wide-2">
-                      <span>10、湖泊特征位置经纬度</span>
-                      <div class="lake-coordinate-editor">
-                        <label>
-                          <span>经度</span>
-                          <input
-                            v-model="lakeForm.centerLongitude"
-                            type="number"
-                            min="73.5"
-                            max="96"
-                            step="0.0001"
-                            :disabled="isReadonly"
-                          />
-                        </label>
-                        <label>
-                          <span>纬度</span>
-                          <input
-                            v-model="lakeForm.centerLatitude"
-                            type="number"
-                            min="34.7"
-                            max="48.4"
-                            step="0.0001"
-                            :disabled="isReadonly"
-                          />
-                        </label>
-                        <button type="button" :disabled="isReadonly" @click="goToLakeStep(2)">
-                          <LocationIcon />
-                          选择位置
-                        </button>
-                      </div>
+                </section>
+
+                <section class="lake-reference-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <span class="lake-reference-card-badge">10–12</span>
+                      <h3>湖泊特征位置、水深与容积</h3>
                     </div>
+                  </header>
+                  <div class="lake-reference-grid is-two">
+                    <label class="lake-reference-field">
+                      <span>10.1 经度（度分秒） <b>*</b></span>
+                      <input
+                        v-model="lakeForm.longitudeText"
+                        :disabled="isReadonly"
+                        placeholder="例如：120°08′45.12″"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>10.2 纬度（度分秒） <b>*</b></span>
+                      <input
+                        v-model="lakeForm.latitudeText"
+                        :disabled="isReadonly"
+                        placeholder="例如：31°12′18.30″"
+                      />
+                    </label>
+                  </div>
+                  <div class="lake-reference-grid is-three">
+                    <label class="lake-reference-field">
+                      <span>11.1 平均水深 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="lakeForm.averageDepth"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="1.89"
+                        />
+                        <span>m</span>
+                      </div>
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>11.2 最大水深 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="lakeForm.maximumDepth"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="3.34"
+                        />
+                        <span>m</span>
+                      </div>
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>12. 湖泊容积 <b>*</b></span>
+                      <div class="lake-reference-unit-input">
+                        <input
+                          v-model="lakeForm.volume"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputmode="decimal"
+                          :disabled="isReadonly"
+                          placeholder="442800.00"
+                        />
+                        <span>万 m³</span>
+                      </div>
+                    </label>
                   </div>
                 </section>
 
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>11、水深与容积</strong>
+                <section class="lake-reference-card lake-reference-signature-card">
+                  <header class="lake-reference-card-head">
+                    <div>
+                      <h3>填报、审核与报送单位签章信息</h3>
+                    </div>
+                    <small>填表日期 ≤ 审核日期 ≤ 报送日期</small>
                   </header>
-                  <div class="river-form-group-grid">
-                    <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '湖片平均水深（m）' : '湖泊平均水深（m）' }}</span>
-                      <input v-model="lakeForm.averageDepth" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                  <div class="lake-reference-grid is-four">
+                    <label class="lake-reference-field">
+                      <span>填表人 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reporter"
+                        :disabled="isReadonly"
+                        placeholder="姓名"
+                      />
                     </label>
-                    <label class="river-field">
-                      <span>{{ isLakeSectionEditor ? '湖片最大水深（m）' : '湖泊最大水深（m）' }}</span>
-                      <input v-model="lakeForm.maximumDepth" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                    <label class="lake-reference-field">
+                      <span>联系电话 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reporterPhone"
+                        type="tel"
+                        :disabled="isReadonly"
+                        placeholder="手机号或区号-座机"
+                      />
                     </label>
-                    <label class="river-field">
-                      <span>12、{{ isLakeSectionEditor ? '湖片容积（万 m³）' : '湖泊容积（万 m³）' }}</span>
-                      <input v-model="lakeForm.volume" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
+                    <label class="lake-reference-field">
+                      <span>工作单位 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reporterOrg"
+                        :disabled="isReadonly"
+                        placeholder="单位全称"
+                      />
                     </label>
-                    <div class="river-field river-field-wide-2">
-                      <span>{{ isLakeSectionEditor ? '湖片图片' : '湖泊图片' }}</span>
-                      <div class="lake-image-editor">
-                        <div class="lake-image-grid">
-                          <figure v-for="(image, index) in lakeForm.images" :key="`${image.slice(0, 24)}-${index}`">
-                            <img :src="image" alt="湖泊图片预览" />
-                            <button type="button" title="删除图片" @click="removeLakeImage(index)">
-                              <CloseIcon />
-                            </button>
-                          </figure>
-                        </div>
-                        <label class="river-image-upload">
-                          <ImageIcon />
-                          上传图片
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            :disabled="isReadonly"
-                            @change="handleLakeImagesChange"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div class="river-field river-field-wide-2">
-                      <span>附件上传</span>
-                      <div class="river-attachment-row">
-                        <label class="river-image-upload">
-                          <UploadIcon />
-                          选择附件
-                          <input
-                            type="file"
-                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
-                            :disabled="isReadonly"
-                            @change="handleLakeAttachmentChange"
-                          />
-                        </label>
-                        <span>{{ lakeForm.attachmentName || '未选择附件' }}</span>
-                      </div>
-                    </div>
+                    <label class="lake-reference-field">
+                      <span>填表日期 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reportDate"
+                        type="date"
+                        :disabled="isReadonly"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>审核人 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reviewer"
+                        :disabled="isReadonly"
+                        placeholder="姓名"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>联系电话 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reviewerPhone"
+                        type="tel"
+                        :disabled="isReadonly"
+                        placeholder="手机号或区号-座机"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>工作单位 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reviewerOrg"
+                        :disabled="isReadonly"
+                        placeholder="单位全称"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>审核日期 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.reviewDate"
+                        type="date"
+                        :disabled="isReadonly"
+                      />
+                    </label>
+                    <label class="lake-reference-field is-span-three">
+                      <span>报送单位负责人 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.submitLeader"
+                        :disabled="isReadonly"
+                        placeholder="报送单位分管负责人姓名"
+                      />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>报送日期 <b>*</b></span>
+                      <input
+                        v-model="lakeForm.submitDate"
+                        type="date"
+                        :disabled="isReadonly"
+                      />
+                    </label>
                   </div>
                 </section>
               </div>
@@ -6439,7 +7571,37 @@ watch(
           </label>
         </div>
 
-        <footer class="dialog-foot">
+        <footer
+          v-if="isLakeLedgerEditor || isRiverLedgerEditor"
+          class="dialog-foot lake-reference-footer"
+        >
+          <div class="lake-reference-footer-actions">
+            <button
+              v-if="isReadonly"
+              type="button"
+              class="lake-reference-footer-button is-secondary"
+              @click="modalOpen = false"
+            >
+              关闭
+            </button>
+            <template v-else>
+              <button
+                type="button"
+                class="lake-reference-footer-button is-draft"
+                @click="saveReferenceDraft"
+              >
+                <SaveIcon />
+                暂存草稿
+              </button>
+              <button type="submit" class="lake-reference-footer-button is-primary">
+                <CheckCircleIcon />
+                校验并提交填报
+              </button>
+            </template>
+          </div>
+        </footer>
+
+        <footer v-else class="dialog-foot">
           <span
             v-if="isReviewWorkflowModule && (!isStructuredEditor || currentEditorStep === 2)"
             class="dialog-review-hint"
@@ -10143,6 +11305,441 @@ watch(
   grid-column: 1 / -1;
 }
 
+.lake-reference-dialog {
+  --lake-reference-border: #c6d5d7;
+  --lake-reference-divider: #e0e9ea;
+  --lake-reference-surface: #f0f7f6;
+  --lake-reference-muted: #e8f2f1;
+  display: flex;
+  width: min(1120px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+  flex-direction: column;
+  border-color: var(--lake-reference-border);
+  border-radius: 12px;
+}
+
+.lake-reference-dialog .lake-reference-head {
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom-color: var(--lake-reference-divider);
+  background: #fff;
+}
+
+.lake-reference-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.lake-reference-head-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.lake-reference-head-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.lake-reference-heading h2 {
+  margin: 0;
+  color: #181c21;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.lake-reference-dialog .lake-reference-head > button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #404751;
+}
+
+.lake-reference-dialog .lake-reference-head > button:hover {
+  color: var(--water-primary);
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-body {
+  padding: 20px;
+  background: var(--lake-reference-surface);
+}
+
+.lake-reference-basic-step {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.lake-reference-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lake-reference-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--lake-reference-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.lake-reference-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--lake-reference-divider);
+}
+
+.lake-reference-card-head > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.lake-reference-card-badge {
+  display: inline-flex;
+  min-width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: var(--water-primary);
+  background: rgba(0, 103, 125, 0.1);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.lake-reference-card-head h3 {
+  margin: 0;
+  color: #181c21;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lake-reference-card-head small {
+  color: #717782;
+  font-size: 10px;
+}
+
+.lake-reference-grid {
+  display: grid;
+  gap: 14px 16px;
+}
+
+.lake-reference-grid.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lake-reference-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lake-reference-grid.is-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lake-reference-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lake-reference-field > span,
+.lake-reference-choice-group > legend {
+  color: #303741;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lake-reference-field b,
+.lake-reference-choice-group b {
+  color: #ba1a1a;
+}
+
+.lake-reference-field > input,
+.lake-reference-other-input,
+.lake-reference-unit-input input {
+  width: 100%;
+  height: 37px;
+  padding: 0 11px;
+  border: 1px solid var(--lake-reference-border);
+  border-radius: 4px;
+  outline: 0;
+  color: #181c21;
+  background: #fff;
+  font-size: 11px;
+}
+
+.lake-reference-field > input:focus,
+.lake-reference-other-input:focus,
+.lake-reference-unit-input input:focus {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
+}
+
+.lake-reference-field > input:disabled,
+.lake-reference-other-input:disabled,
+.lake-reference-unit-input input:disabled {
+  color: #717782;
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-unit-input {
+  display: flex;
+  min-width: 0;
+}
+
+.lake-reference-unit-input input {
+  border-radius: 4px 0 0 4px;
+}
+
+.lake-reference-unit-input > span {
+  display: inline-flex;
+  min-width: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid var(--lake-reference-border);
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  color: #56606c;
+  background: var(--lake-reference-muted);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.lake-reference-choice-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lake-reference-choice-group > legend {
+  margin-bottom: 8px;
+}
+
+.lake-reference-options {
+  display: grid;
+  gap: 7px 12px;
+}
+
+.lake-reference-options.is-source {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lake-reference-options.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 18px;
+}
+
+.lake-reference-options.is-supply {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.river-reference-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--lake-reference-divider);
+}
+
+.river-reference-subsection-title {
+  color: var(--water-primary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.river-reference-required {
+  color: #ba1a1a;
+}
+
+.lake-reference-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: #303741;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lake-reference-option:hover {
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lake-reference-option i {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 1px solid #717782;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.lake-reference-option input:checked + i {
+  border: 4px solid var(--water-primary);
+}
+
+.lake-reference-option input[type="checkbox"] + i {
+  border-radius: 3px;
+}
+
+.lake-reference-option input[type="checkbox"]:checked + i {
+  border: 3px solid var(--water-primary);
+  background: var(--water-primary);
+}
+
+.lake-reference-option input:focus-visible + i {
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.2);
+}
+
+.lake-reference-option input:disabled + i,
+.lake-reference-option input:disabled ~ span {
+  opacity: 0.48;
+}
+
+.lake-reference-option:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.lake-reference-other-input {
+  grid-column: 1 / -1;
+  max-width: 420px;
+}
+
+.lake-reference-glacial-block {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lake-reference-choice-group.is-subgroup {
+  padding: 9px 11px;
+  border-radius: 4px;
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-choice-group.is-subgroup > legend {
+  color: #717782;
+  font-size: 9px;
+}
+
+.lake-reference-choice-group.is-subgroup.is-disabled {
+  opacity: 0.65;
+}
+
+.lake-reference-signature-card {
+  border-color: var(--lake-reference-border);
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-signature-card .lake-reference-field > input {
+  background: #fff;
+}
+
+.lake-reference-field.is-span-three {
+  grid-column: span 3;
+}
+
+.lake-reference-footer {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top-color: var(--lake-reference-divider);
+  background: #fff;
+}
+
+.lake-reference-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lake-reference-footer-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lake-reference-footer-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lake-reference-footer-button.is-secondary,
+.lake-reference-footer-button.is-draft {
+  border-color: var(--lake-reference-border);
+  color: var(--water-primary);
+  background: #fff;
+}
+
+.lake-reference-footer-button.is-primary {
+  border-color: var(--water-primary);
+  color: #fff;
+  background: var(--water-primary);
+}
+
+.lake-reference-footer-button:hover:not(:disabled) {
+  border-color: var(--water-primary);
+  background: var(--lake-reference-muted);
+}
+
+.lake-reference-footer-button.is-primary:hover:not(:disabled) {
+  border-color: var(--water-primary-hover);
+  color: #fff;
+  background: var(--water-primary-hover);
+}
+
+.lake-reference-footer-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .dialog-foot {
   display: flex;
   flex: 0 0 auto;
@@ -10183,6 +11780,14 @@ watch(
 
   .river-form-group-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lake-reference-grid.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lake-reference-field.is-span-three {
+    grid-column: span 2;
   }
 }
 
@@ -10233,6 +11838,14 @@ watch(
 
   .personnel-user-option {
     grid-template-columns: 34px minmax(120px, 1fr) 92px auto;
+  }
+
+  .lake-reference-options.is-source {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lake-reference-options.is-supply {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -10293,6 +11906,80 @@ watch(
   .river-editor-dialog {
     width: calc(100vw - 20px);
     max-height: calc(100vh - 20px);
+  }
+
+  .lake-reference-dialog {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+  }
+
+  .lake-reference-dialog .lake-reference-head {
+    padding: 13px 14px;
+  }
+
+  .lake-reference-heading {
+    gap: 10px;
+  }
+
+  .lake-reference-head-icon {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+
+  .lake-reference-heading h2 {
+    font-size: 16px;
+  }
+
+  .lake-reference-body {
+    padding: 11px;
+  }
+
+  .lake-reference-form {
+    gap: 11px;
+  }
+
+  .lake-reference-card {
+    gap: 13px;
+    padding: 12px;
+  }
+
+  .lake-reference-card-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .lake-reference-grid.is-two,
+  .lake-reference-grid.is-three,
+  .lake-reference-grid.is-four,
+  .lake-reference-options.is-source {
+    grid-template-columns: 1fr;
+  }
+
+  .lake-reference-options.is-supply {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lake-reference-field.is-span-three {
+    grid-column: auto;
+  }
+
+  .lake-reference-other-input {
+    max-width: none;
+  }
+
+  .lake-reference-footer {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .lake-reference-footer-actions {
+    width: 100%;
+  }
+
+  .lake-reference-footer-actions:last-child {
+    justify-content: flex-end;
   }
 
   .river-steps {
@@ -10572,6 +12259,18 @@ watch(
 
   .stat-card {
     grid-template-columns: 1fr auto;
+  }
+
+  .lake-reference-footer-actions {
+    flex-direction: column;
+  }
+
+  .lake-reference-footer-button {
+    width: 100%;
+  }
+
+  .lake-reference-options.is-supply {
+    grid-template-columns: 1fr;
   }
 }
 </style>

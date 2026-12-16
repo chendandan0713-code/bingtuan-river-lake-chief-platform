@@ -5,6 +5,7 @@ import {
   ChartBarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CloseIcon,
   LayersIcon,
   MapIcon,
   SearchIcon,
@@ -17,8 +18,10 @@ import lakeWaterIcon from '@/assets/rivers/lake-water-icon.svg'
 import riverWaterIcon from '@/assets/rivers/river-water-icon.svg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
+import RiverDetailView from '@/views/RiverDetailView.vue'
 import {
   lakeEntries,
+  reservoirEntries,
   riverEntries,
   type LakeSection,
   type RiverSection,
@@ -30,8 +33,10 @@ import {
   type AdministrativeDivision,
 } from '@/utils/administrativeDivision'
 
-const waterVisualIcon = (type: WaterEntry['type']) =>
-  type === '湖泊' ? lakeWaterIcon : riverWaterIcon
+type DirectoryWaterType = WaterEntry['type'] | '水库'
+
+const waterVisualIcon = (type: DirectoryWaterType) =>
+  type === '湖泊' ? lakeWaterIcon : type === '水库' ? reservoirMarker : riverWaterIcon
 
 const waterImageById = new Map(
   [...riverEntries, ...lakeEntries].map((entry) => [entry.id, entry.image]),
@@ -43,6 +48,24 @@ const waterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries].map((entry)
 }))
 
 type RightPanel = 'layers' | 'basemap' | 'stats' | null
+type DirectoryMode = '河流' | '湖泊' | '水库'
+type DirectoryEntry = {
+  key: string
+  waterId: string
+  sectionId?: string
+  name: string
+  typeLabel: string
+  waterType: DirectoryWaterType
+  code: string
+  division: string
+  chief: string
+  image?: string
+}
+type HydroOverviewMetric = {
+  label: string
+  value: number
+  unit: string
+}
 type MapFeature = {
   id: string
   name: string
@@ -116,6 +139,7 @@ const administrativeFilter = ref<AdministrativeDivision>({
   company: '',
 })
 const keyword = ref('')
+const directoryMode = ref<DirectoryMode>('河流')
 const zoom = ref(1)
 const basemap = ref<'satellite' | 'traffic'>('satellite')
 const rightPanel = ref<RightPanel>('layers')
@@ -124,7 +148,11 @@ const selectedNoticeBoard = ref<PublicNoticeBoard | null>(null)
 const selectedWaterId = ref('')
 const selectedWaterSectionId = ref('')
 const detailWaterId = ref('')
+const riverArchiveOpen = ref(false)
 const riverRecordOpen = ref(false)
+const chiefStatsOpen = ref(false)
+const patrolStatsOpen = ref(false)
+const patrolStatsPeriod = ref<PatrolStatsPeriod>('今日')
 const activeRiverDetailTab = ref('basic')
 const riverDetailScroller = ref<HTMLElement | null>(null)
 const patrolRegion = ref('全部地区')
@@ -132,7 +160,6 @@ const patrolKeyword = ref('')
 const appliedPatrolRegion = ref('全部地区')
 const appliedPatrolKeyword = ref('')
 
-const waterEntryRegions = waterEntries.map((entry) => entry.division)
 const layerGroups = [
   { name: '河湖库', items: ['河流', '湖泊', '水库'] },
   { name: '涉河建设项目', items: ['已建设', '待建设', '拟建设'] },
@@ -142,6 +169,110 @@ const layerGroups = [
   { name: '河湖长制标识', items: ['公示牌'] },
   { name: '遥感图斑', items: ['遥感图斑'] },
 ] as const
+
+const riverChiefOverview = {
+  generalChief: '何忠友',
+  deputyChiefs: [
+    '薛斌',
+    '刘见明',
+    '李震国',
+    '张文胜',
+    '哈增友',
+    '李永红',
+    '代广鹏',
+    '万平',
+    '朱雪冰',
+    '杨宏斌',
+  ],
+}
+
+const hydroOverviewMetrics: HydroOverviewMetric[] = [
+  { label: '河流', value: 35, unit: '条' },
+  { label: '湖泊', value: 1, unit: '个' },
+  { label: '水库', value: 160, unit: '个' },
+]
+
+const chiefStatsColumns = ['兵团级', '师级', '团级', '连级']
+
+const chiefStatsRows = [
+  { label: '总河湖长（人）', values: ['1', '21', '76', '47'] },
+  { label: '副总河湖长（人）', values: ['10', '28', '52', '31'] },
+  { label: '河长（人）', values: ['8', '35', '143', '749'] },
+  { label: '湖长（人）', values: ['-', '2', '11', '23'] },
+  { label: '库长（人）', values: ['-', '14', '26', '52'] },
+  { label: '河流（条）', values: ['-', '4', '30', '1'] },
+  { label: '湖泊（个）', values: ['-', '-', '-', '2'] },
+  { label: '水库（个）', values: ['-', '33', '110', '17'] },
+]
+
+const chiefStatsSummary = [
+  { label: '河流', value: '35', unit: '条' },
+  { label: '湖泊', value: '1', unit: '个' },
+  { label: '水库', value: '160', unit: '个' },
+  { label: '总河湖长', value: '145', unit: '人' },
+  { label: '副总河湖长', value: '121', unit: '人' },
+  { label: '河长', value: '935', unit: '人' },
+  { label: '湖长', value: '36', unit: '人' },
+  { label: '库长', value: '92', unit: '人' },
+]
+
+type PatrolStatsPeriod = '今日' | '近7天' | '近15天' | '近一个月'
+
+const patrolStatsPeriods: PatrolStatsPeriod[] = ['今日', '近7天', '近15天', '近一个月']
+const patrolStatsDivisionLabels = [
+  '兵团',
+  '第一师',
+  '第二师',
+  '第三师',
+  '第四师',
+  '第五师',
+  '第六师',
+  '第七师',
+  '第八师',
+  '第九师',
+  '第十师',
+  '第十一师',
+  '第十二师',
+  '第十三师',
+  '第十四师',
+]
+
+const patrolStatsCounts: Record<PatrolStatsPeriod, number[]> = {
+  今日: [4, 11, 8, 10, 3, 9, 5, 3, 3, 4, 2, 3, 4, 1, 3],
+  近7天: [22, 46, 38, 51, 29, 44, 35, 19, 28, 32, 26, 31, 24, 18, 30],
+  近15天: [48, 91, 82, 106, 61, 94, 77, 53, 68, 71, 64, 69, 58, 49, 73],
+  近一个月: [96, 182, 163, 208, 121, 188, 154, 109, 137, 142, 126, 139, 118, 101, 146],
+}
+
+const patrolProblemCategories = ['乱建', '乱占', '乱采', '乱堆', '其他']
+
+const patrolProblemCounts: Record<PatrolStatsPeriod, number[]> = {
+  今日: [0, 0, 0, 0, 1],
+  近7天: [2, 3, 1, 2, 4],
+  近15天: [5, 8, 4, 6, 9],
+  近一个月: [11, 16, 8, 13, 21],
+}
+
+const activePatrolStatsEntries = computed(() =>
+  patrolStatsDivisionLabels.map((label, index) => ({
+    label,
+    count: patrolStatsCounts[patrolStatsPeriod.value][index] ?? 0,
+  })),
+)
+
+const activePatrolProblemEntries = computed(() =>
+  patrolProblemCategories.map((label, index) => ({
+    label,
+    count: patrolProblemCounts[patrolStatsPeriod.value][index] ?? 0,
+  })),
+)
+
+const patrolStatsMax = computed(() =>
+  Math.max(1, ...activePatrolStatsEntries.value.map((entry) => entry.count)),
+)
+
+const patrolBarHeight = (count: number) =>
+  `${count === 0 ? 0 : Math.max(9, Math.round((count / patrolStatsMax.value) * 78))}%`
 
 const visibleLayers = reactive<Record<string, boolean>>(
   Object.fromEntries(layerGroups.flatMap((group) => group.items.map((item) => [item, true]))),
@@ -598,35 +729,74 @@ const publicNoticeBoards: PublicNoticeBoard[] = [
   },
 ]
 
-const filteredWaterEntries = computed(() => {
+const directoryModeOptions: DirectoryMode[] = ['河流', '湖泊', '水库']
+
+const reservoirDirectoryEntries = computed<DirectoryEntry[]>(() =>
+  reservoirEntries.map((reservoir) => ({
+    key: `reservoir:${reservoir.id}`,
+    waterId: reservoir.id,
+    name: reservoir.name,
+    typeLabel: reservoir.type,
+    waterType: '水库',
+    code: reservoir.registrationNo,
+    division: reservoir.division,
+    chief: '王海涛',
+    image: reservoirMarker,
+  })),
+)
+
+const directorySourceEntries = computed<DirectoryEntry[]>(() => {
+  if (directoryMode.value === '水库') return reservoirDirectoryEntries.value
+
+  return waterEntries
+    .filter((entry) => entry.type === directoryMode.value)
+    .map((entry) => ({
+      key: `water:${entry.id}`,
+      waterId: entry.id,
+      name: entry.name,
+      typeLabel: entry.type,
+      waterType: entry.type,
+      code: entry.code,
+      division: entry.division,
+      chief: entry.chief,
+      image: entry.image,
+    }))
+})
+
+const directoryRegions = computed(() => [
+  ...new Set(directorySourceEntries.value.map((entry) => entry.division)),
+])
+
+const directorySearchPlaceholder = computed(() =>
+  directoryMode.value === '水库'
+    ? '按水库名称、登记号、类型或行政区划搜索'
+    : '按河湖名称、湖片或河湖长搜索',
+)
+
+const filteredDirectoryEntries = computed(() => {
   const text = keyword.value.trim().toLowerCase()
-  return waterEntries.filter((entry) => {
+  return directorySourceEntries.value.filter((entry) => {
     const matchAdministrative = matchesAdministrativeDivision(
       entry.division,
       administrativeFilter.value,
     )
-    const sections = entry.type === '河流' ? entry.profile?.sections ?? [] : entry.lakeSections ?? []
-    const matchSection = sections.some(
-        (section) =>
-          section.name.toLowerCase().includes(text) ||
-          section.sectionCode.toLowerCase().includes(text),
-      )
     const matchText =
       !text ||
       entry.name.toLowerCase().includes(text) ||
+      entry.code.toLowerCase().includes(text) ||
+      entry.typeLabel.toLowerCase().includes(text) ||
       entry.division.toLowerCase().includes(text) ||
-      entry.chief.toLowerCase().includes(text) ||
-      matchSection
+      entry.chief.toLowerCase().includes(text)
     return matchAdministrative && matchText
   })
 })
 
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil(filteredWaterEntries.value.length / pageSize)),
+  Math.max(1, Math.ceil(filteredDirectoryEntries.value.length / pageSize)),
 )
-const pageWaterEntries = computed(() => {
+const pageDirectoryEntries = computed(() => {
   const start = (currentPage.value - 1) * pageSize
-  return filteredWaterEntries.value.slice(start, start + pageSize)
+  return filteredDirectoryEntries.value.slice(start, start + pageSize)
 })
 
 const activeWaterDetail = computed(
@@ -846,7 +1016,7 @@ watch(totalPages, (pages) => {
 })
 
 watch(
-  [administrativeFilter, keyword],
+  [administrativeFilter, keyword, directoryMode],
   () => {
     currentPage.value = 1
   },
@@ -875,6 +1045,34 @@ const selectWater = (item: WaterEntry) => {
   detailWaterId.value = item.id
 }
 
+const selectDirectoryEntry = (entry: DirectoryEntry) => {
+  if (entry.waterType === '水库') {
+    const reservoir = reservoirEntries.find((item) => item.id === entry.waterId)
+    if (!reservoir) return
+
+    closeWaterDetail()
+    selectedWaterId.value = reservoir.id
+    selectedWaterSectionId.value = ''
+    selectedFeature.value = {
+      id: reservoir.id,
+      name: reservoir.name,
+      category: '水库档案',
+      subType: '水库',
+      x: 940,
+      y: 435,
+      shape: 'marker',
+      detail: `${reservoir.type} · 总库容 ${reservoir.capacity} · ${reservoir.division}`,
+    }
+    zoom.value = Math.max(zoom.value, 1.22)
+    return
+  }
+
+  const target = waterEntries.find((item) => item.id === entry.waterId)
+  if (!target) return
+
+  selectWater(target)
+}
+
 const focusWaterFromMap = (waterId: string) => {
   const target = waterEntries.find((entry) => entry.id === waterId)
   if (target) focusWater(target)
@@ -890,6 +1088,7 @@ const selectWaterSection = (section: RiverSection | LakeSection) => {
 }
 
 const closeWaterDetail = () => {
+  riverArchiveOpen.value = false
   riverRecordOpen.value = false
   detailWaterId.value = ''
   selectedNoticeBoard.value = null
@@ -905,16 +1104,45 @@ const openRiverRecord = () => {
 }
 
 const openWaterDetail = () => {
-  if (activeWaterDetail.value) openRiverRecord()
+  const water = activeWaterDetail.value
+  if (!water) return
+
+  if (water.type === '河流') {
+    riverArchiveOpen.value = true
+    return
+  }
+
+  openRiverRecord()
 }
 
 const openWaterSectionRecord = (section: RiverSection | LakeSection) => {
+  riverArchiveOpen.value = false
   selectedWaterSectionId.value = section.id
   openRiverRecord()
 }
 
 const closeRiverRecord = () => {
   riverRecordOpen.value = false
+}
+
+const closeRiverArchive = () => {
+  riverArchiveOpen.value = false
+}
+
+const openChiefStats = () => {
+  chiefStatsOpen.value = true
+}
+
+const closeChiefStats = () => {
+  chiefStatsOpen.value = false
+}
+
+const openPatrolStats = () => {
+  patrolStatsOpen.value = true
+}
+
+const closePatrolStats = () => {
+  patrolStatsOpen.value = false
 }
 
 const scrollToRiverRecordSection = (sectionId: string) => {
@@ -1244,11 +1472,66 @@ onMounted(() => {
       </div>
     </div>
 
-    <aside
-      class="river-panel floating-panel"
-      :class="{ 'detail-mode': activeWaterDetail }"
-      :aria-label="activeWaterDetail ? `${activeWaterDetail.type}档案` : '河湖名录'"
+    <div
+      class="river-directory-stack"
+      :class="{ 'is-detail': activeWaterDetail }"
     >
+      <section
+        v-if="!activeWaterDetail"
+        class="hydro-overview-card floating-panel"
+        aria-label="河湖长制综合概览"
+      >
+        <header class="hydro-overview-head">
+          <div class="hydro-overview-heading">
+            <span class="hydro-overview-icon">
+              <ChartBarIcon />
+            </span>
+            <div>
+              <small>兵团河湖总览</small>
+              <h2>河湖长制综合概览</h2>
+            </div>
+          </div>
+          <span class="hydro-overview-badge">统计数据</span>
+        </header>
+
+        <dl class="hydro-leader-list">
+          <div>
+            <dt>总河（湖）长</dt>
+            <dd>{{ riverChiefOverview.generalChief }}</dd>
+          </div>
+          <div>
+            <dt>副总河（湖）长</dt>
+            <dd>{{ riverChiefOverview.deputyChiefs.join('、') }}</dd>
+          </div>
+        </dl>
+
+        <div class="hydro-resource-grid">
+          <div v-for="metric in hydroOverviewMetrics" :key="metric.label">
+            <span>{{ metric.label }}</span>
+            <strong>{{ metric.value }}</strong>
+            <em>{{ metric.unit }}</em>
+          </div>
+        </div>
+
+        <div class="hydro-overview-actions">
+          <button type="button" class="hydro-stats-link" @click="openChiefStats">
+            <ChartBarIcon />
+            <span>查看河（湖）长总览</span>
+            <ChevronRightIcon />
+          </button>
+          <button type="button" class="hydro-stats-link" @click="openPatrolStats">
+            <MapIcon />
+            <span>查看巡河统计</span>
+            <ChevronRightIcon />
+          </button>
+        </div>
+      </section>
+
+      <aside
+        class="river-panel floating-panel"
+        :class="{ 'detail-mode': activeWaterDetail }"
+        :aria-label="activeWaterDetail ? `${activeWaterDetail.type}档案` : '河湖名录'"
+      >
       <div v-if="activeWaterDetail" class="river-detail">
         <header class="river-detail-head">
           <button type="button" class="river-detail-back" aria-label="返回河湖列表" @click="closeWaterDetail">
@@ -1384,13 +1667,27 @@ onMounted(() => {
             <span class="heading-icon river-symbol" aria-hidden="true">≈</span>
             <h2>河湖名录</h2>
           </div>
-          <span class="count-label">共 {{ filteredWaterEntries.length }} 条</span>
+          <span class="count-label">共 {{ filteredDirectoryEntries.length }} 条</span>
+        </div>
+
+        <div class="directory-type-switch" role="tablist" aria-label="河湖名录类型">
+          <button
+            v-for="mode in directoryModeOptions"
+            :key="mode"
+            type="button"
+            role="tab"
+            :aria-selected="directoryMode === mode"
+            :class="{ active: directoryMode === mode }"
+            @click="directoryMode = mode"
+          >
+            {{ mode }}
+          </button>
         </div>
 
         <div class="river-filters">
           <AdministrativeDivisionTreeSelect
             v-model="administrativeFilter"
-            :regions="waterEntryRegions"
+            :regions="directoryRegions"
             placeholder="行政区划"
             class="overview-division-select"
           />
@@ -1399,30 +1696,32 @@ onMounted(() => {
             <input
               v-model="keyword"
               type="search"
-              placeholder="按河湖名称、河段、湖片或河湖长搜索"
+              :placeholder="directorySearchPlaceholder"
               aria-label="搜索河湖"
             />
           </label>
         </div>
 
-        <div v-if="pageWaterEntries.length" class="river-list">
+        <div v-if="pageDirectoryEntries.length" class="river-list">
           <button
-            v-for="item in pageWaterEntries"
-            :key="item.id"
+            v-for="item in pageDirectoryEntries"
+            :key="item.key"
             type="button"
             class="river-card"
-            :class="{ selected: selectedWaterId === item.id }"
-            @click="selectWater(item)"
+            :class="{
+              selected: selectedWaterId === item.waterId,
+            }"
+            @click="selectDirectoryEntry(item)"
           >
-            <img :src="item.image || waterVisualIcon(item.type)" :alt="item.name" />
+            <img :src="item.image || waterVisualIcon(item.waterType)" :alt="item.name" />
             <span class="river-card-copy">
               <strong>{{ item.name }}</strong>
-              <span class="river-card-code">{{ item.type }} · {{ item.code }}</span>
+              <span class="river-card-code">{{ item.typeLabel }} · {{ item.code }}</span>
             </span>
             <ChevronRightIcon class="river-card-arrow" />
           </button>
         </div>
-        <div v-else class="empty-state">未找到匹配的河湖名录</div>
+        <div v-else class="empty-state">未找到匹配的{{ directoryMode }}名录</div>
 
         <div class="pagination-row">
           <button type="button" :disabled="currentPage <= 1" @click="currentPage -= 1">
@@ -1435,8 +1734,10 @@ onMounted(() => {
             <ChevronRightIcon />
           </button>
         </div>
+
       </template>
-    </aside>
+      </aside>
+    </div>
 
     <div class="right-dock">
       <aside v-if="rightPanel === 'layers'" class="layer-panel floating-panel" aria-label="专题图层展示">
@@ -1528,15 +1829,6 @@ onMounted(() => {
           <LayersIcon />
           <span>图层控制</span>
         </button>
-        <button
-          type="button"
-          :class="{ active: rightPanel === 'stats' }"
-          title="查看统计分析"
-          @click="toggleRightPanel('stats')"
-        >
-          <ChartBarIcon />
-          <span>统计分析</span>
-        </button>
       </nav>
     </div>
 
@@ -1555,6 +1847,166 @@ onMounted(() => {
         <small>{{ selectedFeature.detail }}</small>
       </div>
       <button type="button" aria-label="关闭要素信息" @click="selectedFeature = null">×</button>
+    </div>
+
+    <div
+      v-if="chiefStatsOpen"
+      class="chief-stats-overlay"
+      @click.self="closeChiefStats"
+    >
+      <section
+        class="chief-stats-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chief-stats-title"
+      >
+        <header class="chief-stats-head">
+          <div>
+            <span class="chief-stats-head-icon">
+              <ChartBarIcon />
+            </span>
+            <div>
+              <small>兵团统计数据</small>
+              <h2 id="chief-stats-title">河（湖）长总览</h2>
+            </div>
+          </div>
+          <button type="button" aria-label="关闭河（湖）长总览" @click="closeChiefStats">
+            <CloseIcon />
+          </button>
+        </header>
+
+        <div class="chief-stats-body">
+          <section class="chief-stats-leadership" aria-label="兵团河湖长总览">
+            <div class="chief-stats-section-title">
+              <span></span>
+              <strong>河（湖）长总览</strong>
+            </div>
+            <dl>
+              <div>
+                <dt>总河（湖）长</dt>
+                <dd>{{ riverChiefOverview.generalChief }}</dd>
+              </div>
+              <div>
+                <dt>副总河（湖）长</dt>
+                <dd>{{ riverChiefOverview.deputyChiefs.join('、') }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <div class="chief-stats-table-wrap">
+            <table class="chief-stats-table">
+              <thead>
+                <tr>
+                  <th scope="col">统计类别</th>
+                  <th v-for="column in chiefStatsColumns" :key="column" scope="col">
+                    {{ column }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in chiefStatsRows" :key="row.label">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(value, index) in row.values" :key="index">{{ value }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <section class="chief-stats-summary" aria-label="河湖长数据汇总">
+            <div v-for="item in chiefStatsSummary" :key="item.label">
+              <span>{{ item.label }}</span>
+              <strong>{{ item.value }}</strong>
+              <em>{{ item.unit }}</em>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <div
+      v-if="patrolStatsOpen"
+      class="chief-stats-overlay"
+      @click.self="closePatrolStats"
+    >
+      <section
+        class="chief-stats-modal patrol-stats-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="patrol-stats-title"
+      >
+        <header class="chief-stats-head">
+          <div>
+            <span class="chief-stats-head-icon">
+              <ChartBarIcon />
+            </span>
+            <div>
+              <small>兵团统计数据</small>
+              <h2 id="patrol-stats-title">巡河（湖）统计</h2>
+            </div>
+          </div>
+          <button type="button" aria-label="关闭巡河统计" @click="closePatrolStats">
+            <CloseIcon />
+          </button>
+        </header>
+
+        <div class="chief-stats-body">
+          <section class="patrol-stats-chart-card" aria-labelledby="patrol-count-title">
+            <header class="patrol-stats-toolbar">
+              <div class="chief-stats-section-title">
+                <span></span>
+                <strong id="patrol-count-title">巡河（湖）次数统计</strong>
+              </div>
+              <div class="patrol-period-tabs" role="tablist" aria-label="巡河统计时间范围">
+                <button
+                  v-for="period in patrolStatsPeriods"
+                  :key="period"
+                  type="button"
+                  role="tab"
+                  :aria-selected="patrolStatsPeriod === period"
+                  :class="{ active: patrolStatsPeriod === period }"
+                  @click="patrolStatsPeriod = period"
+                >
+                  {{ period }}
+                </button>
+              </div>
+            </header>
+
+            <div class="patrol-chart-scroll">
+              <div class="patrol-chart">
+                <div class="patrol-chart-grid" aria-hidden="true">
+                  <i v-for="line in 5" :key="line"></i>
+                </div>
+                <div class="patrol-bars">
+                  <div
+                    v-for="item in activePatrolStatsEntries"
+                    :key="item.label"
+                    class="patrol-bar-column"
+                  >
+                    <div class="patrol-bar-canvas">
+                      <span>{{ item.count }}</span>
+                      <i :style="{ height: patrolBarHeight(item.count) }"></i>
+                    </div>
+                    <small>{{ item.label }}</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="patrol-problem-card" aria-labelledby="patrol-problem-title">
+            <div class="chief-stats-section-title">
+              <span></span>
+              <strong id="patrol-problem-title">巡河（湖）问题统计</strong>
+            </div>
+            <div class="patrol-problem-grid">
+              <div v-for="item in activePatrolProblemEntries" :key="item.label">
+                <span>{{ item.label }}</span>
+                <strong>{{ item.count }}</strong>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
     </div>
 
     <div
@@ -1615,10 +2067,24 @@ onMounted(() => {
       </section>
     </div>
 
-    <button class="locate-river-action" type="button" @click="router.push('/base/river-lake')">
-      查看全部河湖库名录
-      <ChevronRightIcon />
-    </button>
+    <div
+      v-if="riverArchiveOpen && activeWaterDetail?.type === '河流'"
+      class="river-archive-overlay"
+      @click.self="closeRiverArchive"
+    >
+      <section
+        class="river-archive-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`${activeWaterDetail.name}河流详情`"
+      >
+        <RiverDetailView
+          :river-id="activeWaterDetail.id"
+          modal
+          @close="closeRiverArchive"
+        />
+      </section>
+    </div>
 
     <div
       v-if="riverRecordOpen && riverRecordData && activeWaterDetail"
@@ -1876,6 +2342,187 @@ onMounted(() => {
   transform-origin: 50% 48%;
   will-change: transform;
   transition: transform 520ms cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+.hydro-overview-card {
+  padding: 13px;
+  color: #2c444b;
+  background: #fff;
+}
+
+.hydro-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e3edef;
+}
+
+.hydro-overview-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.hydro-overview-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: #e8f4f6;
+}
+
+.hydro-overview-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hydro-overview-heading > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hydro-overview-heading small {
+  color: #789097;
+  font-size: 8px;
+  line-height: 12px;
+}
+
+.hydro-overview-heading h2 {
+  margin: 0;
+  color: #263f47;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.hydro-overview-badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid #cbe1e5;
+  border-radius: 3px;
+  color: var(--water-primary);
+  background: #f2f9fa;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.hydro-leader-list {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+}
+
+.hydro-leader-list > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 7px;
+  align-items: start;
+  font-size: 9px;
+  line-height: 15px;
+}
+
+.hydro-leader-list dt {
+  margin: 0;
+  color: #75888e;
+}
+
+.hydro-leader-list dd {
+  margin: 0;
+  color: #314b52;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.hydro-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  border-radius: 4px;
+  background: #f2f8f9;
+}
+
+.hydro-resource-grid > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 5px;
+  border-left: 1px solid #d8e7ea;
+}
+
+.hydro-resource-grid > div:first-child {
+  border-left: 0;
+}
+
+.hydro-resource-grid span {
+  color: #60747b;
+  font-size: 9px;
+}
+
+.hydro-resource-grid strong {
+  color: var(--water-primary);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.hydro-resource-grid em {
+  color: #788b91;
+  font-size: 8px;
+  font-style: normal;
+}
+
+.hydro-overview-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hydro-stats-link {
+  display: grid;
+  width: 100%;
+  min-height: 34px;
+  grid-template-columns: 14px minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid #cbe1e5;
+  border-radius: 4px;
+  color: var(--water-primary);
+  background: #f8fcfc;
+  text-align: left;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.hydro-stats-link:hover {
+  border-color: var(--water-primary);
+  background: #eef8fa;
+}
+
+.hydro-stats-link > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hydro-stats-link > span {
+  min-width: 0;
+  color: #245661;
+  font-size: 9px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .map-basemap {
@@ -2360,20 +3007,42 @@ onMounted(() => {
   backdrop-filter: blur(8px);
 }
 
-.river-panel {
+.river-directory-stack {
   position: absolute;
   top: 20px;
   left: 20px;
   z-index: 10;
   display: flex;
-  flex-direction: column;
   width: 326px;
+  max-height: calc(100% - 40px);
+  flex-direction: column;
+  gap: 10px;
+}
+
+.river-directory-stack.is-detail {
+  width: 390px;
+}
+
+.river-panel {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
   padding: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
 }
 
 .river-panel.detail-mode {
-  width: 390px;
-  max-height: calc(100% - 40px);
+  width: 100%;
+  max-height: none;
+  flex: 1 1 auto;
   padding: 0;
   overflow: hidden;
 }
@@ -2419,6 +3088,41 @@ onMounted(() => {
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 10px;
   white-space: nowrap;
+}
+
+.directory-type-switch {
+  display: grid;
+  height: 33px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 8px;
+  padding: 3px;
+  border: 1px solid var(--water-line);
+  border-radius: 4px;
+  background: #edf7fa;
+}
+
+.directory-type-switch button {
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 3px;
+  color: #62757c;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.directory-type-switch button:hover {
+  color: var(--water-primary);
+}
+
+.directory-type-switch button.active {
+  color: var(--water-primary);
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(10, 84, 104, 0.12);
+  font-weight: 650;
 }
 
 .river-filters {
@@ -2982,6 +3686,28 @@ onMounted(() => {
   text-align: right;
 }
 
+.river-archive-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 68;
+  display: grid;
+  padding: 10px;
+  place-items: center;
+  background: rgba(11, 41, 50, 0.3);
+  backdrop-filter: blur(2px);
+}
+
+.river-archive-modal {
+  width: min(1180px, 100%);
+  height: 100%;
+  max-height: 900px;
+  overflow: hidden;
+  border: 1px solid #b8d2d9;
+  border-radius: 5px;
+  background: #f4f8f9;
+  box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
 .river-record-overlay {
   position: absolute;
   inset: 12px;
@@ -3004,6 +3730,19 @@ onMounted(() => {
   border-radius: 5px;
   background: #f7fafb;
   box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
+@media (max-width: 720px) {
+  .river-archive-overlay {
+    inset: 6px;
+    padding: 0;
+  }
+
+  .river-archive-modal {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
 }
 
 .river-record-head {
@@ -3805,6 +4544,426 @@ onMounted(() => {
   font-size: 16px;
 }
 
+.chief-stats-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 76;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  background: rgba(11, 41, 50, 0.34);
+  backdrop-filter: blur(3px);
+}
+
+.chief-stats-modal {
+  display: grid;
+  width: min(920px, 100%);
+  max-height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #b8d2d9;
+  border-radius: 6px;
+  background: #f4f9fa;
+  box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
+.chief-stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #d6e6e9;
+  background: linear-gradient(105deg, #fbfdfd, #e9f5f7);
+}
+
+.chief-stats-head > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.chief-stats-head-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--water-primary);
+  background: #dceff3;
+}
+
+.chief-stats-head-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.chief-stats-head small {
+  display: block;
+  margin-bottom: 1px;
+  color: #779097;
+  font-size: 8px;
+}
+
+.chief-stats-head h2 {
+  margin: 0;
+  color: #193840;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 23px;
+}
+
+.chief-stats-head > button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 1px solid #bdd4d9;
+  border-radius: 4px;
+  color: #4e666e;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.chief-stats-head > button:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+  background: #fff;
+}
+
+.chief-stats-body {
+  min-height: 0;
+  padding: 14px 16px 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
+}
+
+.chief-stats-leadership {
+  padding: 12px 14px;
+  border: 1px solid #d5e5e8;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.chief-stats-section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  color: #29464e;
+  font-size: 11px;
+}
+
+.chief-stats-section-title > span {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--water-primary);
+}
+
+.chief-stats-leadership dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.chief-stats-leadership dl > div {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  gap: 12px;
+  font-size: 10px;
+  line-height: 17px;
+}
+
+.chief-stats-leadership dt {
+  margin: 0;
+  color: #768a90;
+}
+
+.chief-stats-leadership dd {
+  margin: 0;
+  color: #304a52;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.chief-stats-table-wrap {
+  margin-top: 12px;
+  overflow: auto;
+  border: 1px solid #cfdee2;
+  border-radius: 5px;
+  background: #fff;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
+}
+
+.chief-stats-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  color: #2f4850;
+  font-size: 10px;
+  text-align: center;
+}
+
+.chief-stats-table th,
+.chief-stats-table td {
+  height: 34px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #e0eaec;
+  border-left: 1px solid #e0eaec;
+}
+
+.chief-stats-table tr > :first-child {
+  border-left: 0;
+}
+
+.chief-stats-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.chief-stats-table thead th {
+  color: #315b65;
+  background: #eaf4f6;
+  font-weight: 650;
+}
+
+.chief-stats-table thead th:first-child,
+.chief-stats-table tbody th {
+  width: 150px;
+  color: #536970;
+  background: #f7fafb;
+  font-weight: 550;
+  text-align: left;
+}
+
+.chief-stats-table tbody tr:nth-child(-n + 5) td {
+  color: var(--water-primary);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-weight: 650;
+}
+
+.chief-stats-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chief-stats-summary > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid #d9e7e9;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.chief-stats-summary span {
+  overflow: hidden;
+  color: #72858b;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chief-stats-summary strong {
+  margin-left: auto;
+  color: #d06b2d;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 16px;
+  line-height: 19px;
+}
+
+.chief-stats-summary em {
+  color: #7d8e94;
+  font-size: 8px;
+  font-style: normal;
+}
+
+.patrol-stats-modal {
+  width: min(1000px, 100%);
+}
+
+.patrol-stats-chart-card,
+.patrol-problem-card {
+  padding: 13px 14px;
+  border: 1px solid #d5e5e8;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.patrol-stats-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.patrol-stats-toolbar .chief-stats-section-title {
+  margin-bottom: 0;
+}
+
+.patrol-period-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #d5e4e7;
+  border-radius: 4px;
+  background: #eef6f8;
+}
+
+.patrol-period-tabs button {
+  min-width: 54px;
+  height: 27px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 3px;
+  color: #5e737a;
+  background: transparent;
+  font-size: 9px;
+}
+
+.patrol-period-tabs button:hover {
+  color: var(--water-primary);
+}
+
+.patrol-period-tabs button.active {
+  color: var(--water-primary);
+  background: #fff;
+  box-shadow: 0 1px 5px rgba(15, 73, 87, 0.12);
+  font-weight: 650;
+}
+
+.patrol-chart-scroll {
+  margin-top: 13px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
+}
+
+.patrol-chart {
+  position: relative;
+  min-width: 860px;
+  height: 260px;
+  padding: 8px 8px 0;
+}
+
+.patrol-chart-grid {
+  position: absolute;
+  inset: 8px 8px 43px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.patrol-chart-grid i {
+  width: 100%;
+  border-top: 1px solid #e0eaec;
+}
+
+.patrol-bars {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  height: 100%;
+  grid-template-columns: repeat(15, minmax(42px, 1fr));
+  gap: 7px;
+  align-items: end;
+}
+
+.patrol-bar-column {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.patrol-bar-canvas {
+  display: flex;
+  width: 100%;
+  height: 208px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.patrol-bar-canvas span {
+  color: #2f6570;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.patrol-bar-canvas i {
+  display: block;
+  width: 24px;
+  min-height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #44b9ca, var(--water-primary));
+  box-shadow: 0 3px 8px rgba(0, 103, 125, 0.14);
+  transition: height 220ms ease;
+}
+
+.patrol-bar-column small {
+  width: 52px;
+  overflow: hidden;
+  color: #667b82;
+  font-size: 8px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: rotate(-28deg);
+  transform-origin: center;
+}
+
+.patrol-problem-card {
+  margin-top: 12px;
+}
+
+.patrol-problem-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.patrol-problem-grid > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #d9e7e9;
+  border-radius: 4px;
+  background: #f8fbfc;
+}
+
+.patrol-problem-grid span {
+  color: #63787f;
+  font-size: 9px;
+}
+
+.patrol-problem-grid strong {
+  margin-left: auto;
+  color: #d06b2d;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 15px;
+  line-height: 18px;
+}
+
 .notice-board-overlay {
   position: absolute;
   inset: 12px;
@@ -3898,74 +5057,49 @@ onMounted(() => {
 
 .notice-board-meta {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  padding: 0 16px;
-  border-top: 1px solid #cfe0e3;
-  background: #fbfdfd;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 30px;
+  padding: 2px 20px 8px;
+  border-top: 1px solid #d6e4e7;
+  background: #fff;
 }
 
 .notice-board-meta > div {
-  display: flex;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: start;
   min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-  padding: 9px 14px 10px;
-  border-top: 1px solid #dbe8ea;
-  border-left: 1px solid #dbe8ea;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px dashed #d6e2e5;
 }
 
-.notice-board-meta > div:nth-child(4n + 1) {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.notice-board-meta > div:nth-child(-n + 4) {
+.notice-board-meta > div:nth-child(-n + 2) {
   border-top: 0;
 }
 
 .notice-board-meta span {
-  color: #7b8b91;
-  font-size: 9px;
+  color: #7c8b90;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 20px;
+  white-space: nowrap;
 }
 
 .notice-board-meta strong {
-  color: #2c464d;
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 17px;
+  color: #304a52;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
-.locate-river-action {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
-  z-index: 11;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 31px;
-  padding: 0 10px;
-  border: 1px solid var(--water-line);
-  border-radius: 4px;
-  color: #3b4c53;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 5px 15px rgba(22, 58, 68, 0.08);
-  font-size: 10px;
-}
-
-.locate-river-action:hover {
-  border-color: var(--water-primary);
-  color: var(--water-primary);
-}
-
 @media (max-width: 1120px) {
-  .river-panel {
+  .river-directory-stack {
     width: 292px;
   }
 
-  .river-panel.detail-mode {
+  .river-directory-stack.is-detail {
     width: 356px;
   }
 
@@ -4005,15 +5139,43 @@ onMounted(() => {
     border-radius: 4px;
   }
 
-  .river-panel {
+  .river-directory-stack {
     top: 12px;
     left: 12px;
     width: 282px;
   }
 
-  .river-panel.detail-mode {
+  .river-directory-stack.is-detail {
     width: 336px;
     max-height: calc(100% - 24px);
+  }
+
+  .chief-stats-overlay {
+    inset: 6px;
+    padding: 8px;
+  }
+
+  .chief-stats-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .patrol-stats-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .patrol-period-tabs {
+    width: 100%;
+  }
+
+  .patrol-period-tabs button {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .patrol-problem-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .river-record-overlay {
@@ -4040,19 +5202,14 @@ onMounted(() => {
 
   .notice-board-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 0 14px;
+    column-gap: 22px;
+    padding: 2px 16px 8px;
   }
 
   .notice-board-meta > div,
-  .notice-board-meta > div:nth-child(4n + 1) {
-    padding: 8px 0;
-    border-left: 0;
-    border-top: 1px solid #dbe8ea;
-  }
-
-  .notice-board-meta > div:nth-child(even) {
-    padding-left: 12px;
-    border-left: 1px solid #dbe8ea;
+  .notice-board-meta > div:nth-child(n) {
+    padding: 9px 0;
+    border-top: 1px dashed #d6e2e5;
   }
 
   .notice-board-meta > div:nth-child(-n + 2) {
@@ -4061,8 +5218,18 @@ onMounted(() => {
 }
 
 @media (max-width: 620px) {
-  .river-panel {
+  .river-directory-stack {
     width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
+  }
+
+  .river-directory-stack.is-detail {
+    width: calc(100% - 24px);
+  }
+
+  .river-panel {
+    width: 100%;
+    min-height: 0;
     max-height: 42vh;
     overflow: auto;
   }
@@ -4070,6 +5237,37 @@ onMounted(() => {
   .river-panel.detail-mode {
     max-height: calc(100% - 24px);
     overflow: hidden;
+  }
+
+  .chief-stats-overlay {
+    inset: 0;
+    padding: 0;
+  }
+
+  .chief-stats-modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .chief-stats-body {
+    padding: 10px;
+  }
+
+  .patrol-stats-chart-card,
+  .patrol-problem-card {
+    padding: 10px;
+  }
+
+  .patrol-problem-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chief-stats-leadership dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
   }
 
   .river-detail {
@@ -4102,6 +5300,22 @@ onMounted(() => {
 
   .notice-board-photo img {
     max-height: 56vh;
+  }
+
+  .notice-board-meta {
+    grid-template-columns: 1fr;
+    padding: 0 14px;
+  }
+
+  .notice-board-meta > div,
+  .notice-board-meta > div:nth-child(n) {
+    grid-template-columns: 70px minmax(0, 1fr);
+    padding: 9px 0;
+    border-top: 1px dashed #d6e2e5;
+  }
+
+  .notice-board-meta > div:first-child {
+    border-top: 0;
   }
 
   .river-record-head {
@@ -4165,10 +5379,6 @@ onMounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .locate-river-action {
-    display: none;
-  }
-
   .right-dock {
     bottom: 12px;
   }
@@ -4176,6 +5386,21 @@ onMounted(() => {
   .zoom-tools {
     right: 88px;
     bottom: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hydro-overview-badge {
+    display: none;
+  }
+
+  .hydro-leader-list > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .chief-stats-summary {
+    grid-template-columns: 1fr;
   }
 }
 </style>

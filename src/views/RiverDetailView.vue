@@ -5,18 +5,38 @@ import { ChevronLeftIcon, LocationIcon } from 'tdesign-icons-vue-next'
 import riverWaterIcon from '@/assets/rivers/river-water-icon.svg'
 import { riverEntries } from '@/data/platform'
 
+const props = withDefaults(
+  defineProps<{
+    riverId?: string
+    modal?: boolean
+  }>(),
+  {
+    riverId: '',
+    modal: false,
+  },
+)
+
+const emit = defineEmits<{
+  close: []
+}>()
+
 interface DetailField {
   label: string
   value: string
-  required?: boolean
   wide?: boolean
+}
+
+interface DetailSection {
+  title: string
+  hint?: string
+  fields: DetailField[]
 }
 
 const route = useRoute()
 const router = useRouter()
 
 const river = computed(() => {
-  const riverId = String(route.params.riverId || '')
+  const riverId = props.riverId || String(route.params.riverId || '')
   return riverEntries.find((entry) => entry.id === riverId) ?? riverEntries[0]
 })
 
@@ -30,13 +50,8 @@ const basinRiverName = computed(() =>
   river.value.name.replace(/干流$/, '').replace(/河$/, ''),
 )
 
-const lengthValue = computed(() =>
-  (profile.value?.totalLength ?? river.value.length).replace(/\s*km$/i, ''),
-)
-
-const basinAreaValue = computed(() =>
-  (profile.value?.basinArea ?? '待复核').replace(/\s*km²$/i, ''),
-)
+const lengthValue = computed(() => profile.value?.totalLength ?? river.value.length)
+const basinAreaValue = computed(() => profile.value?.basinArea ?? '--')
 
 const waterSystem = computed(() =>
   river.value.name.includes('支渠')
@@ -69,42 +84,74 @@ const sourceLatitude = computed(() => (43.654 + riverIndex.value * 0.071).toFixe
 const mouthLongitude = computed(() => (86.121 + riverIndex.value * 0.146).toFixed(4))
 const mouthLatitude = computed(() => (45.829 - riverIndex.value * 0.094).toFixed(4))
 
-const basicFields = computed<DetailField[]>(() => [
-  { label: '河流名称', value: river.value.name, required: true },
-  { label: '河流编码', value: river.value.code, required: true },
-  { label: '河流名称来源', value: '标准地名出版物' },
-  { label: '区间河流名称', value: '' },
-  { label: '河流其他名称', value: '' },
-  { label: '跨界类型', value: '县界内' },
-  { label: '流经行政区', value: river.value.division, required: true, wide: true },
-  { label: '河流长度（km）', value: lengthValue.value },
-  { label: '流域面积（km²）', value: basinAreaValue.value },
-])
-
-const systemFields = computed<DetailField[]>(() => [
-  { label: '所在一级流域（区域）', value: primaryBasin.value },
-  { label: '所在水系', value: waterSystem.value },
-  { label: '河流级别', value: river.value.name.includes('支渠') ? '一级河流' : '干流' },
-  { label: '岸别', value: '无法确定' },
-  { label: '上一级河流名称', value: '' },
-  { label: '上一级河流编码', value: '' },
-  { label: '终止类型', value: '汇入上一级河流' },
-])
-
-const sourceFields = computed<DetailField[]>(() => [
-  { label: '河源经度（°）', value: sourceLongitude.value },
-  { label: '河源纬度（°）', value: sourceLatitude.value },
-  { label: '河源地点', value: sourceLocation.value, wide: true },
-  { label: '河口经度（°）', value: mouthLongitude.value },
-  { label: '河口纬度（°）', value: mouthLatitude.value },
-  { label: '河口地点', value: mouthLocation.value, wide: true },
+const archiveSections = computed<DetailSection[]>(() => [
   {
-    label: '补给类型',
-    value: river.value.name.includes('玛纳斯') ? '冰川融水' : '地表径流',
+    title: '基础信息',
+    hint: '流域面积小于10km²的河流需填写',
+    fields: [
+      { label: '河流名称', value: river.value.name },
+      { label: '河流编码', value: river.value.code },
+      { label: '河流名称来源', value: '标准地名出版物' },
+      { label: '区间河流名称', value: '--' },
+      { label: '河流其他名称', value: '--' },
+      { label: '河流名称备注', value: '--' },
+    ],
+  },
+  {
+    title: '行政区与规模',
+    fields: [
+      { label: '跨界类型', value: '县界内' },
+      { label: '流经行政区', value: river.value.division },
+      { label: '河流长度', value: lengthValue.value },
+      { label: '流域面积', value: basinAreaValue.value },
+    ],
+  },
+  {
+    title: '流域与水系',
+    fields: [
+      { label: '所在一级流域（区域）', value: primaryBasin.value },
+      { label: '所在水系', value: waterSystem.value },
+      { label: '平原河网区河流', value: '否' },
+    ],
+  },
+  {
+    title: '河流等级与关系',
+    fields: [
+      { label: '河流级别', value: river.value.name.includes('支渠') ? '一级河流' : '干流' },
+      { label: '岸别', value: '无法确定' },
+      { label: '上一级河流名称', value: '--' },
+      { label: '上一级河流编码', value: '--' },
+      { label: '河流终止类型', value: '汇入上一级河流' },
+    ],
+  },
+  {
+    title: '河源与河口',
+    fields: [
+      { label: '河源经度（°）', value: sourceLongitude.value },
+      { label: '河源纬度（°）', value: sourceLatitude.value },
+      { label: '河源地点', value: sourceLocation.value, wide: true },
+      { label: '河口经度（°）', value: mouthLongitude.value },
+      { label: '河口纬度（°）', value: mouthLatitude.value },
+      { label: '河口地点', value: mouthLocation.value, wide: true },
+    ],
+  },
+  {
+    title: '源头补给',
+    fields: [
+      {
+        label: '河源头补给类型',
+        value: river.value.name.includes('玛纳斯') ? '冰川融水' : '地表径流',
+      },
+    ],
   },
 ])
 
 const goBack = () => {
+  if (props.modal) {
+    emit('close')
+    return
+  }
+
   if (window.history.length > 1) {
     router.back()
     return
@@ -114,16 +161,16 @@ const goBack = () => {
 </script>
 
 <template>
-  <section class="river-archive-page">
+  <section class="river-archive-page" :class="{ 'is-modal': modal }">
     <header class="river-archive-head">
       <button type="button" class="river-archive-back" @click="goBack">
         <ChevronLeftIcon />
-        返回一张图
+        {{ modal ? '关闭详情' : '返回一张图' }}
       </button>
       <div class="river-archive-title">
-        <span>一张图 / 河流详情</span>
-        <h1>河流基础档案</h1>
-        <p>参考河流基本信息调查表展示河流属性、水系关系及空间信息。</p>
+        <span>一张图 / 河流档案</span>
+        <h1>河流详情</h1>
+        <p>展示河流基础属性、行政区划、水系关系及河源河口信息。</p>
       </div>
       <div class="river-archive-code">
         <small>河流编码</small>
@@ -158,53 +205,26 @@ const goBack = () => {
         </dl>
       </section>
 
-      <section class="river-archive-section">
+      <section
+        v-for="section in archiveSections"
+        :key="section.title"
+        class="river-archive-section"
+      >
         <header>
           <div>
-            <strong>基础信息</strong>
-            <span>流域面积小于10km²的河流需填写</span>
+            <strong>{{ section.title }}</strong>
+            <span v-if="section.hint">{{ section.hint }}</span>
           </div>
         </header>
         <dl class="river-archive-definition-list">
           <div
-            v-for="field in basicFields"
-            :key="field.label"
-            class="river-archive-definition-row"
-            :class="{ 'is-wide': field.wide }"
-          >
-            <dt>
-              {{ field.label }}
-              <b v-if="field.required">*</b>
-            </dt>
-            <dd>{{ field.value || '未填写' }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="river-archive-section">
-        <dl class="river-archive-definition-list">
-          <div
-            v-for="field in systemFields"
+            v-for="field in section.fields"
             :key="field.label"
             class="river-archive-definition-row"
             :class="{ 'is-wide': field.wide }"
           >
             <dt>{{ field.label }}</dt>
-            <dd>{{ field.value || '未填写' }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="river-archive-section">
-        <dl class="river-archive-definition-list">
-          <div
-            v-for="field in sourceFields"
-            :key="field.label"
-            class="river-archive-definition-row"
-            :class="{ 'is-wide': field.wide }"
-          >
-            <dt>{{ field.label }}</dt>
-            <dd>{{ field.value || '未填写' }}</dd>
+            <dd :class="{ 'is-empty': field.value === '--' }">{{ field.value }}</dd>
           </div>
         </dl>
       </section>
@@ -225,6 +245,31 @@ const goBack = () => {
     linear-gradient(90deg, rgba(10, 84, 104, 0.035) 1px, transparent 1px),
     #f4f8f9;
   background-size: 24px 24px;
+}
+
+.river-archive-page.is-modal {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
+  background: #f4f8f9;
+}
+
+.river-archive-page.is-modal .river-archive-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: 14px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.river-archive-page.is-modal .river-archive-surface {
+  border-width: 0;
+  border-radius: 0;
 }
 
 .river-archive-head {
@@ -457,19 +502,18 @@ const goBack = () => {
 }
 
 .river-archive-definition-row dt {
-  justify-content: flex-end;
-  gap: 3px;
+  justify-content: flex-start;
   color: #7b8b91;
 }
 
 .river-archive-definition-row dd {
   color: #293f46;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.river-archive-definition-row b {
-  color: #c64949;
+.river-archive-definition-row dd.is-empty {
+  color: #98a6aa;
 }
 
 @media (max-width: 1000px) {
