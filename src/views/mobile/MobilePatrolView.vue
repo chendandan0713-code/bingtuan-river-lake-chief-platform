@@ -1376,17 +1376,6 @@ onBeforeUnmount(stopPatrolTimer)
     </div>
 
     <div v-else class="mobile-page-scroll patrol-scroll issue-list-scroll">
-      <section class="issue-list-summary">
-        <div>
-          <strong>{{ filteredIssues.length }}</strong>
-          <span>{{ hasIssueFilters ? '筛选结果' : '本次巡河问题' }}</span>
-        </div>
-        <button type="button" @click="openIssueForm">
-          <Edit1Icon />
-          新增问题
-        </button>
-      </section>
-
       <section class="issue-filter-bar" aria-label="问题记录筛选">
         <button
           type="button"

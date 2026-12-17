@@ -235,12 +235,14 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         id: 'patrol-stats-source',
         title: '统计范围与数据来源',
         selector: '.patrol-ops-page .stats-toolbar',
-        source: '数据来源为巡河（湖）工单列表。',
+        source: '数据来源为巡河（湖）计划、计划工单和巡河执行工单。',
         points: [
-          '1、顶部时间维度按工单的开始巡河时间（patrolTime）进行筛选。',
-          '2、日常工单、自主巡河（湖）按对应工单方式统计。',
-          '3、已开展巡河（湖）数量只统计状态为“执行中、已完成”的工单。',
-          '4、参与巡河（湖）人员按工单执行人姓名去重统计。',
+          '1、统计周期提供本周、本月、本季度、半年、本年度五个快捷维度。',
+          '2、顶部指标按当前统计周期计算，计划数按周期内存在排期任务的计划去重统计。',
+          '3、待巡河任务统计排期日期在周期内、状态为“待执行”的计划工单。',
+          '4、已巡河任务统计排期日期在周期内、状态为“已执行”的计划工单。',
+          '5、已巡河公里数汇总周期内状态为“已完成”的执行工单里程。',
+          '6、计划完成率 = 已巡河任务数 / 周期内计划任务总数 × 100%。',
         ],
       },
       {
@@ -256,25 +258,33 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         ],
       },
       {
-        id: 'patrol-stats-plan',
-        title: '计划完成情况',
-        selector: '.patrol-ops-page .plan-summary-panel',
-        source: '巡河（湖）计划下发的工单。',
-        points: [
-          '1、本月计划统计本月巡河计划下发的工单数。',
-          '2、已完成统计上述计划工单中状态为已执行的数量。',
-          '3、计划完成率 = 已完成数 / 本月计划数 × 100%。',
-        ],
-      },
-      {
         id: 'patrol-stats-issues',
         title: '巡河问题统计',
         selector: '.patrol-ops-page .issue-stats-panel',
         source: '巡河（湖）问题列表中的全部问题。',
         points: [
           '1、问题总数按全部问题记录统计，不再使用固定示例数量。',
-          '2、乱占、乱采、乱堆、乱建、其他按问题类型分别汇总。',
-          '3、底部状态数量同步展示确认问题、待属地核实和核实排除数量。',
+          '2、乱占、乱采、乱堆、乱建、其他按问题类型分别汇总总数、已处理和待处理数量。',
+          '3、问题统计与行政区巡河统计同排展示，并用已处理、待处理堆叠进度条展示构成。',
+          '4、已处理包含“已完成、非问题办结”；待处理包含“处置中、待河湖长复核”。',
+        ],
+      },
+    ],
+  },
+  {
+    routeNames: ['patrol-issue'],
+    title: '巡河（湖）问题',
+    items: [
+      {
+        id: 'patrol-issue-status-actions',
+        title: '问题状态与操作权限',
+        selector: '.patrol-ops-page .issue-table',
+        source: '问题列表状态流转及操作权限由 PatrolOperationsView.vue 当前页面状态控制。',
+        points: [
+          '1、问题状态统一为“已完成、处置中、待河湖长复核、非问题办结”。',
+          '2、“已完成、处置中、非问题办结”状态下仅可查看问题详情，不提供状态确认操作。',
+          '3、“待河湖长复核”状态下提供“查看”和“确认”，点击确认进入复核详情。',
+          '4、复核详情根据实际情况选择“确认完成”或“非问题办结”；确认后进入对应终态，不再重复显示确认按钮。',
         ],
       },
     ],
@@ -285,13 +295,14 @@ export const devAnnotationPages: DevAnnotationPage[] = [
     items: [
       {
         id: 'patrol-plan-schedule',
-        title: '计划日期与工单生成',
+        title: '任务类型、计划日期与工单生成',
         selector: '.patrol-ops-page .plan-date-range-field',
-        source: '系统根据巡河（湖）日期范围和巡河（湖）频率自动计算并生成计划工单。',
+        source: '日常检查按河湖长级别自动查询责任河湖，临时检查沿用具体河湖长选择方式。',
         points: [
-          '1、工单数量 = 日期范围内按频率生成的巡查日期数 × 所选河湖长数。',
-          '2、点击“保存计划”后直接生成对应工单，不再需要二次下发。',
-          '3、新建计划生成的工单初始状态统一为“待执行”。',
+          '1、日常检查不选择具体河湖长，按兵团级、师级、团级、连级查询对应级别河湖长关联的责任河湖；工单数量 = 排期日期数 × 关联河湖数。',
+          '2、临时检查保留具体河湖长选择方式；工单数量 = 排期日期数 × 所选河湖长数。',
+          '3、点击“保存计划”后直接生成对应工单，不再需要二次下发。',
+          '4、新建计划生成的工单初始状态统一为“待执行”。',
         ],
       },
       {
@@ -346,7 +357,7 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         selector: '.admin-page .data-list-row-actions',
         source: '编辑、管理人员和公示牌设置均执行前端页面逻辑。',
         points: [
-          '管理人员弹窗展示已绑定人员，并支持添加、解除和保存。',
+          '管理人员弹窗中河湖长和巡河员均按人员手动绑定、解除和保存。',
           '公示牌设置包含四级行政区划联动和地图点位选择。',
         ],
       },
@@ -455,16 +466,6 @@ export const devAnnotationPages: DevAnnotationPage[] = [
           '新增移动业务时应同步补充路由守卫和会话鉴权。',
         ],
       },
-      {
-        id: 'mobile-home-duty',
-        title: '履职提醒',
-        selector: '.mobile-home-page .home-duty-tip',
-        source: '提醒文案当前为静态示例。',
-        points: [
-          '正式版本应接入待办、消息和任务签收数据。',
-          '点击提醒后应携带业务对象标识跳转到对应任务详情。',
-        ],
-      },
     ],
   },
   {
@@ -519,7 +520,7 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         selector: '.mobile-directory-page .directory-list',
         source: '卡片内容来自移动端名录计算数据。',
         points: [
-          '点击卡片打开详情面板，河流、湖泊和水库使用不同字段。',
+          '点击卡片打开详情面板；河流展示完整基础信息、河长名录和巡河员，湖泊与水库使用摘要字段。',
           '正式接口需保持三类实体的公共摘要字段一致。',
         ],
       },

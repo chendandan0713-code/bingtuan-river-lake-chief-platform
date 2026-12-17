@@ -36,6 +36,20 @@ interface DirectoryItem {
   parentRiver?: string
 }
 
+interface MobileArchiveField {
+  label: string
+  value: string
+  wide?: boolean
+  muted?: boolean
+}
+
+interface MobileArchivePerson {
+  region: string
+  name: string
+  type: string
+  role: string
+}
+
 const riverSectionCount = riverEntries.reduce(
   (total, item) => total + (item.profile?.sections.length || 1),
   0,
@@ -147,7 +161,59 @@ const hasMore = computed(() => filteredItems.value.length > displayedItems.value
 const administrativeDivisions = computed(() =>
   directoryItems.value.map((item) => item.division),
 )
-
+const patrolPersonnel: MobileArchivePerson[] = [
+  { region: '第四师 · 66团 · 9连', name: '沈睿斌', type: '', role: '连级巡河员' },
+  { region: '第四师 · 66团 · 10连', name: '张玉杰', type: '', role: '连级巡河员' },
+  { region: '第四师 · 66团 · 16连', name: '张建', type: '', role: '连级巡河员' },
+  { region: '第八师 · 143团 · 3连', name: '马晓东', type: '', role: '河道网格员' },
+  { region: '第八师 · 142团 · 6连', name: '刘帅鹏', type: '', role: '连级巡河员' },
+  { region: '第一师 · 12团 · 8连', name: '姚斌鹏', type: '', role: '连级巡河员' },
+]
+const selectedRiverSource = computed(() => {
+  const item = selectedItem.value
+  if (!item?.parentRiver) return null
+  return riverEntries.find((river) => river.name === item.parentRiver) ?? null
+})
+const selectedArchiveFields = computed<MobileArchiveField[]>(() => {
+  const item = selectedItem.value
+  if (!item || item.type !== '河流') return []
+  const divisionRoot = item.division.split(' / ')[0] || item.division
+  const profile = selectedRiverSource.value?.profile
+  return [
+    { label: '河段名称', value: item.name },
+    { label: '所属河流', value: item.parentRiver || selectedRiverSource.value?.name || '—' },
+    { label: '河流等级', value: `${item.level}重点河流` },
+    { label: '河道长度', value: profile?.totalLength || item.metricValue },
+    { label: '流域面积', value: profile?.basinArea || '—' },
+    { label: '河道起点', value: `${divisionRoot}上游河源控制段` },
+    { label: '河道终点', value: `${divisionRoot}下游生态控制断面` },
+    { label: '联系人', value: item.chief },
+    {
+      label: '备注',
+      value: '已纳入兵团河湖长制“一河一档”管理。',
+      wide: true,
+      muted: true,
+    },
+  ]
+})
+const selectedChiefRows = computed<MobileArchivePerson[]>(() => {
+  const item = selectedItem.value
+  if (!item || item.type !== '河流') return []
+  return [
+    {
+      region: '新疆生产建设兵团',
+      name: item.chief,
+      type: '河（段）长',
+      role: `${item.level}河湖长`,
+    },
+    {
+      region: item.division,
+      name: selectedRiverSource.value?.profile?.deputyChief || '待落实',
+      type: '副河（段）长',
+      role: '河湖长制责任片区副河湖长',
+    },
+  ]
+})
 const selectType = (type: DirectoryType) => {
   activeType.value = type
 }
@@ -325,7 +391,7 @@ onBeforeUnmount(() => {
             <span>{{ selectedItem.division }}</span>
           </div>
 
-          <div class="mobile-detail-grid">
+          <div v-if="selectedItem.type !== '河流'" class="mobile-detail-grid">
             <div>
               <span>{{ selectedItem.metricLabel }}</span>
               <strong>{{ selectedItem.metricValue }}</strong>
@@ -344,7 +410,65 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="mobile-detail-description">
+          <template v-else>
+            <section class="mobile-archive-section" aria-label="基础信息">
+              <header class="mobile-archive-section-head">
+                <i></i>
+                <strong>基础信息</strong>
+              </header>
+              <dl class="mobile-archive-fields">
+                <div
+                  v-for="field in selectedArchiveFields"
+                  :key="field.label"
+                  class="mobile-archive-field"
+                  :class="{ 'is-wide': field.wide, 'is-muted': field.muted }"
+                >
+                  <dt>{{ field.label }}</dt>
+                  <dd>{{ field.value }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="mobile-archive-section" aria-label="河长名录">
+              <header class="mobile-archive-section-head">
+                <i></i>
+                <strong>河长名录</strong>
+                <span>{{ selectedChiefRows.length }} 人</span>
+              </header>
+              <div class="mobile-archive-people">
+                <article v-for="person in selectedChiefRows" :key="`${person.name}-${person.type}`">
+                  <div class="mobile-archive-person-head">
+                    <strong>{{ person.name }}</strong>
+                    <span>{{ person.type }}</span>
+                  </div>
+                  <small>{{ person.region }}</small>
+                  <p>{{ person.role }}</p>
+                </article>
+              </div>
+            </section>
+
+            <section class="mobile-archive-section" aria-label="巡河员">
+              <header class="mobile-archive-section-head">
+                <i></i>
+                <strong>巡河员</strong>
+                <span>{{ patrolPersonnel.length }} 人</span>
+              </header>
+              <div class="mobile-patrol-list">
+                <article
+                  v-for="person in patrolPersonnel"
+                  :key="`${person.name}-${person.region}`"
+                >
+                  <span>
+                    <strong>{{ person.name }}</strong>
+                    <small>{{ person.region }}</small>
+                  </span>
+                  <em>{{ person.role }}</em>
+                </article>
+              </div>
+            </section>
+          </template>
+
+          <div v-if="selectedItem.type !== '河流'" class="mobile-detail-description">
             <span>基础说明</span>
             <p>{{ selectedItem.description }}</p>
           </div>

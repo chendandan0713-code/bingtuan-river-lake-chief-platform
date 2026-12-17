@@ -13,6 +13,7 @@ import {
   ErrorCircleIcon,
   FileIcon,
   ImageIcon,
+  MapIcon,
   PlayCircleIcon,
   SearchIcon,
   SoundIcon,
@@ -23,7 +24,14 @@ import {
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
 import TablePagination from '@/components/TablePagination.vue'
 import { useTablePagination } from '@/composables/useTablePagination'
-import { chiefEntries, type ChiefEntry } from '@/data/platform'
+import {
+  chiefEntries,
+  chiefLevels,
+  lakeEntries,
+  riverEntries,
+  type ChiefEntry,
+  type ChiefLevel,
+} from '@/data/platform'
 import {
   BINGTUAN_CORPS,
   emptyAdministrativeDivisionFilter,
@@ -38,13 +46,13 @@ import issuePhotoPreview from '@/assets/rivers/river-manas.jpg'
 type PatrolModule = 'stats' | 'completion' | 'plans' | 'issues'
 type MetricTone = 'teal' | 'green' | 'amber' | 'red'
 type MetricIcon = 'chart' | 'check' | 'task' | 'issue'
-type PlanTaskType = '日常检查' | '定期检查' | '专项检查'
+type PlanTaskType = '日常检查' | '临时检查'
 type PatrolFrequency = '每天' | '每周' | '每10天' | '每半个月' | '每月' | '每季度' | '每半年' | '每年'
 type PlanStatus = '执行中' | '已完成' | '生效中' | '草稿'
 type WorkOrderStatus = '已执行' | '待执行'
 type WorkOrderFilter = '全部' | WorkOrderStatus
 type ProblemCategory = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
-type IssueStatus = '待提交' | '待确认' | '确认是问题' | '确认不是问题'
+type IssueStatus = '已完成' | '处置中' | '待河湖长复核' | '非问题办结'
 
 interface MetricCard {
   label: string
@@ -60,8 +68,8 @@ interface PatrolSituationMetric {
   value: string
   unit: string
   note: string
-  tone: 'blue' | 'orange' | 'violet' | 'rose'
-  icon: 'task' | 'chart' | 'check' | 'user'
+  tone: 'blue' | 'green' | 'orange' | 'violet' | 'rose'
+  icon: 'calendar' | 'task' | 'chart' | 'check' | 'map'
 }
 
 interface RegionPatrolStat {
@@ -95,15 +103,12 @@ interface PatrolStatsWorkOrder {
   status: PatrolAnalyticsStatus
 }
 
-interface PatrolPersonRank {
-  name: string
-  division: string
-  value: number
-}
-
 interface IssueCategoryStat {
   label: ProblemCategory
-  value: number
+  total: number
+  handled: number
+  pending: number
+  handledPercent: number
   color: string
 }
 
@@ -113,6 +118,7 @@ interface PatrolPlan {
   target: string
   owner: string
   type: PlanTaskType
+  chiefLevel?: ChiefLevel
   chiefIds: string[]
   chiefName: string
   startDate: string
@@ -134,6 +140,15 @@ interface PatrolWorkOrder {
   target: string
   scheduledDate: string
   status: WorkOrderStatus
+}
+
+interface PlanWorkUnit {
+  key: string
+  chiefId: string
+  chiefName: string
+  target: string
+  division: string
+  orderLabel: string
 }
 
 interface PatrolIssue {
@@ -174,20 +189,11 @@ interface SelectedDetail {
   attachments?: IssueAttachment[]
 }
 
-interface IssueForm {
-  name: string
-  category: ProblemCategory
-  target: string
-  reporter: string
-  foundAt: string
-  severity: PatrolIssue['severity']
-  description: string
-}
-
 interface PlanDraft {
   id: string
   name: string
   type: PlanTaskType
+  chiefLevel?: ChiefLevel
   chiefIds: string[]
   startDate: string
   endDate: string
@@ -201,19 +207,12 @@ interface PlanDraft {
 interface PlanForm {
   name: string
   type: PlanTaskType
+  chiefLevel: ChiefLevel
   chiefIds: string[]
   startDate: string
   endDate: string
   frequency: PatrolFrequency
   description: string
-}
-
-interface AdminDivisionOption {
-  id: string
-  name: string
-  path: string[]
-  level: ChiefEntry['level']
-  depth: number
 }
 
 interface PatrolCompletionRecord {
@@ -238,7 +237,7 @@ interface CompletionStatRow {
   quarters: CompletionQuarterStat[]
 }
 
-const planTaskTypes: PlanTaskType[] = ['日常检查', '定期检查', '专项检查']
+const planTaskTypes: PlanTaskType[] = ['日常检查', '临时检查']
 const patrolFrequencies: PatrolFrequency[] = [
   '每天',
   '每周',
@@ -258,33 +257,70 @@ const chiefLevelRank: Record<ChiefEntry['level'], number> = {
   连级: 4,
 }
 
-const adminDivisionOptions: AdminDivisionOption[] = (() => {
-  const options = new Map<string, AdminDivisionOption>()
-  chiefEntries.forEach((chief) => {
-    const path = chief.region.split(' / ').map((item) => item.trim())
-    path.forEach((name, index) => {
-      const currentPath = path.slice(0, index + 1)
-      const id = currentPath.join('/')
-      if (options.has(id)) return
-      const level: ChiefEntry['level'] =
-        currentPath[0] === '兵团直属'
-          ? '兵团级'
-          : index === 0
-            ? '师级'
-            : index === 1
-              ? '团级'
-              : '连级'
-      options.set(id, {
-        id,
-        name,
-        path: currentPath,
-        level,
-        depth: index,
-      })
-    })
+const resolveChiefWaterUnits = (chief: ChiefEntry): PlanWorkUnit[] => {
+  const waterUnits = chief.managedWaterIds.flatMap((waterId) => {
+    const water =
+      riverEntries.find((entry) => entry.id === waterId) ??
+      lakeEntries.find((entry) => entry.id === waterId)
+    if (!water) return []
+    const sectionName =
+      water.sectionName ?? (water.type === '河流' ? '重点河段' : '主体湖区')
+    return [{
+      key: `water:${water.id}`,
+      chiefId: chief.id,
+      chiefName: chief.name,
+      target: `${water.name} / ${sectionName}`,
+      division: water.division,
+      orderLabel: water.name,
+    }]
   })
-  return Array.from(options.values())
-})()
+
+  if (waterUnits.length) return waterUnits
+  return [{
+    key: `chief:${chief.id}`,
+    chiefId: chief.id,
+    chiefName: chief.name,
+    target: chief.managedSections,
+    division: chief.region,
+    orderLabel: chief.managedSections.split('、')[0] || chief.name,
+  }]
+}
+
+const resolvePlanChiefs = (
+  plan: Pick<PlanDraft, 'type' | 'chiefLevel' | 'chiefIds'>,
+): ChiefEntry[] => {
+  const manualChiefs = plan.chiefIds
+    .map((chiefId) => chiefEntries.find((entry) => entry.id === chiefId))
+    .filter((chief): chief is ChiefEntry => Boolean(chief))
+
+  if (plan.type !== '日常检查') return manualChiefs
+  const level = plan.chiefLevel ?? manualChiefs[0]?.level
+  return level ? chiefEntries.filter((chief) => chief.level === level) : []
+}
+
+const resolvePlanWorkUnits = (
+  plan: Pick<PlanDraft, 'type' | 'chiefLevel' | 'chiefIds'>,
+): PlanWorkUnit[] => {
+  const chiefs = resolvePlanChiefs(plan)
+  if (plan.type === '日常检查') {
+    const units = new Map<string, PlanWorkUnit>()
+    chiefs.flatMap(resolveChiefWaterUnits).forEach((unit) => {
+      if (!units.has(unit.key)) units.set(unit.key, unit)
+    })
+    return Array.from(units.values())
+  }
+
+  return chiefs.map((chief) => ({
+    key: `chief:${chief.id}`,
+    chiefId: chief.id,
+    chiefName: chief.name,
+    target: chief.managedSections,
+    division: chief.region,
+    orderLabel: chief.name,
+  }))
+}
+
+const chiefRegions = Array.from(new Set(chiefEntries.map((chief) => chief.region)))
 const issueCategories: ProblemCategory[] = ['乱占', '乱采', '乱堆', '乱建', '其他']
 const audioWaveform = [8, 15, 11, 20, 14, 24, 17, 10, 22, 13, 18, 9, 16, 23, 12, 19]
 const issueAttachments: IssueAttachment[] = [
@@ -378,18 +414,18 @@ const resolvePlanStatus = (
 const buildPlanWorkOrders = (
   planId: string,
   draft: PlanDraft,
-  chiefs: ChiefEntry[],
   statusMode: 'scheduled' | 'pending' = 'scheduled',
 ) => {
   const scheduleDates = generateScheduleDates(draft.startDate, draft.endDate, draft.frequency)
+  const workUnits = resolvePlanWorkUnits(draft)
   return scheduleDates.flatMap((scheduledDate, dateIndex) =>
-    chiefs.map((chief, chiefIndex) => ({
-      id: `XH-${planId.replace('JH-', '')}-${scheduledDate.replaceAll('-', '')}-${String(chiefIndex + 1).padStart(2, '0')}`,
+    workUnits.map((unit, unitIndex) => ({
+      id: `XH-${planId.replace('JH-', '')}-${scheduledDate.replaceAll('-', '')}-${String(unitIndex + 1).padStart(2, '0')}`,
       planId,
-      name: `${draft.name}（${chief.name}·第 ${dateIndex + 1} 次）`,
+      name: `${draft.name}（${unit.orderLabel}·第 ${dateIndex + 1} 次）`,
       type: draft.type,
-      chiefName: chief.name,
-      target: chief.managedSections,
+      chiefName: unit.chiefName,
+      target: unit.target,
       scheduledDate,
       status:
         statusMode === 'pending'
@@ -403,24 +439,26 @@ const createPlanFromDraft = (
   draft: PlanDraft,
   statusMode: 'scheduled' | 'pending' = 'scheduled',
 ): PatrolPlan => {
-  const selectedChiefs = draft.chiefIds
-    .map((chiefId) => chiefEntries.find((entry) => entry.id === chiefId))
-    .filter((chief): chief is ChiefEntry => Boolean(chief))
-  const chiefs = selectedChiefs.length ? selectedChiefs : [chiefEntries[0]]
-  const target = Array.from(new Set(chiefs.map((chief) => chief.managedSections))).join('、')
-  const owner = Array.from(new Set(chiefs.map((chief) => chief.region))).join('、')
+  const chiefs = resolvePlanChiefs(draft)
+  const workUnits = resolvePlanWorkUnits(draft)
+  const target = Array.from(new Set(workUnits.map((unit) => unit.target))).join('、')
+  const owner = Array.from(new Set(workUnits.map((unit) => unit.division))).join('、')
   const workOrders =
     draft.status === '草稿'
       ? []
-      : buildPlanWorkOrders(draft.id, draft, chiefs, statusMode)
+      : buildPlanWorkOrders(draft.id, draft, statusMode)
   return {
     id: draft.id,
     name: draft.name,
     target,
     owner,
     type: draft.type,
+    chiefLevel: draft.chiefLevel,
     chiefIds: chiefs.map((chief) => chief.id),
-    chiefName: chiefs.map((chief) => chief.name).join('、'),
+    chiefName:
+      draft.type === '日常检查' && draft.chiefLevel
+        ? `${draft.chiefLevel}自动匹配`
+        : chiefs.map((chief) => chief.name).join('、'),
     startDate: draft.startDate,
     endDate: draft.endDate,
     frequency: draft.frequency,
@@ -447,30 +485,23 @@ const planCreatorOpen = ref(false)
 const editingPlanId = ref<string | null>(null)
 const planFormError = ref('')
 const chiefSelectorOpen = ref(false)
-const selectedChiefDivisionId = ref('')
+const chiefDivisionFilter = ref<AdministrativeDivision>({
+  corps: BINGTUAN_CORPS,
+  ...emptyAdministrativeDivisionFilter(),
+})
+const chiefSearchText = ref('')
+const chiefLevelFilter = ref<ChiefLevel | '全部级别'>('全部级别')
 const chiefDraftIds = ref<string[]>([])
 const deletingPlan = ref<PatrolPlan | null>(null)
 const workOrderPlan = ref<PatrolPlan | null>(null)
 const workOrderStatusFilter = ref<WorkOrderFilter>('全部')
-const issueEditorOpen = ref(false)
-const editingIssueId = ref('')
-const issueEditorError = ref('')
 const toastText = ref('')
 let toastTimer: number | undefined
-
-const issueForm = reactive<IssueForm>({
-  name: '',
-  category: '其他',
-  target: '',
-  reporter: '',
-  foundAt: '',
-  severity: '一般',
-  description: '',
-})
 
 const createPlanForm = (): PlanForm => ({
   name: '',
   type: '日常检查',
+  chiefLevel: '兵团级',
   chiefIds: chiefEntries[0] ? [chiefEntries[0].id] : [],
   startDate: '2026-12-10',
   endDate: '2026-12-31',
@@ -533,10 +564,10 @@ const metricsByModule: Record<PatrolModule, MetricCard[]> = {
     { label: '河湖覆盖率', value: '76', unit: '%', note: '重点河湖 38 个', tone: 'teal', icon: 'issue' },
   ],
   issues: [
-    { label: '问题总数', value: '18', unit: '项', note: '本月累计', tone: 'teal', icon: 'issue' },
-    { label: '待确认', value: '3', unit: '项', note: '待属地核实', tone: 'red', icon: 'task' },
-    { label: '确认是问题', value: '5', unit: '项', note: '已纳入问题台账', tone: 'amber', icon: 'chart' },
-    { label: '确认不是问题', value: '10', unit: '项', note: '核实后排除', tone: 'green', icon: 'check' },
+    { label: '已完成', value: '5', unit: '项', note: '已处置并复核办结', tone: 'green', icon: 'check' },
+    { label: '处置中', value: '7', unit: '项', note: '正在整改处置', tone: 'amber', icon: 'chart' },
+    { label: '待河湖长复核', value: '3', unit: '项', note: '等待河湖长确认', tone: 'red', icon: 'task' },
+    { label: '非问题办结', value: '3', unit: '项', note: '核实后排除', tone: 'teal', icon: 'issue' },
   ],
 }
 
@@ -820,27 +851,41 @@ const statsPatrolWorkOrders: PatrolStatsWorkOrder[] = [
   },
 ]
 
-type StatsRangePreset = 'today' | '7d' | '15d' | '1m' | '3m' | 'custom'
+type StatsRangePreset = 'week' | 'month' | 'quarter' | 'half-year' | 'year' | 'custom'
 
 const statsRangePresets: { key: StatsRangePreset; label: string }[] = [
-  { key: 'today', label: '今日' },
-  { key: '7d', label: '近7天' },
-  { key: '15d', label: '近15天' },
-  { key: '1m', label: '近一个月' },
-  { key: '3m', label: '近三个月' },
+  { key: 'week', label: '本周' },
+  { key: 'month', label: '本月' },
+  { key: 'quarter', label: '本季度' },
+  { key: 'half-year', label: '半年' },
+  { key: 'year', label: '本年度' },
 ]
 
-const statsRangePreset = ref<StatsRangePreset>('today')
-const statsStartDate = ref(formatDateValue(new Date()))
+const resolveStatsPresetStart = (preset: StatsRangePreset, end: Date) => {
+  const start = new Date(end)
+  start.setHours(0, 0, 0, 0)
+  if (preset === 'week') {
+    const mondayOffset = (start.getDay() + 6) % 7
+    start.setDate(start.getDate() - mondayOffset)
+  }
+  if (preset === 'month') start.setDate(1)
+  if (preset === 'quarter') {
+    start.setMonth(Math.floor(start.getMonth() / 3) * 3, 1)
+  }
+  if (preset === 'half-year') {
+    start.setMonth(start.getMonth() < 6 ? 0 : 6, 1)
+  }
+  if (preset === 'year') start.setMonth(0, 1)
+  return start
+}
+
+const statsRangePreset = ref<StatsRangePreset>('week')
+const statsStartDate = ref(formatDateValue(resolveStatsPresetStart('week', new Date())))
 const statsEndDate = ref(formatDateValue(new Date()))
 
 const applyStatsRangePreset = (preset: StatsRangePreset) => {
   const end = new Date()
-  const start = new Date(end)
-  if (preset === '7d') start.setDate(end.getDate() - 6)
-  if (preset === '15d') start.setDate(end.getDate() - 14)
-  if (preset === '1m') start.setTime(addMonthsClamped(end, -1).getTime())
-  if (preset === '3m') start.setTime(addMonthsClamped(end, -3).getTime())
+  const start = resolveStatsPresetStart(preset, end)
   statsRangePreset.value = preset
   statsStartDate.value = formatDateValue(start)
   statsEndDate.value = formatDateValue(end)
@@ -875,50 +920,6 @@ const conductedStatsWorkOrders = computed(() =>
     (order) => order.status === '执行中' || order.status === '已完成',
   ),
 )
-
-const patrolSituationMetrics = computed<PatrolSituationMetric[]>(() => [
-  {
-    label: '日常工单次数',
-    value: String(
-      filteredStatsWorkOrders.value.filter((order) => order.patrolMethod === '日常工单')
-        .length,
-    ),
-    unit: '次',
-    note: '按开始巡河时间筛选工单',
-    tone: 'blue',
-    icon: 'task',
-  },
-  {
-    label: '自主巡河（湖）次数',
-    value: String(
-      filteredStatsWorkOrders.value.filter(
-        (order) => order.patrolMethod === '自主巡河(湖)',
-      ).length,
-    ),
-    unit: '次',
-    note: '自主巡河工单按开始时间统计',
-    tone: 'orange',
-    icon: 'chart',
-  },
-  {
-    label: '已开展巡河（湖）数量',
-    value: String(conductedStatsWorkOrders.value.length),
-    unit: '次',
-    note: '执行中、已完成工单',
-    tone: 'violet',
-    icon: 'check',
-  },
-  {
-    label: '参与巡河（湖）人员',
-    value: String(
-      new Set(conductedStatsWorkOrders.value.map((order) => order.executor)).size,
-    ),
-    unit: '人',
-    note: '参与人员按去重统计',
-    tone: 'rose',
-    icon: 'user',
-  },
-])
 
 const regionPatrolPalette = [
   '#22b8cf',
@@ -1041,29 +1042,6 @@ const closeRegionDetail = () => {
   regionDetail.value = null
 }
 
-const patrolPersonRanking = computed<PatrolPersonRank[]>(() => {
-  const people = new Map<string, PatrolPersonRank>()
-  conductedStatsWorkOrders.value.forEach((order) => {
-    const current = people.get(order.executor)
-    if (current) {
-      current.value += 1
-      return
-    }
-    const division = order.division.split(' / ').slice(0, 2).join(' / ')
-    people.set(order.executor, {
-      name: order.executor,
-      division,
-      value: 1,
-    })
-  })
-  return Array.from(people.values())
-    .sort((left, right) => right.value - left.value)
-    .slice(0, 10)
-})
-const patrolPersonRankingMax = computed(() =>
-  Math.max(...patrolPersonRanking.value.map((person) => person.value), 1),
-)
-
 const issueCategoryColors: Record<ProblemCategory, string> = {
   乱占: '#ff6b6b',
   乱采: '#51cf66',
@@ -1072,25 +1050,24 @@ const issueCategoryColors: Record<ProblemCategory, string> = {
   其他: '#9775fa',
 }
 const issueCategoryStats = computed<IssueCategoryStat[]>(() =>
-  issueCategories.map((label) => ({
-    label,
-    value: issues.value.filter((issue) => issue.category === label).length,
-    color: issueCategoryColors[label],
-  })),
+  issueCategories.map((label) => {
+    const categoryIssues = issues.value.filter((issue) => issue.category === label)
+    const handled = categoryIssues.filter(
+      (issue) => issue.status === '已完成' || issue.status === '非问题办结',
+    ).length
+    return {
+      label,
+      total: categoryIssues.length,
+      handled,
+      pending: categoryIssues.length - handled,
+      handledPercent: categoryIssues.length
+        ? (handled / categoryIssues.length) * 100
+        : 0,
+      color: issueCategoryColors[label],
+    }
+  }),
 )
 const issueCategoryTotal = computed(() => issues.value.length)
-const issueCategoryMax = computed(() =>
-  Math.max(...issueCategoryStats.value.map((category) => category.value), 1),
-)
-const issueConfirmedTotal = computed(
-  () => issues.value.filter((issue) => issue.status === '确认是问题').length,
-)
-const issuePendingTotal = computed(
-  () => issues.value.filter((issue) => issue.status === '待确认').length,
-)
-const issueExcludedTotal = computed(
-  () => issues.value.filter((issue) => issue.status === '确认不是问题').length,
-)
 
 const completionPersonSeeds = [
   { name: '陈志远', division: '兵团直属', target: '玛纳斯河' },
@@ -1163,7 +1140,7 @@ const initialPlanDrafts: PlanDraft[] = [
   {
     id: 'JH-2026-012',
     name: '玛纳斯河冬季岸线巡查',
-    type: '专项检查',
+    type: '临时检查',
     chiefIds: ['chief-001'],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
@@ -1176,7 +1153,7 @@ const initialPlanDrafts: PlanDraft[] = [
   {
     id: 'JH-2026-011',
     name: '博斯腾湖入湖口生态巡查',
-    type: '定期检查',
+    type: '临时检查',
     chiefIds: ['chief-003'],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
@@ -1190,7 +1167,8 @@ const initialPlanDrafts: PlanDraft[] = [
     id: 'JH-2026-010',
     name: '塔里木河阿拉尔段日常巡河',
     type: '日常检查',
-    chiefIds: ['chief-002'],
+    chiefLevel: '师级',
+    chiefIds: [],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
     frequency: '每周',
@@ -1202,7 +1180,7 @@ const initialPlanDrafts: PlanDraft[] = [
   {
     id: 'JH-2026-009',
     name: '孔雀河岸线环境专项巡查',
-    type: '专项检查',
+    type: '临时检查',
     chiefIds: ['chief-003'],
     startDate: '2026-12-05',
     endDate: '2026-12-25',
@@ -1215,7 +1193,7 @@ const initialPlanDrafts: PlanDraft[] = [
   {
     id: 'JH-2026-008',
     name: '艾比湖东岸冰情巡查',
-    type: '定期检查',
+    type: '临时检查',
     chiefIds: ['chief-004'],
     startDate: '2026-12-01',
     endDate: '2027-02-28',
@@ -1229,7 +1207,8 @@ const initialPlanDrafts: PlanDraft[] = [
     id: 'JH-2026-007',
     name: '金沟河支渠闸口巡查',
     type: '日常检查',
-    chiefIds: ['chief-005'],
+    chiefLevel: '团级',
+    chiefIds: [],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
     frequency: '每半个月',
@@ -1243,6 +1222,93 @@ const initialPlanDrafts: PlanDraft[] = [
 const plans = ref<PatrolPlan[]>(
   initialPlanDrafts.map((draft) => createPlanFromDraft(draft)),
 )
+
+const statsPlanWorkOrders = computed(() => {
+  const start = parseDate(statsStartDate.value)
+  const end = parseDate(statsEndDate.value)
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  ) {
+    return []
+  }
+  const endExclusive = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1)
+  return plans.value.flatMap((plan) =>
+    plan.workOrders.filter((workOrder) => {
+      const scheduledDate = parseDate(workOrder.scheduledDate)
+      return (
+        !Number.isNaN(scheduledDate.getTime()) &&
+        scheduledDate >= start &&
+        scheduledDate < endExclusive
+      )
+    }),
+  )
+})
+
+const completedStatsPlanWorkOrders = computed(() =>
+  statsPlanWorkOrders.value.filter((workOrder) => workOrder.status === '已执行'),
+)
+
+const completedStatsDistance = computed(() =>
+  filteredStatsWorkOrders.value
+    .filter((order) => order.status === '已完成')
+    .reduce((total, order) => total + order.distance, 0),
+)
+
+const patrolSituationMetrics = computed<PatrolSituationMetric[]>(() => {
+  const completionRate = statsPlanWorkOrders.value.length
+    ? (completedStatsPlanWorkOrders.value.length / statsPlanWorkOrders.value.length) * 100
+    : 0
+  return [
+    {
+      label: '计划数',
+      value: String(
+        new Set(statsPlanWorkOrders.value.map((workOrder) => workOrder.planId)).size,
+      ),
+      unit: '项',
+      note: '统计周期内执行计划',
+      tone: 'blue',
+      icon: 'calendar',
+    },
+    {
+      label: '待巡河次任务',
+      value: String(
+        statsPlanWorkOrders.value.filter(
+          (workOrder) => workOrder.status === '待执行',
+        ).length,
+      ),
+      unit: '个',
+      note: '已排期待执行任务',
+      tone: 'green',
+      icon: 'task',
+    },
+    {
+      label: '已巡河任务',
+      value: String(completedStatsPlanWorkOrders.value.length),
+      unit: '个',
+      note: '已完成计划任务',
+      tone: 'orange',
+      icon: 'check',
+    },
+    {
+      label: '已巡河公里数',
+      value: completedStatsDistance.value.toFixed(1),
+      unit: 'km',
+      note: '已完成工单累计里程',
+      tone: 'violet',
+      icon: 'map',
+    },
+    {
+      label: '计划完成率',
+      value: completionRate.toFixed(1),
+      unit: '%',
+      note: '已完成 / 计划任务',
+      tone: 'rose',
+      icon: 'chart',
+    },
+  ]
+})
 
 const planMetrics = computed<MetricCard[]>(() => {
   const workOrders = plans.value.flatMap((plan) => plan.workOrders)
@@ -1340,7 +1406,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '陈志远',
     foundAt: '2026-12-09 10:20',
     severity: '一般',
-    status: '确认是问题',
+    status: '已完成',
     description: '重点岸段发现一处岸坡生活垃圾，经属地核实属于河道管理范围内乱堆问题。',
     attachments: issueAttachments,
   },
@@ -1354,7 +1420,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '李建军',
     foundAt: '2026-12-08 16:35',
     severity: '一般',
-    status: '待确认',
+    status: '待河湖长复核',
     description: '巡查发现河道管理范围内有采砂设备和作业痕迹，待属地核查采砂许可及作业范围。',
   },
   {
@@ -1367,7 +1433,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '王海涛',
     foundAt: '2026-12-08 11:12',
     severity: '较重',
-    status: '确认是问题',
+    status: '处置中',
     description: '入湖口局部水域设置围网圈占水面，经核实未取得相关审批手续。',
   },
   {
@@ -1380,7 +1446,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '李建军',
     foundAt: '2026-12-07 15:48',
     severity: '较重',
-    status: '确认不是问题',
+    status: '非问题办结',
     description: '现场核查为已备案的临时看护设施，位于河道管理范围外，不属于乱建问题。',
   },
   {
@@ -1393,8 +1459,8 @@ const issues = ref<PatrolIssue[]>([
     reporter: '赵刚',
     foundAt: '2026-12-06 09:26',
     severity: '紧急',
-    status: '待提交',
-    description: '闸口侧墙存在渗水痕迹，尚需判断是否为结构性渗漏，待管理单位现场复核。',
+    status: '处置中',
+    description: '闸口侧墙存在渗水痕迹，管理单位已组织现场处置。',
   },
 ])
 
@@ -1433,23 +1499,40 @@ const selectedPlanChiefs = computed(() =>
     .map((chiefId) => chiefEntries.find((chief) => chief.id === chiefId))
     .filter((chief): chief is ChiefEntry => Boolean(chief)),
 )
-
-const selectedChiefDivision = computed(
-  () =>
-    adminDivisionOptions.find((option) => option.id === selectedChiefDivisionId.value) ??
-    adminDivisionOptions[0],
-)
+const isDailyPlan = computed(() => planForm.value.type === '日常检查')
+const dailyMatchedChiefs = computed(() => resolvePlanChiefs(planForm.value))
+const previewPlanUnits = computed(() => resolvePlanWorkUnits(planForm.value))
 
 const availablePlanChiefs = computed(() => {
-  const division = selectedChiefDivision.value
-  if (!division) return chiefEntries
+  const division = chiefDivisionFilter.value
+  const keyword = chiefSearchText.value.trim().toLowerCase()
+  const selectedLevel: ChiefEntry['level'] =
+    !division.division || division.division === '兵团直属'
+      ? '兵团级'
+      : !division.regiment
+        ? '师级'
+        : !division.company
+          ? '团级'
+          : '连级'
+
   return chiefEntries.filter((chief) => {
-    const chiefPath = chief.region.split(' / ').map((item) => item.trim())
+    const chiefDivision = parseAdministrativeDivision(chief.region)
     const matchesDivision =
-      division.path[0] === '兵团直属'
-        ? chief.region === '兵团直属'
-        : division.path.every((segment, index) => chiefPath[index] === segment)
-    return matchesDivision && chiefLevelRank[chief.level] >= chiefLevelRank[division.level]
+      !division.division ||
+      (division.division === '兵团直属'
+        ? chiefDivision.division === '兵团直属'
+        : chiefDivision.division === division.division &&
+          (!division.regiment || chiefDivision.regiment === division.regiment) &&
+          (!division.company || chiefDivision.company === division.company))
+    const matchesLevel =
+      chiefLevelFilter.value === '全部级别' || chief.level === chiefLevelFilter.value
+    const matchesKeyword = !keyword || chief.name.toLowerCase().includes(keyword)
+    return (
+      matchesDivision &&
+      matchesLevel &&
+      matchesKeyword &&
+      chiefLevelRank[chief.level] >= chiefLevelRank[selectedLevel]
+    )
   })
 })
 
@@ -1498,7 +1581,7 @@ const previewEditableScheduleDates = computed(() => {
 })
 
 const previewGeneratedWorkOrderCount = computed(
-  () => previewEditableScheduleDates.value.length * selectedPlanChiefs.value.length,
+  () => previewEditableScheduleDates.value.length * previewPlanUnits.value.length,
 )
 
 const previewWorkOrderCount = computed(
@@ -1563,10 +1646,12 @@ const openPlanCreator = () => {
 
 const openPlanEditor = (plan: PatrolPlan) => {
   if (plan.createdBy !== currentUserName) return
+  const firstPlanChief = chiefEntries.find((chief) => chief.id === plan.chiefIds[0])
   editingPlanId.value = plan.id
   planForm.value = {
     name: plan.name,
     type: plan.type,
+    chiefLevel: plan.chiefLevel ?? firstPlanChief?.level ?? '兵团级',
     chiefIds: [...plan.chiefIds],
     startDate: plan.startDate,
     endDate: plan.endDate,
@@ -1587,11 +1672,11 @@ const closePlanCreator = () => {
 const openChiefSelector = () => {
   chiefDraftIds.value = [...planForm.value.chiefIds]
   const firstChief = chiefEntries.find((chief) => chief.id === planForm.value.chiefIds[0])
-  const firstDivision = firstChief?.region.split(' / ')[0] ?? adminDivisionOptions[0]?.id ?? ''
-  selectedChiefDivisionId.value =
-    adminDivisionOptions.find((option) => option.id === firstDivision)?.id ??
-    adminDivisionOptions[0]?.id ??
-    ''
+  chiefDivisionFilter.value = parseAdministrativeDivision(
+    firstChief?.region ?? chiefEntries[0]?.region ?? '',
+  )
+  chiefSearchText.value = ''
+  chiefLevelFilter.value = '全部级别'
   chiefSelectorOpen.value = true
 }
 
@@ -1631,12 +1716,20 @@ const submitPlan = () => {
     planFormError.value = '请填写巡河任务名称'
     return
   }
-  if (!planForm.value.chiefIds.length) {
+  if (isDailyPlan.value && !dailyMatchedChiefs.value.length) {
+    planFormError.value = '当前河湖长级别未匹配到责任河湖长'
+    return
+  }
+  if (isDailyPlan.value && !previewPlanUnits.value.length) {
+    planFormError.value = '当前河湖长级别未查询到关联河湖'
+    return
+  }
+  if (!isDailyPlan.value && !planForm.value.chiefIds.length) {
     planFormError.value = '请至少选择一名河湖长'
     return
   }
   if (!planForm.value.startDate || !planForm.value.endDate) {
-    planFormError.value = '请选择巡河（湖）日期范围'
+    planFormError.value = '请选择计划周期'
     return
   }
   if (parseDate(planForm.value.startDate) > parseDate(planForm.value.endDate)) {
@@ -1651,11 +1744,15 @@ const submitPlan = () => {
   const existingPlan = editingPlanId.value
     ? plans.value.find((plan) => plan.id === editingPlanId.value)
     : undefined
+  const effectiveChiefIds = isDailyPlan.value
+    ? dailyMatchedChiefs.value.map((chief) => chief.id)
+    : planForm.value.chiefIds
   const draft: PlanDraft = {
     id: existingPlan?.id ?? nextPlanId.value,
     name,
     type: planForm.value.type,
-    chiefIds: [...planForm.value.chiefIds],
+    chiefLevel: isDailyPlan.value ? planForm.value.chiefLevel : undefined,
+    chiefIds: [...effectiveChiefIds],
     startDate: planForm.value.startDate,
     endDate: planForm.value.endDate,
     frequency: planForm.value.frequency,
@@ -1880,15 +1977,15 @@ const resetCompletionFilters = () => {
 
 const statusTone = (status: string) => {
   if (
-    ['已完成', '已执行', '已办结', '生效中', '已闭环', '确认不是问题'].includes(
+    ['已完成', '已执行', '已办结', '生效中', '已闭环', '非问题办结'].includes(
       status,
     )
   ) {
     return 'good'
   }
-  if (['待提交', '待执行', '待确认', '草稿'].includes(status)) return 'warn'
-  if (['已逾期', '逾期办结', '紧急', '确认是问题'].includes(status)) return 'danger'
-  if (['执行中', '较重'].includes(status)) return 'active'
+  if (['待执行', '待河湖长复核', '草稿'].includes(status)) return 'warn'
+  if (['已逾期', '逾期办结', '紧急'].includes(status)) return 'danger'
+  if (['执行中', '处置中', '较重'].includes(status)) return 'active'
   return 'neutral'
 }
 
@@ -1923,55 +2020,14 @@ const openIssue = (issue: PatrolIssue) => {
   }
 }
 
-const openIssueEditor = (issue: PatrolIssue) => {
-  if (issue.status !== '待提交') return
-  editingIssueId.value = issue.id
-  issueForm.name = issue.name
-  issueForm.category = issue.category
-  issueForm.target = issue.target
-  issueForm.reporter = issue.reporter
-  issueForm.foundAt = issue.foundAt
-  issueForm.severity = issue.severity
-  issueForm.description = issue.description
-  issueEditorError.value = ''
-  issueEditorOpen.value = true
-}
-
-const closeIssueEditor = () => {
-  issueEditorOpen.value = false
-  editingIssueId.value = ''
-  issueEditorError.value = ''
-}
-
-const saveIssueEditor = () => {
-  const issue = issues.value.find((item) => item.id === editingIssueId.value)
-  if (!issue) return
-  if (!issueForm.name.trim() || !issueForm.target.trim() || !issueForm.reporter.trim()) {
-    issueEditorError.value = '请完整填写问题名称、所在河湖和上报人员'
-    return
-  }
-  if (!issueForm.foundAt.trim()) {
-    issueEditorError.value = '请填写发现时间'
-    return
-  }
-  issue.name = issueForm.name.trim()
-  issue.category = issueForm.category
-  issue.target = issueForm.target.trim()
-  issue.reporter = issueForm.reporter.trim()
-  issue.foundAt = issueForm.foundAt.trim()
-  issue.severity = issueForm.severity
-  issue.description = issueForm.description.trim()
-  closeIssueEditor()
-  showToast(`问题“${issue.name}”已保存`)
-}
-
 const updateIssueStatus = (status: IssueStatus) => {
   if (!selectedDetail.value) return
   const issue = issues.value.find((item) => item.id === selectedDetail.value?.issueId)
   if (!issue) return
+  if (selectedDetail.value.status !== '待河湖长复核') return
   issue.status = status
   selectedDetail.value.status = status
-  showToast(`${issue.name}已${status}`)
+  showToast(`${issue.name}状态已更新为“${status}”`)
 }
 
 const showToast = (message: string) => {
@@ -2074,10 +2130,11 @@ onBeforeUnmount(() => {
               <span>{{ item.note }}</span>
             </span>
             <span class="situation-watermark" aria-hidden="true">
-              <TaskIcon v-if="item.icon === 'task'" />
-              <ChartBarIcon v-else-if="item.icon === 'chart'" />
+              <CalendarIcon v-if="item.icon === 'calendar'" />
+              <TaskIcon v-else-if="item.icon === 'task'" />
               <CheckCircleIcon v-else-if="item.icon === 'check'" />
-              <UserIcon v-else />
+              <MapIcon v-else-if="item.icon === 'map'" />
+              <ChartBarIcon v-else />
             </span>
           </article>
         </div>
@@ -2183,15 +2240,14 @@ onBeforeUnmount(() => {
               @click.self="closeRegionDetail"
             >
               <section class="region-detail-popover" role="dialog" aria-modal="true">
-                <header>
-                  <div>
-                    <small>行政区划巡河统计</small>
-                    <strong>{{ regionDetail.path.join(' / ') }}</strong>
-                  </div>
-                  <button type="button" aria-label="关闭行政区划浮窗" @click="closeRegionDetail">
-                    <CloseIcon />
-                  </button>
-                </header>
+                <button
+                  type="button"
+                  class="region-detail-close"
+                  aria-label="关闭行政区划浮窗"
+                  @click="closeRegionDetail"
+                >
+                  <CloseIcon />
+                </button>
                 <div class="region-detail-grid">
                   <div>
                     <span>巡河次数</span>
@@ -2215,36 +2271,6 @@ onBeforeUnmount(() => {
           </Teleport>
         </article>
 
-        <article class="ops-panel plan-summary-panel stats-metric-embed">
-          <header class="panel-head plan-summary-head">
-            <div>
-              <strong>计划情况</strong>
-            </div>
-          </header>
-          <div class="metric-grid combined-metric-card plan-metrics-grid">
-            <article
-              v-for="metric in metrics"
-              :key="metric.label"
-              class="metric-card"
-              :class="`tone-${metric.tone}`"
-            >
-              <span class="metric-icon">
-                <ChartBarIcon v-if="metric.icon === 'chart'" />
-                <CheckCircleIcon v-else-if="metric.icon === 'check'" />
-                <TaskIcon v-else-if="metric.icon === 'task'" />
-                <ErrorCircleIcon v-else />
-              </span>
-              <span class="metric-copy">
-                <small>{{ metric.label }}</small>
-                <strong>{{ metric.value }}<i>{{ metric.unit }}</i></strong>
-                <span class="metric-note">{{ metric.note }}</span>
-              </span>
-            </article>
-          </div>
-        </article>
-      </div>
-
-      <div class="ops-grid patrol-duo-grid">
         <article class="ops-panel issue-stats-panel">
           <header class="panel-head">
             <div>
@@ -2254,56 +2280,32 @@ onBeforeUnmount(() => {
           </header>
           <div class="issue-category-list">
             <div v-for="item in issueCategoryStats" :key="item.label" class="issue-category-row">
-              <div>
-                <span>{{ item.label }}</span>
-                <strong>{{ item.value }} 项</strong>
+              <div class="issue-category-row-head">
+                <span class="issue-category-name">
+                  <i :style="{ backgroundColor: item.color }"></i>
+                  {{ item.label }}
+                </span>
+                <strong class="issue-category-total">{{ item.total }} 项</strong>
               </div>
-              <div class="issue-category-track">
-                <span
-                  :style="{
-                    width: `${(item.value / issueCategoryMax) * 100}%`,
-                    backgroundColor: item.color,
-                  }"
-                ></span>
+              <div
+                class="issue-category-progress-line"
+                :aria-label="`${item.label}已处理${item.handled}项，未处理${item.pending}项，共${item.total}项`"
+              >
+                <div class="issue-category-progress">
+                  <span
+                    class="handled"
+                    :style="{ width: `${item.handledPercent}%` }"
+                  ></span>
+                </div>
+                <span class="issue-category-counts">
+                  已处理 <strong>{{ item.handled }}</strong>
+                  <em>/</em>
+                  未处理 <strong>{{ item.pending }}</strong>
+                </span>
               </div>
             </div>
           </div>
-          <footer class="issue-category-foot">
-            <span>确认问题 <strong>{{ issueConfirmedTotal }}</strong> 项</span>
-            <span>待属地核实 <strong>{{ issuePendingTotal }}</strong> 项</span>
-            <span>核实排除 <strong>{{ issueExcludedTotal }}</strong> 项</span>
-          </footer>
         </article>
-
-        <article class="ops-panel person-ranking-panel">
-        <header class="panel-head">
-          <div>
-            <strong>人员巡河（湖）次数 TOP10</strong>
-          </div>
-        </header>
-        <div class="person-rank-grid">
-          <div
-            v-for="(person, index) in patrolPersonRanking"
-            :key="person.name"
-            class="person-rank-item"
-          >
-            <span class="person-rank-index" :class="{ podium: index < 3 }">
-              {{ String(index + 1).padStart(2, '0') }}
-            </span>
-            <div class="person-rank-copy">
-              <strong>{{ person.name }}</strong>
-              <small>{{ person.division }}</small>
-            </div>
-            <span class="person-rank-bar">
-              <i :style="{ width: `${(person.value / patrolPersonRankingMax) * 100}%` }"></i>
-            </span>
-            <strong class="person-rank-count">{{ person.value }}<small>次</small></strong>
-          </div>
-          <div v-if="!patrolPersonRanking.length" class="person-rank-empty">
-            当前时间范围内暂无巡河人员数据
-          </div>
-        </div>
-      </article>
       </div>
     </template>
 
@@ -2453,7 +2455,7 @@ onBeforeUnmount(() => {
           </button>
           <label class="list-search">
             <SearchIcon />
-            <input v-model="searchText" type="search" placeholder="搜索计划名称、河湖长或任务类型" />
+            <input v-model="searchText" type="search" placeholder="搜索计划名称、下发范围或任务类型" />
           </label>
           <select v-model="statusFilter" aria-label="按计划状态筛选">
             <option>全部状态</option>
@@ -2474,13 +2476,13 @@ onBeforeUnmount(() => {
               <th>计划编号</th>
               <th>计划名称</th>
               <th>任务类型</th>
-              <th>河湖长</th>
-              <th>下发人</th>
-              <th>下发时间</th>
-              <th>巡查日期</th>
+              <th>下发范围</th>
+              <th>计划周期</th>
               <th>频率</th>
               <th>工单数量</th>
               <th>状态</th>
+              <th>下发人</th>
+              <th>下发时间</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -2504,12 +2506,14 @@ onBeforeUnmount(() => {
               </td>
               <td><span class="task-type-tag">{{ plan.type }}</span></td>
               <td>
-                <span class="table-stack">
-                  <strong>{{ plan.chiefName }}</strong>
-                </span>
+                <strong>
+                  {{
+                    plan.type === '日常检查'
+                      ? plan.chiefLevel ?? '按级别'
+                      : plan.chiefName
+                  }}
+                </strong>
               </td>
-              <td>{{ plan.createdBy }}</td>
-              <td>{{ plan.createdAt }}</td>
               <td>
                 <span class="plan-date-range">
                   <CalendarIcon />
@@ -2535,6 +2539,8 @@ onBeforeUnmount(() => {
                   {{ plan.status }}
                 </span>
               </td>
+              <td>{{ plan.createdBy }}</td>
+              <td>{{ plan.createdAt }}</td>
               <td>
                 <div v-if="canManagePlan(plan)" class="row-action-group">
                   <button type="button" class="row-action" @click="openPlanEditor(plan)">
@@ -2589,10 +2595,10 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="statusFilter" aria-label="按问题状态筛选">
             <option>全部状态</option>
-            <option>待提交</option>
-            <option>待确认</option>
-            <option>确认是问题</option>
-            <option>确认不是问题</option>
+            <option>已完成</option>
+            <option>处置中</option>
+            <option>待河湖长复核</option>
+            <option>非问题办结</option>
           </select>
           <button type="button" class="query-action" @click="applyFilters">查询</button>
           <button type="button" class="reset-action" @click="resetFilters">重置</button>
@@ -2625,11 +2631,7 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="table-link"
-                  @click="
-                    issue.status === '待提交'
-                      ? openIssueEditor(issue)
-                      : openIssue(issue)
-                  "
+                  @click="openIssue(issue)"
                 >
                   {{ issue.name }}
                 </button>
@@ -2644,23 +2646,20 @@ onBeforeUnmount(() => {
                 </span>
               </td>
               <td>
-                <button
-                  v-if="issue.status === '待提交'"
-                  type="button"
-                  class="row-action"
-                  @click="openIssueEditor(issue)"
-                >
-                  <Edit1Icon />
-                  编辑
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="row-action"
-                  @click="openIssue(issue)"
-                >
-                  查看
-                </button>
+                <div class="row-action-group issue-row-actions">
+                  <button type="button" class="row-action" @click="openIssue(issue)">
+                    查看
+                  </button>
+                  <button
+                    v-if="issue.status === '待河湖长复核'"
+                    type="button"
+                    class="row-action row-action-confirm"
+                    @click="openIssue(issue)"
+                  >
+                    <CheckCircleIcon />
+                    确认
+                  </button>
+                </div>
               </td>
             </tr>
             <tr v-if="!filteredIssues.length">
@@ -2670,7 +2669,7 @@ onBeforeUnmount(() => {
         </table>
       </div>
       <footer class="list-footer">
-        <span>确认流程：登记 / 待确认 / 确认结果 / 归档</span>
+        <span>状态流转：处置中 / 待河湖长复核 / 已完成或非问题办结</span>
         <TablePagination
           v-model:page="issuePage"
           :total="filteredIssues.length"
@@ -2717,34 +2716,58 @@ onBeforeUnmount(() => {
             </div>
           </fieldset>
 
-          <div class="plan-field full-field">
-            <span>选择河湖长 <b>*</b></span>
-            <button type="button" class="chief-select-trigger" @click="openChiefSelector">
-              <span v-if="!selectedPlanChiefs.length" class="chief-select-placeholder">
-                请选择河湖长
-              </span>
-              <span v-else class="chief-select-tags">
-                <span v-for="chief in selectedPlanChiefs" :key="chief.id" class="chief-select-tag">
-                  {{ chief.name }}
-                  <small>{{ chief.level }}</small>
-                </span>
-              </span>
-              <span class="chief-select-count">已选 {{ selectedPlanChiefs.length }} 人</span>
-            </button>
-          </div>
+          <template v-if="isDailyPlan">
+            <fieldset class="plan-field full-field daily-level-field">
+              <legend>河湖长级别 <b>*</b></legend>
+              <div class="choice-group">
+                <label
+                  v-for="level in chiefLevels"
+                  :key="level"
+                  class="choice-pill"
+                  :class="{ active: planForm.chiefLevel === level }"
+                >
+                  <input
+                    v-model="planForm.chiefLevel"
+                    type="radio"
+                    name="daily-chief-level"
+                    :value="level"
+                  />
+                  <span>{{ level }}</span>
+                </label>
+              </div>
+            </fieldset>
 
-          <div v-if="selectedPlanChiefs.length" class="chief-preview-list full-field">
-            <div v-for="chief in selectedPlanChiefs" :key="chief.id" class="chief-preview">
-              <span class="chief-avatar">{{ chief.name.slice(0, 1) }}</span>
-              <div>
-                <strong>{{ chief.name }} · {{ chief.level }}{{ chief.type }}</strong>
-                <small>{{ chief.managedSections }}</small>
+            <div class="daily-match-panel full-field">
+              <div class="daily-match-head">
+                <strong>{{ planForm.chiefLevel }}责任河湖匹配结果</strong>
+              </div>
+              <div class="daily-match-counts">
+                <span><UserIcon />河湖长 <strong>{{ dailyMatchedChiefs.length }}</strong> 人</span>
+                <span><LocationIcon />河湖 <strong>{{ previewPlanUnits.length }}</strong> 处</span>
               </div>
             </div>
-          </div>
+          </template>
+
+          <template v-else>
+            <div class="plan-field full-field">
+              <span>选择河湖长 <b>*</b></span>
+              <button type="button" class="chief-select-trigger" @click="openChiefSelector">
+                <span v-if="!selectedPlanChiefs.length" class="chief-select-placeholder">
+                  请选择河湖长
+                </span>
+                <span v-else class="chief-select-tags">
+                  <span v-for="chief in selectedPlanChiefs" :key="chief.id" class="chief-select-tag">
+                    {{ chief.name }}
+                    <small>{{ chief.level }}</small>
+                  </span>
+                </span>
+                <span class="chief-select-count">已选 {{ selectedPlanChiefs.length }} 人</span>
+              </button>
+            </div>
+          </template>
 
           <label class="plan-field full-field plan-date-range-field">
-            <span>巡河（湖）日期范围 <b>*</b></span>
+            <span>计划周期 <b>*</b></span>
             <div class="date-range-inputs">
               <input v-model="planForm.startDate" type="date" />
               <span>至</span>
@@ -2788,19 +2811,15 @@ onBeforeUnmount(() => {
                 {{ editingPlanHasExecutedWorkOrders ? '预计调整未来' : '预计自动生成' }}
                 {{ previewGeneratedWorkOrderCount }} 个工单
               </strong>
-              <span v-if="editingPlanHasExecutedWorkOrders">
+              <span v-if="!isDailyPlan && editingPlanHasExecutedWorkOrders">
                 保留已发生工单 {{ previewPreservedWorkOrders.length }} 个（已执行
                 {{ previewPreservedExecutedCount }} 个） · 保存后待执行
                 {{ previewPendingWorkOrderCount }} 个
               </span>
-              <span v-else>
+              <span v-else-if="!isDailyPlan">
                 保存后全部为待执行 · 共 {{ previewWorkOrderCount }} 个工单
               </span>
             </div>
-            <span class="generation-rule">
-              {{ planForm.startDate || '开始日期' }} 至 {{ planForm.endDate || '结束日期' }} /
-              {{ planForm.frequency }}
-            </span>
           </div>
 
           <p v-if="planFormError" class="plan-form-error">{{ planFormError }}</p>
@@ -2833,34 +2852,47 @@ onBeforeUnmount(() => {
         </header>
 
         <div class="chief-selector-body">
-          <aside class="division-selector">
-            <div class="division-selector-head">
-              <strong>行政区划</strong>
-              <small>{{ adminDivisionOptions.length }} 个节点</small>
-            </div>
-            <div class="division-tree">
-              <button
-                v-for="option in adminDivisionOptions"
-                :key="option.id"
-                type="button"
-                :class="{ active: selectedChiefDivisionId === option.id }"
-                :style="{ paddingLeft: `${12 + option.depth * 18}px` }"
-                @click="selectedChiefDivisionId = option.id"
-              >
-                <span>{{ option.name }}</span>
-                <small>{{ option.level }}</small>
-              </button>
-            </div>
-          </aside>
-
           <section class="chief-option-panel">
             <header>
               <div>
-                <strong>{{ selectedChiefDivision?.name }}</strong>
-                <small>本级及下级河湖长</small>
+                <strong>河湖长列表</strong>
+                <small>按行政区划、名称或级别筛选</small>
               </div>
               <span>可选 {{ availablePlanChiefs.length }} 人</span>
             </header>
+
+            <div class="chief-filter-bar">
+              <div class="chief-division-filter">
+                <span>行政区划</span>
+                <AdministrativeDivisionTreeSelect
+                  v-model="chiefDivisionFilter"
+                  :regions="chiefRegions"
+                  placeholder="全部行政区划"
+                  compact
+                />
+              </div>
+              <label class="chief-name-filter">
+                <span>名称</span>
+                <span class="chief-filter-input">
+                  <SearchIcon />
+                  <input
+                    v-model="chiefSearchText"
+                    type="search"
+                    placeholder="输入河湖长名称"
+                  />
+                </span>
+              </label>
+              <label class="chief-level-filter">
+                <span>级别</span>
+                <select v-model="chiefLevelFilter">
+                  <option>全部级别</option>
+                  <option v-for="level in chiefLevels" :key="level" :value="level">
+                    {{ level }}
+                  </option>
+                </select>
+              </label>
+            </div>
+
             <div class="chief-option-list">
               <label
                 v-for="chief in availablePlanChiefs"
@@ -2881,7 +2913,7 @@ onBeforeUnmount(() => {
                 <span class="chief-level-tag">{{ chief.level }}{{ chief.type }}</span>
               </label>
               <div v-if="!availablePlanChiefs.length" class="chief-option-empty">
-                当前行政区划暂无可选河湖长
+                当前筛选条件下暂无可选河湖长
               </div>
             </div>
           </section>
@@ -2943,19 +2975,12 @@ onBeforeUnmount(() => {
       >
         <header class="detail-head">
           <div>
-            <span>{{ workOrderPlan.id }}</span>
             <h2>{{ workOrderPlan.name }}</h2>
           </div>
           <button type="button" aria-label="关闭" @click="workOrderPlan = null">
             <CloseIcon />
           </button>
         </header>
-
-        <div class="work-order-summary">
-          <span><TaskIcon />{{ workOrderPlan.frequency }}</span>
-          <span>{{ workOrderPlan.startDate }} 至 {{ workOrderPlan.endDate }}</span>
-          <span>{{ workOrderPlan.chiefName }} / {{ workOrderPlan.target }}</span>
-        </div>
 
         <div class="work-order-toolbar">
           <div class="work-order-tabs">
@@ -2981,6 +3006,7 @@ onBeforeUnmount(() => {
                 <th>工单编号</th>
                 <th>工单名称</th>
                 <th>任务类型</th>
+                <th>巡河（湖）对象</th>
                 <th>河湖长</th>
                 <th>巡查日期</th>
                 <th>状态</th>
@@ -2998,6 +3024,7 @@ onBeforeUnmount(() => {
                 <td><span class="mono">{{ workOrder.id }}</span></td>
                 <td><strong class="table-primary">{{ workOrder.name }}</strong></td>
                 <td><span class="task-type-tag">{{ workOrder.type }}</span></td>
+                <td>{{ workOrder.target }}</td>
                 <td>{{ workOrder.chiefName }}</td>
                 <td>{{ workOrder.scheduledDate }}</td>
                 <td>
@@ -3007,14 +3034,13 @@ onBeforeUnmount(() => {
                 </td>
               </tr>
               <tr v-if="!visibleWorkOrders.length">
-                <td colspan="7" class="empty-cell">当前状态下暂无工单</td>
+                <td colspan="8" class="empty-cell">当前状态下暂无工单</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <footer class="detail-foot">
-          <span><CalendarIcon />工单按计划频率与日期范围自动生成</span>
+        <footer class="detail-foot work-order-detail-foot">
           <div class="work-order-foot-actions">
             <TablePagination
               v-model:page="workOrderPage"
@@ -3025,86 +3051,6 @@ onBeforeUnmount(() => {
             <button type="button" class="secondary-action" @click="workOrderPlan = null">关闭</button>
           </div>
         </footer>
-      </div>
-    </div>
-
-    <div v-if="issueEditorOpen" class="dialog-backdrop" @click.self="closeIssueEditor">
-      <div
-        class="detail-dialog plan-dialog issue-editor-dialog app-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="编辑巡河湖问题"
-      >
-        <header class="detail-head">
-          <div>
-            <span>待提交问题</span>
-            <h2>编辑问题</h2>
-          </div>
-          <button type="button" aria-label="关闭" @click="closeIssueEditor">
-            <CloseIcon />
-          </button>
-        </header>
-
-        <form class="plan-form issue-editor-form" @submit.prevent="saveIssueEditor">
-          <label class="plan-field full-field">
-            <span>问题名称 <b>*</b></span>
-            <input v-model="issueForm.name" type="text" placeholder="请输入问题名称" />
-          </label>
-
-          <label class="plan-field">
-            <span>问题类型</span>
-            <select v-model="issueForm.category">
-              <option v-for="category in issueCategories" :key="category">{{ category }}</option>
-            </select>
-          </label>
-
-          <label class="plan-field">
-            <span>严重程度</span>
-            <select v-model="issueForm.severity">
-              <option>一般</option>
-              <option>较重</option>
-              <option>紧急</option>
-            </select>
-          </label>
-
-          <label class="plan-field full-field">
-            <span>所在河湖 <b>*</b></span>
-            <input v-model="issueForm.target" type="text" placeholder="请输入所在河湖及河段" />
-          </label>
-
-          <label class="plan-field">
-            <span>上报人员 <b>*</b></span>
-            <input v-model="issueForm.reporter" type="text" placeholder="请输入上报人员" />
-          </label>
-
-          <label class="plan-field">
-            <span>发现时间 <b>*</b></span>
-            <input v-model="issueForm.foundAt" type="text" placeholder="YYYY-MM-DD HH:mm" />
-          </label>
-
-          <label class="plan-field full-field">
-            <span>问题描述</span>
-            <textarea
-              v-model="issueForm.description"
-              rows="4"
-              placeholder="请填写现场情况、问题位置和拟处置建议"
-            ></textarea>
-          </label>
-
-          <p v-if="issueEditorError" class="plan-form-error">
-            {{ issueEditorError }}
-          </p>
-
-          <footer class="plan-form-foot full-field">
-            <button type="button" class="secondary-action" @click="closeIssueEditor">
-              取消
-            </button>
-            <button type="submit" class="primary-action">
-              <CheckCircleIcon />
-              保存
-            </button>
-          </footer>
-        </form>
       </div>
     </div>
 
@@ -3244,24 +3190,22 @@ onBeforeUnmount(() => {
               关闭
             </button>
             <button
+              v-if="selectedDetail.status === '待河湖长复核'"
               type="button"
-              class="issue-confirm-action confirm-not-problem"
-              :class="{ active: selectedDetail.status === '确认不是问题' }"
-              :disabled="selectedDetail.status === '确认不是问题'"
-              @click="updateIssueStatus('确认不是问题')"
+              class="issue-confirm-action confirm-no-issue"
+              @click="updateIssueStatus('非问题办结')"
             >
               <CheckCircleIcon />
-              确认不是问题
+              非问题办结
             </button>
             <button
+              v-if="selectedDetail.status === '待河湖长复核'"
               type="button"
-              class="issue-confirm-action confirm-problem"
-              :class="{ active: selectedDetail.status === '确认是问题' }"
-              :disabled="selectedDetail.status === '确认是问题'"
-              @click="updateIssueStatus('确认是问题')"
+              class="issue-confirm-action confirm-complete"
+              @click="updateIssueStatus('已完成')"
             >
-              <ErrorCircleIcon />
-              确认是问题
+              <CheckCircleIcon />
+              确认完成
             </button>
           </div>
         </footer>
@@ -3644,7 +3588,7 @@ onBeforeUnmount(() => {
 
 .situation-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -3663,6 +3607,11 @@ onBeforeUnmount(() => {
 .situation-card.tone-blue {
   border-color: #dce9fa;
   background: linear-gradient(105deg, #f4f9ff 0%, #f8fbff 58%, #eef6ff 100%);
+}
+
+.situation-card.tone-green {
+  border-color: #dcefe5;
+  background: linear-gradient(105deg, #f5fcf8 0%, #f9fdfb 58%, #effaf4 100%);
 }
 
 .situation-card.tone-orange {
@@ -3700,6 +3649,12 @@ onBeforeUnmount(() => {
 .tone-blue .situation-copy > strong,
 .tone-blue .situation-copy > strong i {
   color: #2f6ed8;
+}
+
+.tone-green .situation-copy > small,
+.tone-green .situation-copy > strong,
+.tone-green .situation-copy > strong i {
+  color: #26855f;
 }
 
 .tone-orange .situation-copy > small,
@@ -3757,6 +3712,10 @@ onBeforeUnmount(() => {
 
 .tone-blue .situation-watermark {
   color: #5b9af3;
+}
+
+.tone-green .situation-watermark {
+  color: #55b889;
 }
 
 .tone-orange .situation-watermark {
@@ -3989,14 +3948,6 @@ onBeforeUnmount(() => {
   font-size: 8px;
 }
 
-.patrol-duo-grid {
-  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.6fr);
-}
-
-.patrol-duo-grid .person-ranking-panel {
-  margin-bottom: 0;
-}
-
 .stats-metric-embed {
   display: flex;
   min-width: 0;
@@ -4015,7 +3966,7 @@ onBeforeUnmount(() => {
 }
 
 .patrol-analysis-grid {
-  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.7fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(360px, 0.72fr);
 }
 
 .region-analysis-body {
@@ -4292,6 +4243,7 @@ onBeforeUnmount(() => {
 }
 
 .region-detail-popover {
+  position: relative;
   width: min(390px, calc(100vw - 32px));
   overflow: hidden;
   border: 1px solid #c7dde2;
@@ -4300,38 +4252,11 @@ onBeforeUnmount(() => {
   box-shadow: 0 22px 60px rgba(16, 49, 59, 0.2);
 }
 
-.region-detail-popover header {
-  display: flex;
-  min-height: 66px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border-bottom: 1px solid #dce9ec;
-  background: #f5fafb;
-}
-
-.region-detail-popover header > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.region-detail-popover header small {
-  color: #7b8c92;
-  font-size: 10px;
-}
-
-.region-detail-popover header strong {
-  overflow: hidden;
-  color: #1f3d46;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.region-detail-popover header button {
+.region-detail-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
   display: grid;
   flex: 0 0 30px;
   width: 30px;
@@ -4344,7 +4269,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.region-detail-popover header button:hover {
+.region-detail-close:hover {
   color: var(--water-primary);
   border-color: #8abec8;
 }
@@ -4353,7 +4278,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: 16px;
+  padding: 50px 16px 16px;
 }
 
 .region-detail-grid > div {
@@ -4398,154 +4323,102 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
-  gap: 16px;
-  padding: 20px 16px;
+  justify-content: flex-start;
+  padding: 12px 16px 16px;
 }
 
 .issue-category-row {
   display: flex;
+  min-height: 54px;
   flex-direction: column;
+  justify-content: center;
   gap: 7px;
+  padding: 7px 0;
+  border-bottom: 1px solid #e5edef;
 }
 
-.issue-category-row > div:first-child {
+.issue-category-row:last-child {
+  border-bottom: 0;
+}
+
+.issue-category-row-head,
+.issue-category-progress-line {
   display: flex;
   align-items: center;
+}
+
+.issue-category-row-head {
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
-.issue-category-row span {
-  color: #53676e;
+.issue-category-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #3d565e;
   font-size: 12px;
+  font-weight: 600;
 }
 
-.issue-category-row strong {
+.issue-category-name i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+}
+
+.issue-category-total {
+  color: #334d55;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.issue-category-progress-line {
+  gap: 8px;
+}
+
+.issue-category-progress {
+  display: flex;
+  min-width: 0;
+  height: 7px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #dce2e4;
+}
+
+.issue-category-progress > span {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.issue-category-progress > span.handled {
+  background: #43aa7a;
+}
+
+.issue-category-counts {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 3px;
+  color: #7c8d93;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.issue-category-counts strong {
   color: #334d55;
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 11px;
 }
 
-.issue-category-track {
-  height: 8px;
-  overflow: hidden;
-  border-radius: 8px;
-  background: #e8eff1;
-}
-
-.issue-category-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-
-.issue-category-foot {
-  display: flex;
-  min-height: 46px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 16px;
-  border-top: 1px solid #e2ebee;
-  color: #788a90;
-  background: #f8fbfc;
-  font-size: 10px;
-}
-
-.issue-category-foot strong {
-  color: var(--water-primary);
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 12px;
-}
-
-.person-ranking-panel {
-  margin-bottom: 12px;
-}
-
-.person-rank-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 24px;
-  padding: 8px 14px 14px;
-}
-
-.person-rank-item {
-  display: grid;
-  min-height: 50px;
-  grid-template-columns: 34px minmax(82px, 112px) minmax(70px, 1fr) 52px;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #e3ecef;
-}
-
-.person-rank-index {
-  color: #72848a;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 11px;
-}
-
-.person-rank-index.podium {
-  color: var(--water-primary);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.person-rank-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.person-rank-copy strong {
-  overflow: hidden;
-  color: #304b54;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.person-rank-copy small {
-  color: #89979c;
-  font-size: 10px;
-}
-
-.person-rank-bar {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #e7eef0;
-}
-
-.person-rank-bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #22b8cf, #4dabf7);
-}
-
-.person-rank-count {
-  color: #315761;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 12px;
-  text-align: right;
-}
-
-.person-rank-count small {
-  margin-left: 3px;
-  color: #7f8e94;
-  font-family: "Microsoft YaHei", sans-serif;
-  font-size: 9px;
-  font-weight: 500;
-}
-
-.person-rank-empty {
-  grid-column: 1 / -1;
-  padding: 24px 0;
-  color: #8a999e;
-  font-size: 11px;
-  text-align: center;
+.issue-category-counts em {
+  color: #b8c2c5;
+  font-style: normal;
 }
 
 .ranking-panel {
@@ -5055,27 +4928,27 @@ onBeforeUnmount(() => {
 }
 
 .plan-table th:nth-child(6) {
-  width: 100px;
-}
-
-.plan-table th:nth-child(7) {
-  width: 160px;
-}
-
-.plan-table th:nth-child(8) {
   width: 200px;
 }
 
-.plan-table th:nth-child(9) {
+.plan-table th:nth-child(7) {
   width: 72px;
 }
 
-.plan-table th:nth-child(10) {
+.plan-table th:nth-child(8) {
   width: 210px;
 }
 
-.plan-table th:nth-child(11) {
+.plan-table th:nth-child(9) {
   width: 60px;
+}
+
+.plan-table th:nth-child(10) {
+  width: 100px;
+}
+
+.plan-table th:nth-child(11) {
+  width: 160px;
 }
 
 .plan-table th:nth-child(12) {
@@ -5103,15 +4976,15 @@ onBeforeUnmount(() => {
 }
 
 .issue-table th:nth-child(2) {
-  width: 148px;
+  width: 136px;
 }
 
 .issue-table th:nth-child(3) {
-  width: 148px;
+  width: 136px;
 }
 
 .issue-table th:nth-child(4) {
-  width: 196px;
+  width: 160px;
 }
 
 .issue-table th:nth-child(5) {
@@ -5119,23 +4992,23 @@ onBeforeUnmount(() => {
 }
 
 .issue-table th:nth-child(6) {
-  width: 140px;
+  width: 128px;
 }
 
 .issue-table th:nth-child(7) {
-  width: 78px;
+  width: 72px;
 }
 
 .issue-table th:nth-child(8) {
-  width: 112px;
+  width: 108px;
 }
 
 .issue-table th:nth-child(9) {
-  width: 96px;
+  width: 112px;
 }
 
 .issue-table th:nth-child(10) {
-  width: 64px;
+  width: 108px;
 }
 
 .issue-table .mono,
@@ -5271,6 +5144,7 @@ onBeforeUnmount(() => {
 }
 
 .plan-table td:nth-child(4),
+.plan-table td:nth-child(6),
 .plan-table td:nth-child(7),
 .plan-table td:nth-child(8),
 .plan-table td:nth-child(9),
@@ -5391,6 +5265,19 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
+.issue-row-actions {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.row-action-confirm {
+  color: #15805c;
+}
+
+.row-action-confirm:hover {
+  color: #0f6749;
+}
+
 .row-action-danger {
   color: #b4493e;
 }
@@ -5473,6 +5360,10 @@ onBeforeUnmount(() => {
   color: #1c3942;
   font-size: 17px;
   font-weight: 650;
+}
+
+.work-order-dialog .detail-head h2 {
+  margin-top: 0;
 }
 
 .detail-head button {
@@ -5944,6 +5835,10 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.work-order-detail-foot {
+  justify-content: flex-end;
+}
+
 .issue-decision-actions {
   display: flex;
   align-items: center;
@@ -5976,40 +5871,28 @@ onBeforeUnmount(() => {
   font-size: 16px;
 }
 
-.confirm-not-problem {
+.confirm-no-issue {
   border-color: #b9ddca;
   color: #26764f;
   background: #f1faf5;
 }
 
-.confirm-not-problem:hover,
-.confirm-not-problem.active {
+.confirm-no-issue:hover {
   border-color: #4b9b71;
   color: #fff;
   background: #3e9165;
 }
 
-.confirm-problem {
-  border-color: #e7c0ba;
-  color: #aa4137;
-  background: #fff5f3;
+.confirm-complete {
+  border-color: #9fcbd5;
+  color: var(--water-primary);
+  background: #eff8fa;
 }
 
-.confirm-problem:hover,
-.confirm-problem.active {
-  border-color: #b94e43;
+.confirm-complete:hover {
+  border-color: var(--water-primary);
   color: #fff;
-  background: #b94e43;
-}
-
-.issue-confirm-action:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.issue-confirm-action.active:disabled {
-  opacity: 1;
-  box-shadow: 0 3px 9px rgba(35, 74, 84, 0.16);
+  background: var(--water-primary);
 }
 
 .plan-dialog,
@@ -6142,6 +6025,52 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.daily-match-panel {
+  padding: 11px 12px;
+  border: 1px solid #cfe2e6;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, rgba(0, 103, 125, 0.04), transparent 65%),
+    #f7fbfc;
+}
+
+.daily-match-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.daily-match-head > strong {
+  color: #29474f;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.daily-match-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 8px;
+}
+
+.daily-match-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #62777e;
+  font-size: 12px;
+}
+
+.daily-match-counts svg {
+  color: var(--water-primary);
+  font-size: 14px;
+}
+
+.daily-match-counts strong {
+  color: #1f5661;
+  font-size: 14px;
+}
+
 .chief-select-trigger {
   position: relative;
   display: flex;
@@ -6213,23 +6142,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.chief-preview-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.chief-preview {
-  display: flex;
-  min-height: 60px;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 11px;
-  border: 1px solid #d3e3e6;
-  border-radius: 4px;
-  background: #f7fbfc;
-}
-
 .chief-avatar {
   display: grid;
   width: 32px;
@@ -6241,26 +6153,6 @@ onBeforeUnmount(() => {
   background: var(--water-primary);
   font-size: 12px;
   font-weight: 600;
-}
-
-.chief-preview > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.chief-preview strong {
-  color: #2b454d;
-  font-size: 14px;
-}
-
-.chief-preview small {
-  overflow: hidden;
-  color: #7c8c92;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .date-range-inputs {
@@ -6277,7 +6169,7 @@ onBeforeUnmount(() => {
 
 .generation-preview {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   padding: 11px 12px;
@@ -6316,12 +6208,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.generation-rule {
-  color: #547078 !important;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  white-space: nowrap;
-}
-
 .plan-form-error {
   grid-column: 1 / -1;
   margin: -5px 0 0;
@@ -6353,80 +6239,11 @@ onBeforeUnmount(() => {
 }
 
 .chief-selector-body {
-  display: grid;
+  display: flex;
   min-height: 0;
   flex: 1;
-  grid-template-columns: 230px minmax(0, 1fr);
+  flex-direction: column;
   overflow: hidden;
-}
-
-.division-selector {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  border-right: 1px solid #dce8eb;
-  background: #f7fafb;
-}
-
-.division-selector-head {
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 13px;
-  border-bottom: 1px solid #dce8eb;
-}
-
-.division-selector-head strong {
-  color: #2d464e;
-  font-size: 14px;
-}
-
-.division-selector-head small {
-  color: #89979c;
-  font-size: 12px;
-}
-
-.division-tree {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  overflow-y: auto;
-}
-
-.division-tree button {
-  display: flex;
-  min-height: 34px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: #50666d;
-  background: transparent;
-  font-size: 14px;
-  text-align: left;
-}
-
-.division-tree button:hover {
-  background: #edf6f8;
-}
-
-.division-tree button.active {
-  border-color: #b9dbe1;
-  color: var(--water-primary);
-  background: #e7f4f6;
-  font-weight: 600;
-}
-
-.division-tree button small {
-  color: #8c999e;
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .chief-option-panel {
@@ -6462,6 +6279,87 @@ onBeforeUnmount(() => {
 .chief-option-panel > header > span {
   color: #819096;
   font-size: 12px;
+}
+
+.chief-filter-bar {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(280px, 1.35fr) minmax(180px, 1fr) 140px;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #dce8eb;
+  background: #fbfdfe;
+}
+
+.chief-division-filter,
+.chief-filter-bar > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chief-division-filter > span,
+.chief-filter-bar > label > span:not(.chief-filter-input) {
+  color: #62777e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chief-filter-input {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #c8d5da;
+  border-radius: 4px;
+  color: #7c8f96;
+  background: #fff;
+}
+
+.chief-filter-input:focus-within {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
+}
+
+.chief-filter-input svg {
+  flex: 0 0 15px;
+  color: var(--water-primary);
+  font-size: 15px;
+}
+
+.chief-filter-input input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: #2f4850;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+.chief-filter-input input::placeholder {
+  color: #9aa8ad;
+}
+
+.chief-level-filter select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #c8d5da;
+  border-radius: 4px;
+  color: #2f4850;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.chief-level-filter select:focus-visible {
+  border-color: var(--water-primary);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
 }
 
 .chief-option-list {
@@ -6699,7 +6597,8 @@ onBeforeUnmount(() => {
 }
 
 .work-order-table {
-  min-width: 780px;
+  min-width: 820px;
+  table-layout: fixed;
 }
 
 .work-order-table th {
@@ -6710,32 +6609,36 @@ onBeforeUnmount(() => {
 
 .work-order-table th:first-child,
 .work-order-table td:first-child {
-  width: 48px;
+  width: 44px;
   text-align: center;
 }
 
 .work-order-table th:nth-child(2) {
-  width: 112px;
+  width: 108px;
 }
 
 .work-order-table th:nth-child(3) {
-  width: 30%;
+  width: 22%;
 }
 
 .work-order-table th:nth-child(4) {
-  width: 78px;
+  width: 74px;
 }
 
 .work-order-table th:nth-child(5) {
-  width: 85px;
+  width: 20%;
 }
 
 .work-order-table th:nth-child(6) {
-  width: 104px;
+  width: 78px;
 }
 
 .work-order-table th:nth-child(7) {
-  width: 66px;
+  width: 94px;
+}
+
+.work-order-table th:nth-child(8) {
+  width: 64px;
 }
 
 .toast-message {
@@ -6754,13 +6657,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1180px) {
-  .metric-grid,
-  .situation-grid {
+  .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .ops-grid {
     grid-template-columns: 1fr;
+  }
+
+  .patrol-analysis-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(360px, 0.72fr);
   }
 
   .completion-filter-bar {
@@ -6769,6 +6675,16 @@ onBeforeUnmount(() => {
 
   .completion-filter-actions {
     justify-content: flex-end;
+  }
+}
+
+@media (max-width: 980px) {
+  .situation-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .patrol-analysis-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -6842,15 +6758,6 @@ onBeforeUnmount(() => {
     min-height: 205px;
   }
 
-  .person-rank-grid {
-    grid-template-columns: 1fr;
-    padding: 8px 12px 12px;
-  }
-
-  .person-rank-item {
-    grid-template-columns: 30px minmax(76px, 105px) minmax(54px, 1fr) 48px;
-  }
-
   .detail-grid {
     grid-template-columns: 1fr;
   }
@@ -6921,28 +6828,16 @@ onBeforeUnmount(() => {
     grid-template-columns: 34px minmax(0, 1fr);
   }
 
-  .generation-rule {
-    grid-column: 1 / -1;
-    white-space: normal;
-  }
-
-  .chief-preview-list {
-    grid-template-columns: 1fr;
-  }
-
   .chief-selector-dialog {
     width: 100%;
   }
 
   .chief-selector-body {
-    grid-template-columns: 1fr;
     overflow-y: auto;
   }
 
-  .division-selector {
-    max-height: 230px;
-    border-right: 0;
-    border-bottom: 1px solid #dce8eb;
+  .chief-filter-bar {
+    grid-template-columns: 1fr;
   }
 
   .chief-option-list {

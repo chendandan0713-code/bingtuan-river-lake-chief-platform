@@ -5,7 +5,7 @@ import TablePagination from '@/components/TablePagination.vue'
 import { useTablePagination } from '@/composables/useTablePagination'
 
 type ReportTab = 'region' | 'person' | 'waterbody' | 'level'
-type DatePreset = 'today' | '7d' | '15d' | '30d'
+type DatePreset = 'week' | 'month' | 'quarter' | 'halfYear' | 'year'
 
 interface RegionReportRow {
   region: string
@@ -52,16 +52,17 @@ interface LevelReportRow {
 
 const reportTabs: { key: ReportTab; label: string }[] = [
   { key: 'region', label: '按地区统计' },
-  { key: 'person', label: '按人员统计' },
-  { key: 'waterbody', label: '按河湖统计' },
   { key: 'level', label: '按河长级别统计' },
+  { key: 'waterbody', label: '按河湖统计' },
+  { key: 'person', label: '按人员统计' },
 ]
 
-const datePresets: { key: DatePreset; label: string; days: number }[] = [
-  { key: 'today', label: '今日', days: 1 },
-  { key: '7d', label: '近7天', days: 7 },
-  { key: '15d', label: '近15天', days: 15 },
-  { key: '30d', label: '近30天', days: 30 },
+const datePresets: { key: DatePreset; label: string }[] = [
+  { key: 'week', label: '本周' },
+  { key: 'month', label: '本月' },
+  { key: 'quarter', label: '本季度' },
+  { key: 'halfYear', label: '半年' },
+  { key: 'year', label: '本年' },
 ]
 
 const formatDateValue = (date: Date) => {
@@ -71,10 +72,33 @@ const formatDateValue = (date: Date) => {
   return `${year}-${month}-${day}`
 }
 
+const resolvePresetRange = (preset: DatePreset) => {
+  const end = new Date()
+  end.setHours(0, 0, 0, 0)
+  const start = new Date(end)
+
+  if (preset === 'week') {
+    const mondayOffset = (end.getDay() + 6) % 7
+    start.setDate(end.getDate() - mondayOffset)
+  } else if (preset === 'month') {
+    start.setFullYear(end.getFullYear(), end.getMonth(), 1)
+  } else if (preset === 'quarter') {
+    const quarterStartMonth = Math.floor(end.getMonth() / 3) * 3
+    start.setFullYear(end.getFullYear(), quarterStartMonth, 1)
+  } else if (preset === 'halfYear') {
+    start.setFullYear(end.getFullYear(), end.getMonth() < 6 ? 0 : 6, 1)
+  } else {
+    start.setFullYear(end.getFullYear(), 0, 1)
+  }
+
+  return { start, end }
+}
+
+const initialPresetRange = resolvePresetRange('week')
 const activeTab = ref<ReportTab>('region')
-const activeDatePreset = ref<DatePreset | 'custom'>('today')
-const startDate = ref(formatDateValue(new Date()))
-const endDate = ref(formatDateValue(new Date()))
+const activeDatePreset = ref<DatePreset | 'custom'>('week')
+const startDate = ref(formatDateValue(initialPresetRange.start))
+const endDate = ref(formatDateValue(initialPresetRange.end))
 
 const selectedRegion = ref('')
 const personName = ref('')
@@ -148,11 +172,6 @@ const waterbodyReportRows: WaterbodyReportRow[] = [
 
 const levelReportRows: LevelReportRow[] = [
   { level: '合计', people: 25, visits: 30, duration: 16.2, distance: 360.4, issues: 0, resolved: 0 },
-  { level: '自治区级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
-  { level: '地州级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
-  { level: '县市级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
-  { level: '乡镇级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
-  { level: '村级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
   { level: '兵团级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
   { level: '师级', people: 0, visits: 0, duration: 0, distance: 0, issues: 0, resolved: 0 },
   { level: '团级', people: 1, visits: 1, duration: 0.51, distance: 3.86, issues: 0, resolved: 0 },
@@ -216,13 +235,9 @@ const showToast = (message: string) => {
 }
 
 const applyDatePreset = (preset: DatePreset) => {
-  const currentPreset = datePresets.find((item) => item.key === preset)
-  if (!currentPreset) return
-  const end = new Date()
-  const start = new Date(end)
-  start.setDate(end.getDate() - currentPreset.days + 1)
-  startDate.value = formatDateValue(start)
-  endDate.value = formatDateValue(end)
+  const range = resolvePresetRange(preset)
+  startDate.value = formatDateValue(range.start)
+  endDate.value = formatDateValue(range.end)
   activeDatePreset.value = preset
 }
 
@@ -433,7 +448,10 @@ onBeforeUnmount(() => {
           <table class="data-list-table report-table region-report-table">
             <thead>
               <tr>
-                <th>所在地区</th>
+                <th class="report-region-header">
+                  <span>所在地区</span>
+                  <small>按登录账号行政区划统计</small>
+                </th>
                 <th>巡河人数</th>
                 <th>巡河次数</th>
                 <th>巡河时长</th>
@@ -858,6 +876,23 @@ onBeforeUnmount(() => {
   background: #eaf5f8;
   font-size: 12px;
   text-align: center;
+}
+
+.report-table th.report-region-header {
+  height: 54px;
+}
+
+.report-region-header span,
+.report-region-header small {
+  display: block;
+}
+
+.report-region-header small {
+  margin-top: 2px;
+  color: #75888e;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .report-table td {

@@ -6,6 +6,7 @@ import {
   CheckCircleIcon,
   CloseIcon,
   CloudUploadIcon,
+  ExportIcon,
   HistoryIcon,
   ImageIcon,
   LocationIcon,
@@ -25,7 +26,7 @@ import { lakeEntries, riverEntries } from '@/data/platform'
 
 type PatrolType = '巡河' | '巡湖'
 type TaskStatus = '待执行' | '执行中' | '已完成' | '已逾期'
-type PatrolMethod = '自主巡河(湖)' | '日常工单' | '临时工单(紧急突发情况)' | '其他工单'
+type PatrolMethod = '自主巡河' | '日常工单' | '临时工单'
 type RiverLakeResult = '发现问题' | '正常'
 type PatrolIssue = '未发现异常' | '岸线环境问题' | '水域秩序问题' | '设施损坏' | '其他问题'
 type ReportUploadKind = 'photos' | 'audio' | 'attachments'
@@ -327,7 +328,7 @@ const createInitialTasks = (): PatrolTask[] => [
     target: '博斯腾湖 / 博斯腾湖主湖片',
     division: '第二师 / 27团 / 1连',
     executor: '王海涛',
-    patrolMethod: '临时工单(紧急突发情况)',
+    patrolMethod: '临时工单',
     patrolTime: '',
     distance: 0,
     riverLakeResult: '正常',
@@ -354,7 +355,7 @@ const createInitialTasks = (): PatrolTask[] => [
     target: '塔里木河干流 / 阿拉尔段',
     division: '第一师 / 12团 / 8连',
     executor: '李建军',
-    patrolMethod: '自主巡河(湖)',
+    patrolMethod: '自主巡河',
     patrolTime: '2026-12-08 16:20',
     distance: 3.9,
     riverLakeResult: '正常',
@@ -406,7 +407,7 @@ const createInitialTasks = (): PatrolTask[] => [
     target: '孔雀河 / 库尔勒垦区段',
     division: '第二师 / 29团 / 5连',
     executor: '王海涛',
-    patrolMethod: '其他工单',
+    patrolMethod: '日常工单',
     patrolTime: '2026-12-07 13:10',
     distance: 5.2,
     riverLakeResult: '正常',
@@ -466,7 +467,7 @@ const createInitialTasks = (): PatrolTask[] => [
     target: '乌伦古湖 / 乌伦古湖主体',
     division: '第十师 / 188团 / 2连',
     executor: '赵刚',
-    patrolMethod: '临时工单(紧急突发情况)',
+    patrolMethod: '临时工单',
     patrolTime: '2026-12-08 11:05',
     distance: 1.6,
     riverLakeResult: '发现问题',
@@ -531,7 +532,7 @@ const createInitialTasks = (): PatrolTask[] => [
     target: '金沟河支渠 / 安集海段',
     division: '第八师 / 142团 / 6连',
     executor: '周立强',
-    patrolMethod: '自主巡河(湖)',
+    patrolMethod: '自主巡河',
     patrolTime: '2026-12-06 14:20',
     distance: 4.1,
     riverLakeResult: '正常',
@@ -608,7 +609,7 @@ const issueForm = reactive({
 })
 
 const reportForm = reactive({
-  workOrderType: '自主巡河(湖)',
+  workOrderType: '自主巡河',
   executor: '',
   target: '',
   startTime: '',
@@ -755,7 +756,46 @@ const completionRate = computed(() => {
   )
 })
 
-const selfPatrolMode = computed(() => reportForm.workOrderType === '自主巡河(湖)')
+const exportTasks = () => {
+  const headers = [
+    '工单编号',
+    '工单名称',
+    '巡河方式',
+    '巡河（湖）对象',
+    '所在区划',
+    '巡河（湖）人员',
+    '巡河（湖）时间',
+    '巡河（湖）公里',
+    '河湖结果',
+    '状态',
+  ]
+  const rows = filteredTasks.value.map((task) => [
+    task.orderNo,
+    task.name,
+    task.patrolMethod,
+    task.target,
+    task.division,
+    task.executor,
+    task.patrolTime,
+    task.distance.toFixed(1),
+    task.riverLakeResult,
+    task.status,
+  ])
+  const csv = [headers, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
+    .join('\r\n')
+  const now = new Date()
+  const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `巡河湖工单_${dateStamp}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+  showToast('工单已导出')
+}
+
+const selfPatrolMode = computed(() => reportForm.workOrderType === '自主巡河')
 const reportExecutorOptions = computed(() =>
   selfPatrolMode.value ? selfPatrolExecutors : executors,
 )
@@ -886,7 +926,7 @@ const openSelfPatrolDialog = () => {
     target: target?.value ?? '',
     division: target?.division ?? '兵团直属',
     executor: defaultExecutor,
-    patrolMethod: '自主巡河(湖)',
+    patrolMethod: '自主巡河',
     patrolTime: now,
     distance: 0,
     riverLakeResult: '正常',
@@ -1293,10 +1333,9 @@ const selectStatus = (status: TaskStatus) => {
           </label>
           <select v-model="methodFilter" aria-label="按巡河方式筛选">
             <option>全部方式</option>
-            <option>自主巡河(湖)</option>
+            <option>自主巡河</option>
             <option>日常工单</option>
-            <option>临时工单(紧急突发情况)</option>
-            <option>其他工单</option>
+            <option>临时工单</option>
           </select>
           <select v-model="statusFilter" aria-label="按工单状态筛选">
             <option>全部状态</option>
@@ -1312,6 +1351,10 @@ const selectStatus = (status: TaskStatus) => {
           </select>
           <button type="button" class="filter-query" @click="applyFilters">查询</button>
           <button type="button" class="filter-reset" @click="resetFilters">重置</button>
+          <button type="button" class="filter-export" @click="exportTasks">
+            <ExportIcon />
+            导出
+          </button>
           <button type="button" class="filter-self-patrol" @click="openSelfPatrolDialog">
             自主巡河（湖）
           </button>
@@ -1350,7 +1393,7 @@ const selectStatus = (status: TaskStatus) => {
                 </button>
               </td>
               <td>
-                <span class="method-tag" :class="{ temporary: task.patrolMethod.includes('紧急') }">
+                <span class="method-tag" :class="{ temporary: task.patrolMethod === '临时工单' }">
                   {{ task.patrolMethod }}
                 </span>
               </td>
@@ -1985,7 +2028,6 @@ const selectStatus = (status: TaskStatus) => {
       >
         <header class="self-patrol-head">
           <div>
-            <span>工单上报</span>
             <h2>{{ selfPatrolMode ? '新建自主巡河' : '执行巡河工单' }}</h2>
           </div>
           <button type="button" class="report-back" @click="closeDialog('report')">
@@ -2010,10 +2052,9 @@ const selectStatus = (status: TaskStatus) => {
             <label>
               <span>工单类型</span>
               <select v-model="reportForm.workOrderType" :disabled="!selfPatrolMode">
-                <option>自主巡河(湖)</option>
+                <option>自主巡河</option>
                 <option>日常工单</option>
-                <option>临时工单(紧急突发情况)</option>
-                <option>其他工单</option>
+                <option>临时工单</option>
               </select>
             </label>
             <label>
@@ -2234,11 +2275,6 @@ const selectStatus = (status: TaskStatus) => {
           </section>
 
           <section class="self-patrol-indicators">
-            <div class="self-patrol-section-head">
-              <div class="self-patrol-section-title">
-                <h3>巡河指标核查</h3>
-              </div>
-            </div>
             <div class="indicator-table-wrap">
               <table class="indicator-table">
                 <thead>
@@ -2844,6 +2880,32 @@ const selectStatus = (status: TaskStatus) => {
 .filter-self-patrol:hover {
   border-color: var(--water-primary-hover);
   background: var(--water-primary-hover);
+}
+
+.filter-export {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 13px;
+  border: 1px solid #c78016;
+  border-radius: 4px;
+  color: #fff;
+  background: #c78016;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filter-export:hover {
+  border-color: #a86506;
+  background: #a86506;
+}
+
+.filter-export svg {
+  font-size: 15px;
 }
 
 .filter-reset {
@@ -3745,11 +3807,6 @@ const selectStatus = (status: TaskStatus) => {
   gap: 16px;
   padding: 14px 18px;
   border-bottom: 1px solid #e1eaed;
-}
-
-.self-patrol-head span {
-  color: #6d838a;
-  font-size: 12px;
 }
 
 .self-patrol-head h2 {
@@ -5697,7 +5754,8 @@ const selectStatus = (status: TaskStatus) => {
 
   .filter-actions select,
   .filter-query,
-  .filter-reset {
+  .filter-reset,
+  .filter-export {
     flex: 1;
   }
 

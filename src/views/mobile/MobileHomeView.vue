@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, type Component } from 'vue'
+import { onBeforeUnmount, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  CalendarIcon,
   ChartBarIcon,
   ChevronRightIcon,
   ChatBubbleErrorIcon,
   ClearIcon,
   DesktopIcon,
   MapIcon,
-  NotificationIcon,
   ScanIcon,
   TaskLocationIcon,
 } from 'tdesign-icons-vue-next'
@@ -72,10 +70,6 @@ const workItems: WorkItem[] = [
   },
 ]
 
-const unreadCount = computed(
-  () => mobileAnnouncements.filter((item) => item.unread).length,
-)
-
 const openMessages = (category?: string) => {
   router.push({
     path: '/mobile/messages',
@@ -128,15 +122,6 @@ onBeforeUnmount(() => {
             >
               <DesktopIcon />
               <span>管理端</span>
-            </button>
-            <button
-              type="button"
-              class="mobile-icon-button home-notification"
-              aria-label="查看消息"
-              @click="openMessages()"
-            >
-              <NotificationIcon />
-              <i v-if="unreadCount">{{ unreadCount }}</i>
             </button>
           </div>
         </header>
@@ -228,15 +213,6 @@ onBeforeUnmount(() => {
             <ChevronRightIcon />
           </button>
         </div>
-      </section>
-
-      <section class="home-duty-tip">
-        <CalendarIcon />
-        <div>
-          <strong>本周履职提醒</strong>
-          <span>玛纳斯河石河子段巡河任务待签收</span>
-        </div>
-        <button type="button" @click="openMessages('巡河提醒')">查看</button>
       </section>
     </div>
 

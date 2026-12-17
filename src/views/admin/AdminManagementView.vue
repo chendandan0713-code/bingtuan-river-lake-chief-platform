@@ -32,6 +32,7 @@ import {
 import riverImageFallback from '@/assets/rivers/river-manas.jpg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
+import AdministrativeDivisionMultiSelect from '@/components/AdministrativeDivisionMultiSelect.vue'
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
 import {
   BINGTUAN_CORPS,
@@ -174,6 +175,7 @@ interface RiverFormState {
   sectionName: string
   sectionCode: string
   classification: string
+  highestLevel: string
   region: string
   type: string
   waterSystem: string
@@ -236,6 +238,7 @@ interface RiverPickerOption {
   name: string
   code: string
   waterSystem: string
+  level?: string
 }
 
 interface LakeFormState {
@@ -696,7 +699,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     icon: MapIcon,
     nameKey: 'name',
     codeKey: 'code',
-    searchPlaceholder: '搜索河流名称、编码、水系、行政区划或级别...',
+    searchPlaceholder: '搜索河流名称或编码',
     listSummary: '河流 35 条 · 已建立基础档案 6 条',
     filters: [
       { key: 'level', label: '管理级别', options: ['全部级别', '兵团级', '师级', '团级', '连级'] },
@@ -709,9 +712,8 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'waterSystem', label: '所在水系', minWidth: 145 },
       { key: 'length', label: '河流长度', minWidth: 105 },
       { key: 'basinArea', label: '流域面积', minWidth: 115 },
-      { key: 'division', label: '行政区划', minWidth: 180 },
+      { key: 'division', label: '流经行政区划', minWidth: 180 },
       { key: 'level', label: '管理级别', kind: 'status', minWidth: 100 },
-      { key: 'reviewStatus', label: '状态', kind: 'status', minWidth: 108 },
     ],
     stats: [
       { label: '河流总数', value: '35', note: '已建立 6 条基础档案', tone: 'teal' },
@@ -750,7 +752,6 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'area', label: '常年水面面积', minWidth: 125 },
       { key: 'division', label: '行政区划', minWidth: 180 },
       { key: 'level', label: '管理级别', kind: 'status', minWidth: 100 },
-      { key: 'reviewStatus', label: '状态', kind: 'status', minWidth: 108 },
     ],
     stats: [
       { label: '湖泊总数', value: '5', note: '全部建立基础档案', tone: 'teal' },
@@ -1131,6 +1132,7 @@ const createDefaultRiverForm = (): RiverFormState => ({
   sectionName: '',
   sectionCode: '',
   classification: '兵团级',
+  highestLevel: '兵团级',
   region: '兵团 / 第八师 / 143团 / 3连',
   type: '河段',
   waterSystem: '玛纳斯河水系',
@@ -1207,6 +1209,7 @@ const riverSectionRiverOptions = computed<RiverPickerOption[]>(() =>
     name: String(row.name ?? ''),
     code: String(row.code ?? ''),
     waterSystem: String(row.waterSystem ?? ''),
+    level: String(row.level ?? '兵团级'),
   })),
 )
 
@@ -1424,7 +1427,9 @@ const captureStructuredFormBaseline = () => {
 
 const personnelOpen = ref(false)
 const personnelRiver = ref<AdminTableRow | null>(null)
-const personnelSearch = ref('')
+const personnelChiefSearch = ref('')
+const personnelChiefLevelFilter = ref('全部级别')
+const personnelPatrolSearch = ref('')
 const selectedChiefIds = ref<string[]>([])
 const selectedPatrolIds = ref<string[]>([])
 const personnelBindings = reactive<Record<string, PersonnelBinding>>({
@@ -1680,9 +1685,13 @@ const administrativeRegions = computed(() =>
 const filteredRows = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
   return currentRows.value.filter((row) => {
+    const searchValues =
+      moduleKey.value === 'water-rivers'
+        ? [row[config.value.nameKey], row[config.value.codeKey]]
+        : Object.values(row)
     const matchesKeyword =
       !keyword ||
-      Object.values(row).some((value) => String(value).toLowerCase().includes(keyword))
+      searchValues.some((value) => String(value).toLowerCase().includes(keyword))
     const matchesFilters = (config.value.filters ?? []).every((filter) => {
       const selected = appliedFilters[filter.key]
       if (!selected || selected === filter.options[0]) return true
@@ -1742,8 +1751,23 @@ const currentEditorStep = computed(() =>
       ? lakeStep.value
       : reservoirStep.value,
 )
+const isValidPlotPoint = (point: RiverPlotPoint) => {
+  const longitude = Number(point.longitude)
+  const latitude = Number(point.latitude)
+  return (
+    Number.isFinite(longitude) &&
+    Number.isFinite(latitude) &&
+    longitude >= 73.5 &&
+    longitude <= 96 &&
+    latitude >= 34.7 &&
+    latitude <= 48.4
+  )
+}
+const riverPreviewPoints = computed(() =>
+  riverPoints.value.filter((point) => isValidPlotPoint(point)),
+)
 const riverPolylinePoints = computed(() =>
-  riverPoints.value.map((point) => `${point.x},${point.y}`).join(' '),
+  riverPreviewPoints.value.map((point) => `${point.x},${point.y}`).join(' '),
 )
 const lakePolylinePoints = computed(() =>
   lakePoints.value.map((point) => `${point.x},${point.y}`).join(' '),
@@ -1751,28 +1775,40 @@ const lakePolylinePoints = computed(() =>
 const reservoirPolylinePoints = computed(() =>
   reservoirPoints.value.map((point) => `${point.x},${point.y}`).join(' '),
 )
-const personnelFilteredUsers = computed(() => {
-  const keyword = personnelSearch.value.trim().toLowerCase()
+const personnelFilteredUsers = (keywordValue: string) => {
+  const keyword = keywordValue.trim().toLowerCase()
   if (!keyword) return rows.users
   return rows.users.filter((user) =>
-    ['name', 'account', 'organization', 'role', 'position', 'userType', 'division', 'phone'].some((key) =>
+    ['name', 'account', 'organization', 'role', 'position', 'userType', 'level', 'division', 'phone'].some((key) =>
       String(user[key] ?? '').toLowerCase().includes(keyword),
     ),
   )
-})
+}
 const selectedChiefUsers = computed(() =>
   rows.users.filter((user) => selectedChiefIds.value.includes(String(user.id))),
 )
 const selectedPatrolUsers = computed(() =>
   rows.users.filter((user) => selectedPatrolIds.value.includes(String(user.id))),
 )
-const isPersonnelSelected = (userId: string) =>
-  selectedChiefIds.value.includes(userId) || selectedPatrolIds.value.includes(userId)
-const personnelAvailableUsers = computed(() =>
-  personnelFilteredUsers.value.filter((user) => !isPersonnelSelected(String(user.id))),
+const personnelAvailableChiefUsers = computed(() =>
+  personnelFilteredUsers(personnelChiefSearch.value)
+    .filter(
+      (user) =>
+        personnelChiefLevelFilter.value === '全部级别' ||
+        String(user.level) === personnelChiefLevelFilter.value,
+    )
+    .filter(
+      (user) =>
+        !selectedChiefIds.value.includes(String(user.id)) &&
+        !selectedPatrolIds.value.includes(String(user.id)),
+    ),
 )
-const selectedPersonnelCount = computed(
-  () => selectedChiefIds.value.length + selectedPatrolIds.value.length,
+const personnelAvailablePatrolUsers = computed(() =>
+  personnelFilteredUsers(personnelPatrolSearch.value).filter(
+    (user) =>
+      !selectedChiefIds.value.includes(String(user.id)) &&
+      !selectedPatrolIds.value.includes(String(user.id)),
+  ),
 )
 
 const applyFilters = () => {
@@ -2250,6 +2286,32 @@ const syncRiverDivisionFromRegion = (value: string) => {
   riverDivision.company = parsed.company
 }
 
+const splitRiverRegions = (value: string) =>
+  [...new Set(value.split(/[、；;]/u).map((item) => item.trim()).filter(Boolean))]
+
+const riverRegionValues = computed(() =>
+  splitRiverRegions(riverForm.region).map((value) =>
+    formatAdministrativeDivision(value),
+  ),
+)
+
+const applyRiverRegionsSelection = (values: string[]) => {
+  riverForm.region = values.map((value) => formatAdministrativeDivision(value)).join('、')
+}
+
+const resolveRiverHighestLevel = (
+  name: string,
+  code: string,
+  fallback = '兵团级',
+) =>
+  String(
+    rows['water-rivers'].find(
+      (row) =>
+        (code && String(row.code ?? '') === code) ||
+        (name && String(row.name ?? '') === name),
+    )?.level ?? fallback,
+  )
+
 const applyRiverDivisionSelection = (value: AdministrativeDivision) => {
   Object.assign(riverDivision, value)
   riverForm.region = [value.division, value.regiment, value.company]
@@ -2298,6 +2360,13 @@ const resetRiverForm = (row?: AdminTableRow) => {
   riverForm.sectionName = String(row.sectionName ?? '')
   riverForm.sectionCode = String(row.sectionCode ?? '')
   riverForm.classification = String(row.level ?? '兵团级')
+  riverForm.highestLevel = isRiverSectionEditor.value
+    ? resolveRiverHighestLevel(
+        riverForm.name,
+        riverForm.code,
+        String(row.highestLevel ?? '兵团级'),
+      )
+    : riverForm.classification
   riverForm.region = String(row.division ?? '')
   syncRiverDivisionFromRegion(riverForm.region)
   riverForm.length = String(row.length ?? '').replace(/\s*km$/i, '')
@@ -2423,6 +2492,8 @@ const selectRiverSectionRiver = (option: RiverPickerOption) => {
   riverForm.name = option.name
   riverForm.code = option.code
   riverForm.waterSystem = option.waterSystem
+  riverForm.highestLevel =
+    option.level ?? resolveRiverHighestLevel(option.name, option.code)
   riverPickerOpen.value = false
   riverPickerSearch.value = ''
 }
@@ -2858,7 +2929,9 @@ const personnelBindingFor = (rowId: string): PersonnelBinding =>
 
 const openPersonnel = (row: AdminTableRow) => {
   personnelRiver.value = row
-  personnelSearch.value = ''
+  personnelChiefSearch.value = ''
+  personnelChiefLevelFilter.value = '全部级别'
+  personnelPatrolSearch.value = ''
   const binding = personnelBindingFor(row.id)
   selectedChiefIds.value = [...binding.chiefs]
   selectedPatrolIds.value = [...binding.patrols]
@@ -2894,8 +2967,8 @@ const savePersonnelBinding = () => {
     chiefs: [...selectedChiefIds.value],
     patrols: [...selectedPatrolIds.value],
   }
-  const firstChief = rows.users.find((user) => user.id === selectedChiefIds.value[0])
-  row.chief = firstChief ? String(firstChief.name) : '待落实'
+  row.chief =
+    selectedChiefUsers.value.map((user) => String(user.name)).join('、') || '待落实'
   showToast('河湖长和巡河人员绑定已保存')
   personnelOpen.value = false
 }
@@ -3041,99 +3114,8 @@ const validateRiverBasics = () => {
     return false
   }
   if (isRiverLedgerEditor.value) {
-    if (
-      !riverForm.nameSource.trim() ||
-      !riverForm.crossBoundaryType.trim() ||
-      !riverForm.region.trim() ||
-      !riverForm.length.trim() ||
-      !riverForm.basinArea.trim() ||
-      !riverForm.primaryBasin.trim() ||
-      !riverForm.waterSystem.trim() ||
-      !riverForm.plainRiverNetwork.trim() ||
-      !riverForm.grade.trim() ||
-      !riverForm.riverBank.trim() ||
-      !riverForm.terminationType.trim() ||
-      !riverForm.sourceType.trim()
-    ) {
-      showToast('请完整填写河流属性、行政区与流域水系信息')
-      return false
-    }
-    if (riverForm.nameSource === '其他' && !riverForm.nameSourceOther.trim()) {
-      showToast('请补充河流名称来源依据')
-      return false
-    }
-    if (
-      riverForm.terminationType === '其他' &&
-      !riverForm.terminationTypeOther.trim()
-    ) {
-      showToast('请补充河流终止类型说明')
-      return false
-    }
-    if (riverForm.sourceType === '其他' && !riverForm.sourceTypeOther.trim()) {
-      showToast('请补充河流源头补给类型说明')
-      return false
-    }
-    const sourceLongitude = parseDmsCoordinate(riverForm.sourceLongitude)
-    const sourceLatitude = parseDmsCoordinate(riverForm.sourceLatitude)
-    const mouthLongitude = parseDmsCoordinate(riverForm.mouthLongitude)
-    const mouthLatitude = parseDmsCoordinate(riverForm.mouthLatitude)
-    if (
-      sourceLongitude === null ||
-      sourceLatitude === null ||
-      mouthLongitude === null ||
-      mouthLatitude === null
-    ) {
-      showToast('请按度分秒格式填写河源与河口经纬度')
-      return false
-    }
-    if (
-      sourceLongitude < 73.5 ||
-      sourceLongitude > 96 ||
-      sourceLatitude < 34.7 ||
-      sourceLatitude > 48.4 ||
-      mouthLongitude < 73.5 ||
-      mouthLongitude > 96 ||
-      mouthLatitude < 34.7 ||
-      mouthLatitude > 48.4
-    ) {
-      showToast('河源或河口经纬度超出当前区域范围')
-      return false
-    }
-    if (!riverForm.sourceLocation.trim() || !riverForm.mouthLocation.trim()) {
-      showToast('请填写河源地点和河口地点')
-      return false
-    }
-    const length = Number(riverForm.length)
-    const basinArea = Number(riverForm.basinArea)
-    if (
-      !Number.isFinite(length) ||
-      !Number.isFinite(basinArea) ||
-      length < 0 ||
-      basinArea < 0
-    ) {
-      showToast('请填写有效的河流长度和流域面积')
-      return false
-    }
-    if (
-      !riverForm.reporter.trim() ||
-      !riverForm.reporterPhone.trim() ||
-      !riverForm.reporterOrg.trim() ||
-      !riverForm.reportDate.trim() ||
-      !riverForm.reviewer.trim() ||
-      !riverForm.reviewerPhone.trim() ||
-      !riverForm.reviewerOrg.trim() ||
-      !riverForm.reviewDate.trim() ||
-      !riverForm.submitLeader.trim() ||
-      !riverForm.submitDate.trim()
-    ) {
-      showToast('请完整填写填报、审核与报送签章信息')
-      return false
-    }
-    if (
-      riverForm.reportDate > riverForm.reviewDate ||
-      riverForm.reviewDate > riverForm.submitDate
-    ) {
-      showToast('日期需满足：填表日期 ≤ 审核日期 ≤ 报送日期')
+    if (!riverForm.classification.trim()) {
+      showToast('请选择管理级别')
       return false
     }
   }
@@ -3149,39 +3131,18 @@ const goToRiverStep = (step: 1 | 2) => {
   riverStep.value = step
 }
 
-const addRiverPoint = (event: MouseEvent) => {
-  if (isReadonly.value) return
-  const target = event.currentTarget as HTMLElement
-  const rect = target.getBoundingClientRect()
-  const x = Number((((event.clientX - rect.left) / rect.width) * 100).toFixed(2))
-  const y = Number((((event.clientY - rect.top) / rect.height) * 100).toFixed(2))
-  if (x < 1 || x > 99 || y < 1 || y > 99) return
-  riverPoints.value.push({
-    id: `point-${Date.now()}-${riverPoints.value.length + 1}`,
-    x,
-    y,
-    ...riverPointCoordinates(x, y),
-  })
-}
-
 const addRiverPointManually = () => {
-  const offset = riverPoints.value.length % 6
-  const x = 47 + (offset % 3) * 3
-  const y = 45 + Math.floor(offset / 3) * 4
   riverPoints.value.push({
     id: `point-${Date.now()}-${riverPoints.value.length + 1}`,
-    x,
-    y,
-    ...riverPointCoordinates(x, y),
+    x: 50,
+    y: 50,
+    longitude: '',
+    latitude: '',
   })
 }
 
 const removeRiverPoint = (pointId: string) => {
   riverPoints.value = riverPoints.value.filter((point) => point.id !== pointId)
-}
-
-const undoRiverPoint = () => {
-  riverPoints.value = riverPoints.value.slice(0, -1)
 }
 
 const clearRiverPoints = () => {
@@ -3266,6 +3227,7 @@ const saveRiverForm = () => {
       chief: riverForm.contact || '待落实',
       division: riverForm.region || '待完善',
       level: riverForm.classification,
+      highestLevel: riverForm.highestLevel,
       waterSystem: riverForm.waterSystem,
       basinArea: riverForm.basinArea ? `${riverForm.basinArea} km²` : '待完善',
       grade: riverForm.grade,
@@ -3357,6 +3319,7 @@ const saveRiverForm = () => {
       target.chief = riverForm.contact || '待落实'
       target.division = riverForm.region || '待完善'
       target.level = riverForm.classification
+      target.highestLevel = riverForm.highestLevel
       target.waterSystem = riverForm.waterSystem
       target.basinArea = riverForm.basinArea ? `${riverForm.basinArea} km²` : '待完善'
       target.grade = riverForm.grade
@@ -4985,7 +4948,7 @@ watch(
             <span>2</span>
             <div>
               <strong>位置标绘</strong>
-              <small>{{ isRiverEditor ? (isRiverSectionEditor ? '地图标记河段坐标点' : '地图标记河流坐标点') : isLakeEditor ? (isLakeSectionEditor ? '地图标绘湖片中心与边界' : '地图标绘湖泊中心与边界') : '地图标绘水库中心与边界' }}</small>
+              <small>{{ isRiverEditor ? (isRiverSectionEditor ? '输入坐标预览河段点位' : '输入坐标预览河流点位') : isLakeEditor ? (isLakeSectionEditor ? '地图标绘湖片中心与边界' : '地图标绘湖泊中心与边界') : '地图标绘水库中心与边界' }}</small>
             </div>
           </button>
         </nav>
@@ -5151,6 +5114,15 @@ watch(
                     v-model="riverForm.classification"
                     :disabled="isReadonly"
                   >
+                    <option>兵团级</option>
+                    <option>师级</option>
+                    <option>团级</option>
+                    <option>连级</option>
+                  </select>
+                </label>
+                <label v-if="isRiverSectionEditor" class="river-field">
+                  <span>最高管理级别</span>
+                  <select v-model="riverForm.highestLevel" disabled>
                     <option>兵团级</option>
                     <option>师级</option>
                     <option>团级</option>
@@ -5348,7 +5320,7 @@ watch(
                     <small>对应原表 1.1–1.6</small>
                   </header>
 
-                  <div class="lake-reference-grid is-two">
+                  <div class="lake-reference-grid is-three">
                     <label class="lake-reference-field">
                       <span>1.1 河流名称 <b>*</b></span>
                       <input
@@ -5365,10 +5337,22 @@ watch(
                         placeholder="例如：BT-RV-659001"
                       />
                     </label>
+                    <label class="lake-reference-field">
+                      <span>管理级别 <b>*</b></span>
+                      <select
+                        v-model="riverForm.classification"
+                        :disabled="isReadonly"
+                      >
+                        <option>兵团级</option>
+                        <option>师级</option>
+                        <option>团级</option>
+                        <option>连级</option>
+                      </select>
+                    </label>
                   </div>
 
                   <fieldset class="lake-reference-choice-group">
-                    <legend>1.3 河流名称来源（单选） <b>*</b></legend>
+                    <legend>1.3 河流名称来源（单选）</legend>
                     <div class="lake-reference-options is-source">
                       <label
                         v-for="(option, index) in RIVER_NAME_SOURCE_OPTIONS"
@@ -5432,7 +5416,7 @@ watch(
                   </header>
 
                   <fieldset class="lake-reference-choice-group">
-                    <legend>2. 跨界类型（单选） <b>*</b></legend>
+                    <legend>2. 跨界类型（单选）</legend>
                     <div class="lake-reference-options is-compact">
                       <label
                         v-for="(option, index) in RIVER_CROSS_BOUNDARY_OPTIONS"
@@ -5453,15 +5437,17 @@ watch(
 
                   <div class="lake-reference-grid is-three">
                     <label class="lake-reference-field">
-                      <span>3. 流经行政区 <b>*</b></span>
-                      <input
-                        v-model="riverForm.region"
+                      <span>3. 流经行政区</span>
+                      <AdministrativeDivisionMultiSelect
+                        :model-value="riverRegionValues"
+                        :regions="administrativeRegionValues"
                         :disabled="isReadonly"
-                        placeholder="例如：兵团 / 第八师 / 143团 / 3连"
+                        placeholder="请选择流经行政区，可多选"
+                        @update:model-value="applyRiverRegionsSelection"
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>4. 河流长度 <b>*</b></span>
+                      <span>4. 河流长度</span>
                       <div class="lake-reference-unit-input">
                         <input
                           v-model="riverForm.length"
@@ -5476,7 +5462,7 @@ watch(
                       </div>
                     </label>
                     <label class="lake-reference-field">
-                      <span>5. 流域面积 <b>*</b></span>
+                      <span>5. 流域面积</span>
                       <div class="lake-reference-unit-input">
                         <input
                           v-model="riverForm.basinArea"
@@ -5495,7 +5481,7 @@ watch(
                   <div class="river-reference-subsection">
                     <div class="lake-reference-grid is-three">
                       <label class="lake-reference-field">
-                        <span>6.1 所在一级流域（区域） <b>*</b></span>
+                        <span>6.1 所在一级流域（区域）</span>
                         <input
                           v-model="riverForm.primaryBasin"
                           :disabled="isReadonly"
@@ -5503,7 +5489,7 @@ watch(
                         />
                       </label>
                       <label class="lake-reference-field">
-                        <span>6.2 所在水系 <b>*</b></span>
+                        <span>6.2 所在水系</span>
                         <input
                           v-model="riverForm.waterSystem"
                           :disabled="isReadonly"
@@ -5511,7 +5497,7 @@ watch(
                         />
                       </label>
                       <fieldset class="lake-reference-choice-group">
-                        <legend>6.3 平原河网区河流 <b>*</b></legend>
+                        <legend>6.3 平原河网区河流</legend>
                         <div class="lake-reference-options is-compact">
                           <label
                             v-for="(option, index) in ['是', '否']"
@@ -5543,7 +5529,7 @@ watch(
 
                   <div class="lake-reference-grid is-two">
                     <label class="lake-reference-field">
-                      <span>7.1 河流级别 <b>*</b></span>
+                      <span>7.1 河流级别</span>
                       <input
                         v-model="riverForm.grade"
                         :disabled="isReadonly"
@@ -5551,7 +5537,7 @@ watch(
                       />
                     </label>
                     <fieldset class="lake-reference-choice-group">
-                      <legend>7.2 岸别 <b>*</b></legend>
+                      <legend>7.2 岸别</legend>
                       <div class="lake-reference-options is-compact">
                         <label
                           v-for="(option, index) in RIVER_BANK_OPTIONS"
@@ -5593,7 +5579,7 @@ watch(
                   </div>
 
                   <fieldset class="lake-reference-choice-group river-reference-subsection">
-                    <legend>9. 河流终止类型（单选） <b>*</b></legend>
+                    <legend>9. 河流终止类型（单选）</legend>
                     <div class="lake-reference-options is-compact">
                       <label
                         v-for="(option, index) in RIVER_TERMINATION_OPTIONS"
@@ -5642,7 +5628,7 @@ watch(
                     <strong class="river-reference-subsection-title">10. 河源位置</strong>
                     <div class="lake-reference-grid is-two">
                       <label class="lake-reference-field">
-                        <span>10.1 经度（度分秒） <b>*</b></span>
+                        <span>10.1 经度（度分秒）</span>
                         <input
                           v-model="riverForm.sourceLongitude"
                           :disabled="isReadonly"
@@ -5650,7 +5636,7 @@ watch(
                         />
                       </label>
                       <label class="lake-reference-field">
-                        <span>10.2 纬度（度分秒） <b>*</b></span>
+                        <span>10.2 纬度（度分秒）</span>
                         <input
                           v-model="riverForm.sourceLatitude"
                           :disabled="isReadonly"
@@ -5659,7 +5645,7 @@ watch(
                       </label>
                     </div>
                     <label class="lake-reference-field">
-                      <span>10.3 河源地点 <b>*</b></span>
+                      <span>10.3 河源地点</span>
                       <input
                         v-model="riverForm.sourceLocation"
                         :disabled="isReadonly"
@@ -5672,7 +5658,7 @@ watch(
                     <strong class="river-reference-subsection-title">11. 河口位置</strong>
                     <div class="lake-reference-grid is-two">
                       <label class="lake-reference-field">
-                        <span>11.1 经度（度分秒） <b>*</b></span>
+                        <span>11.1 经度（度分秒）</span>
                         <input
                           v-model="riverForm.mouthLongitude"
                           :disabled="isReadonly"
@@ -5680,7 +5666,7 @@ watch(
                         />
                       </label>
                       <label class="lake-reference-field">
-                        <span>11.2 纬度（度分秒） <b>*</b></span>
+                        <span>11.2 纬度（度分秒）</span>
                         <input
                           v-model="riverForm.mouthLatitude"
                           :disabled="isReadonly"
@@ -5689,7 +5675,7 @@ watch(
                       </label>
                     </div>
                     <label class="lake-reference-field">
-                      <span>11.3 河口地点 <b>*</b></span>
+                      <span>11.3 河口地点</span>
                       <input
                         v-model="riverForm.mouthLocation"
                         :disabled="isReadonly"
@@ -5703,7 +5689,7 @@ watch(
                   <header class="lake-reference-card-head">
                     <div>
                       <span class="lake-reference-card-badge">12</span>
-                      <h3>河流源头补给类型 <b class="river-reference-required">*</b></h3>
+                      <h3>河流源头补给类型</h3>
                     </div>
                   </header>
 
@@ -5751,11 +5737,11 @@ watch(
                   </header>
                   <div class="lake-reference-grid is-four">
                     <label class="lake-reference-field">
-                      <span>填表人 <b>*</b></span>
+                      <span>填表人</span>
                       <input v-model="riverForm.reporter" :disabled="isReadonly" placeholder="姓名" />
                     </label>
                     <label class="lake-reference-field">
-                      <span>联系电话 <b>*</b></span>
+                      <span>联系电话</span>
                       <input
                         v-model="riverForm.reporterPhone"
                         type="tel"
@@ -5764,7 +5750,7 @@ watch(
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>工作单位 <b>*</b></span>
+                      <span>工作单位</span>
                       <input
                         v-model="riverForm.reporterOrg"
                         :disabled="isReadonly"
@@ -5772,15 +5758,15 @@ watch(
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>填表日期 <b>*</b></span>
+                      <span>填表日期</span>
                       <input v-model="riverForm.reportDate" type="date" :disabled="isReadonly" />
                     </label>
                     <label class="lake-reference-field">
-                      <span>审核人 <b>*</b></span>
+                      <span>审核人</span>
                       <input v-model="riverForm.reviewer" :disabled="isReadonly" placeholder="姓名" />
                     </label>
                     <label class="lake-reference-field">
-                      <span>联系电话 <b>*</b></span>
+                      <span>联系电话</span>
                       <input
                         v-model="riverForm.reviewerPhone"
                         type="tel"
@@ -5789,7 +5775,7 @@ watch(
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>工作单位 <b>*</b></span>
+                      <span>工作单位</span>
                       <input
                         v-model="riverForm.reviewerOrg"
                         :disabled="isReadonly"
@@ -5797,11 +5783,11 @@ watch(
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>审核日期 <b>*</b></span>
+                      <span>审核日期</span>
                       <input v-model="riverForm.reviewDate" type="date" :disabled="isReadonly" />
                     </label>
                     <label class="lake-reference-field is-span-three">
-                      <span>报送单位负责人 <b>*</b></span>
+                      <span>报送单位负责人</span>
                       <input
                         v-model="riverForm.submitLeader"
                         :disabled="isReadonly"
@@ -5809,7 +5795,7 @@ watch(
                       />
                     </label>
                     <label class="lake-reference-field">
-                      <span>报送日期 <b>*</b></span>
+                      <span>报送日期</span>
                       <input v-model="riverForm.submitDate" type="date" :disabled="isReadonly" />
                     </label>
                   </div>
@@ -5823,11 +5809,11 @@ watch(
                   </header>
                   <div class="river-form-group-grid">
                     <label class="river-field">
-                      <span>河流名称 <b>*</b></span>
+                      <span>河流名称</span>
                       <input v-model="riverForm.name" :disabled="isReadonly" placeholder="请输入河流名称" />
                     </label>
                     <label class="river-field">
-                      <span>河流编码 <b>*</b></span>
+                      <span>河流编码</span>
                       <input v-model="riverForm.code" :disabled="isReadonly" placeholder="请输入河流编码" />
                     </label>
                     <label class="river-field">
@@ -6130,7 +6116,6 @@ watch(
               <div
                 class="river-map-canvas"
                 :class="{ 'is-readonly': isReadonly }"
-                @click="addRiverPoint"
               >
                 <img
                   :src="satelliteImage"
@@ -6139,33 +6124,27 @@ watch(
                 <div class="river-map-grid"></div>
                 <svg class="river-map-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                   <polyline
-                    v-if="riverPoints.length > 1"
+                    v-if="riverPreviewPoints.length > 1"
                     :points="riverPolylinePoints"
                     fill="none"
                     vector-effect="non-scaling-stroke"
                   />
                 </svg>
-                <button
-                  v-for="(point, index) in riverPoints"
+                <span
+                  v-for="point in riverPreviewPoints"
                   :key="point.id"
-                  type="button"
                   class="river-map-point"
                   :style="{ left: `${point.x}%`, top: `${point.y}%` }"
                   :title="`E ${formatCoordinate(point.longitude)}° / N ${formatCoordinate(point.latitude)}°`"
-                  :aria-label="`删除第 ${index + 1} 个坐标点`"
-                  @click.stop="removeRiverPoint(point.id)"
-                ></button>
+                ></span>
                 <div class="river-map-tools" @click.stop>
-                  <button type="button" title="撤销上一个坐标点" :disabled="!riverPoints.length" @click="undoRiverPoint">
-                    <RollbackIcon />
-                  </button>
                   <button type="button" title="清空坐标点" :disabled="!riverPoints.length" @click="clearRiverPoints">
                     <DeleteIcon />
                   </button>
                 </div>
                 <div class="river-map-tip">
                   <LocationIcon />
-                  点击底图添加坐标点
+                  坐标输入后实时预览
                 </div>
                 <div class="river-map-status">CGCS2000 · 新疆生产建设兵团</div>
               </div>
@@ -6221,10 +6200,6 @@ watch(
                   <span>暂无{{ isRiverSectionEditor ? '河段' : '河流' }}坐标点</span>
                 </div>
                 <footer>
-                  <button type="button" :disabled="!riverPoints.length" @click="undoRiverPoint">
-                    <RollbackIcon />
-                    撤销
-                  </button>
                   <button type="button" :disabled="!riverPoints.length" @click="clearRiverPoints">
                     <DeleteIcon />
                     清空
@@ -7636,8 +7611,9 @@ watch(
 
     <div v-if="personnelOpen" class="dialog-backdrop" @click.self="personnelOpen = false">
       <form class="admin-dialog personnel-dialog app-dialog" @submit.prevent="savePersonnelBinding">
-        <header class="dialog-head">
-          <div>
+        <header class="dialog-head personnel-dialog-head">
+          <div class="personnel-title">
+            <span class="personnel-title-icon"><UsergroupIcon /></span>
             <h2>管理人员</h2>
           </div>
           <button type="button" aria-label="关闭" @click="personnelOpen = false">
@@ -7645,44 +7621,33 @@ watch(
           </button>
         </header>
 
-        <div class="personnel-river-context">
-          <div>
-            <strong>{{ managementTargetName(personnelRiver) }}</strong>
-            <small>
-              {{ managementTargetType(personnelRiver) }} ·
-              {{ managementTargetCode(personnelRiver) }}
-            </small>
-          </div>
-          <span>{{ personnelRiver?.division }}</span>
-        </div>
-
         <div class="personnel-body">
-          <section class="personnel-bound-panel" aria-label="已绑定人员">
-            <header class="personnel-panel-head">
-              <div>
-                <strong>已绑定人员</strong>
-                <small>
-                  解除后将从当前{{ managementTargetType(personnelRiver) }}责任人中移除，保存后生效
-                </small>
+          <section class="personnel-patrol-section personnel-chief-section" aria-label="河湖长绑定">
+            <header class="personnel-patrol-head">
+              <div class="personnel-section-title">
+                <UsergroupIcon />
+                <strong>河湖长（按人员手动绑定）</strong>
               </div>
-              <span>共 {{ selectedPersonnelCount }} 人</span>
+              <span>从右侧人员列表中手动添加或解除河湖责任人</span>
             </header>
 
-            <div class="personnel-bound-groups">
-              <section class="personnel-bound-group">
-                <header>
-                  <UserIcon />
-                  <strong>河湖长</strong>
-                  <span>{{ selectedChiefUsers.length }} 人</span>
+            <div class="personnel-patrol-grid">
+              <section class="personnel-bound-panel" aria-label="已绑定河湖长">
+                <header class="personnel-panel-head">
+                  <strong>已绑定河湖长</strong>
+                  <span>共 {{ selectedChiefUsers.length }} 人</span>
                 </header>
                 <div class="personnel-selected-list">
-                  <article v-for="user in selectedChiefUsers" :key="user.id" class="personnel-selected-row">
+                  <article
+                    v-for="user in selectedChiefUsers"
+                    :key="user.id"
+                    class="personnel-selected-row"
+                  >
                     <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
                     <span class="personnel-user-copy">
                       <strong>{{ user.name }}</strong>
                       <small>{{ user.organization }} · {{ user.role }}</small>
                     </span>
-                    <span class="personnel-role-tag is-chief">河湖长</span>
                     <button
                       type="button"
                       class="personnel-remove-action"
@@ -7697,20 +7662,93 @@ watch(
                 </div>
               </section>
 
-              <section class="personnel-bound-group">
-                <header>
-                  <LocationIcon />
-                  <strong>巡河员</strong>
-                  <span>{{ selectedPatrolUsers.length }} 人</span>
+              <section class="personnel-add-panel" aria-label="选择河湖长人员">
+                <header class="personnel-panel-head">
+                  <strong>选择河湖长人员</strong>
+                  <span>{{ personnelAvailableChiefUsers.length }} 人可选</span>
+                </header>
+
+                <div class="personnel-toolbar has-level-filter">
+                  <label>
+                    <SearchIcon />
+                    <input
+                      v-model="personnelChiefSearch"
+                      type="search"
+                      placeholder="搜索人员姓名、账号、所属单位..."
+                    />
+                  </label>
+                  <select
+                    v-model="personnelChiefLevelFilter"
+                    class="personnel-level-select"
+                    aria-label="按河湖长级别筛选"
+                  >
+                    <option value="全部级别">全部级别</option>
+                    <option v-for="level in USER_LEVEL_OPTIONS" :key="level" :value="level">
+                      {{ level }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="personnel-user-list">
+                  <article
+                    v-for="user in personnelAvailableChiefUsers"
+                    :key="user.id"
+                    class="personnel-user-option"
+                  >
+                    <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
+                    <span class="personnel-user-copy">
+                      <span class="personnel-user-title">
+                        <strong>{{ user.name }}</strong>
+                        <em class="personnel-level-tag">{{ user.level }}</em>
+                      </span>
+                      <small>{{ user.organization }} · {{ user.role }}</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="personnel-bind-action"
+                      @click="addPersonnelBinding(String(user.id), 'chief')"
+                    >
+                      绑定河湖长
+                    </button>
+                  </article>
+                  <div v-if="!personnelAvailableChiefUsers.length" class="personnel-empty">
+                    {{
+                      personnelChiefSearch || personnelChiefLevelFilter !== '全部级别'
+                        ? '当前筛选条件下暂无可添加人员'
+                        : '暂无可绑定河湖长人员'
+                    }}
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="personnel-patrol-section" aria-label="巡河员绑定">
+            <header class="personnel-patrol-head">
+              <div class="personnel-section-title">
+                <LocationIcon />
+                <strong>巡河员（按人员手动绑定）</strong>
+              </div>
+              <span>从右侧人员列表中手动添加或解除巡河责任人</span>
+            </header>
+
+            <div class="personnel-patrol-grid">
+              <section class="personnel-bound-panel" aria-label="已绑定巡河员">
+                <header class="personnel-panel-head">
+                  <strong>已绑定巡河员</strong>
+                  <span>共 {{ selectedPatrolUsers.length }} 人</span>
                 </header>
                 <div class="personnel-selected-list">
-                  <article v-for="user in selectedPatrolUsers" :key="user.id" class="personnel-selected-row">
+                  <article
+                    v-for="user in selectedPatrolUsers"
+                    :key="user.id"
+                    class="personnel-selected-row"
+                  >
                     <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
                     <span class="personnel-user-copy">
                       <strong>{{ user.name }}</strong>
                       <small>{{ user.organization }} · {{ user.role }}</small>
                     </span>
-                    <span class="personnel-role-tag is-patrol">巡河员</span>
                     <button
                       type="button"
                       class="personnel-remove-action"
@@ -7724,59 +7762,53 @@ watch(
                   </div>
                 </div>
               </section>
-            </div>
-          </section>
 
-          <section class="personnel-add-panel" aria-label="添加人员">
-            <header class="personnel-panel-head">
-              <div>
-                <strong>添加人员</strong>
-                <small>从用户列表中选择绑定类型，人员会加入左侧已绑定列表</small>
-              </div>
-              <span>{{ personnelAvailableUsers.length }} 人可添加</span>
-            </header>
+              <section class="personnel-add-panel" aria-label="选择巡河人员">
+                <header class="personnel-panel-head">
+                  <strong>选择巡河人员</strong>
+                  <span>{{ personnelAvailablePatrolUsers.length }} 人可选</span>
+                </header>
 
-            <div class="personnel-toolbar">
-              <label>
-                <SearchIcon />
-                <input
-                  v-model="personnelSearch"
-                  type="search"
-                  placeholder="搜索可添加人员姓名、账号、机构或角色..."
-                />
-              </label>
-            </div>
-
-            <div class="personnel-user-list">
-              <article
-                v-for="user in personnelAvailableUsers"
-                :key="user.id"
-                class="personnel-user-option"
-              >
-                <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
-                <span class="personnel-user-copy">
-                  <strong>{{ user.name }}</strong>
-                  <small>{{ user.organization }} · {{ user.role }}</small>
-                </span>
-                <span class="personnel-user-account">{{ user.account }}</span>
-                <div class="personnel-add-actions">
-                  <button type="button" @click="addPersonnelBinding(String(user.id), 'chief')">
-                    添加河湖长
-                  </button>
-                  <button type="button" @click="addPersonnelBinding(String(user.id), 'patrol')">
-                    添加巡河员
-                  </button>
+                <div class="personnel-toolbar">
+                  <label>
+                    <SearchIcon />
+                    <input
+                      v-model="personnelPatrolSearch"
+                      type="search"
+                      placeholder="搜索人员姓名、账号、所属单位..."
+                    />
+                  </label>
                 </div>
-              </article>
-              <div v-if="!personnelAvailableUsers.length" class="personnel-empty">
-                {{ personnelSearch ? '未找到匹配的可添加人员' : '暂无未绑定人员' }}
-              </div>
+
+                <div class="personnel-user-list">
+                  <article
+                    v-for="user in personnelAvailablePatrolUsers"
+                    :key="user.id"
+                    class="personnel-user-option"
+                  >
+                    <span class="personnel-avatar">{{ String(user.name).slice(0, 1) }}</span>
+                    <span class="personnel-user-copy">
+                      <strong>{{ user.name }}</strong>
+                      <small>{{ user.organization }} · {{ user.role }}</small>
+                    </span>
+                    <button
+                      type="button"
+                      class="personnel-bind-action"
+                      @click="addPersonnelBinding(String(user.id), 'patrol')"
+                    >
+                      绑定巡河员
+                    </button>
+                  </article>
+                  <div v-if="!personnelAvailablePatrolUsers.length" class="personnel-empty">
+                    {{ personnelPatrolSearch ? '未找到匹配的可添加人员' : '暂无可绑定巡河人员' }}
+                  </div>
+                </div>
+              </section>
             </div>
           </section>
         </div>
 
         <footer class="dialog-foot personnel-foot">
-          <span>河湖长 {{ selectedChiefUsers.length }} 人 · 巡河员 {{ selectedPatrolUsers.length }} 人</span>
           <div>
             <button type="button" class="secondary-action" @click="personnelOpen = false">取消</button>
             <button type="submit" class="primary-action">保存绑定</button>
@@ -10294,12 +10326,8 @@ watch(
   border: 1px solid #c5d9de;
   border-radius: 5px;
   background: #dce8e9;
-  cursor: crosshair;
-  isolation: isolate;
-}
-
-.river-map-canvas.is-readonly {
   cursor: default;
+  isolation: isolate;
 }
 
 .river-map-canvas > img {
@@ -10365,6 +10393,7 @@ watch(
     0 0 0 3px rgba(124, 194, 204, 0.24),
     0 3px 8px rgba(14, 41, 49, 0.18);
   transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .river-map-point::after {
@@ -10373,17 +10402,6 @@ watch(
   border-radius: 50%;
   content: "";
   background: #86c5cf;
-}
-
-.river-map-point:hover {
-  background: #bd6258;
-  box-shadow:
-    0 0 0 3px rgba(185, 84, 73, 0.2),
-    0 4px 10px rgba(14, 41, 49, 0.28);
-}
-
-.river-map-point:hover::after {
-  background: #fff;
 }
 
 .river-map-tools {
@@ -10639,56 +10657,215 @@ watch(
 }
 
 .personnel-dialog {
-  display: flex;
+  display: grid;
   width: min(1180px, calc(100vw - 36px));
   max-height: calc(100vh - 36px);
-  flex-direction: column;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.personnel-river-context {
+.personnel-dialog-head {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 11px 18px;
-  border-bottom: 1px solid #e4edef;
-  background: #f7fbfc;
+  padding: 24px 28px 20px;
+  border-bottom: 1px solid #e1edf2;
+  background: #fff;
 }
 
-.personnel-river-context > div {
+.personnel-title {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 14px;
 }
 
-.personnel-river-context strong {
-  color: #29464e;
-  font-size: 13px;
+.personnel-title-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--water-primary);
+  font-size: 22px !important;
 }
 
-.personnel-river-context small,
-.personnel-river-context > span {
-  color: #7a8b91;
-  font-size: 9px;
+.personnel-title-icon svg {
+  width: 22px;
+  height: 22px;
+  color: #fff;
 }
 
-.personnel-river-context > span {
-  overflow: hidden;
-  max-width: 50%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.personnel-dialog .personnel-title h2 {
+  margin: 0;
+  color: #1c333a;
+  font-size: 22px !important;
+  font-weight: 650;
+}
+
+.personnel-dialog-head > button {
+  width: 36px;
+  height: 36px;
 }
 
 .personnel-body {
-  display: grid;
+  display: block;
   flex: 1 1 auto;
   min-height: 0;
-  grid-template-columns: minmax(360px, 0.9fr) minmax(520px, 1.1fr);
-  gap: 14px;
-  padding: 14px 18px;
-  overflow: hidden;
+  padding: 24px 28px;
+  overflow: auto;
+  background: #fff;
+}
+
+.personnel-duty-card {
+  padding: 0 22px 22px;
+  border: 1px solid #d8e4ea;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.personnel-duty-head,
+.personnel-patrol-head {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.personnel-duty-head {
+  margin-bottom: 4px;
+  border-bottom: 1px solid #e4edf1;
+}
+
+.personnel-section-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #2d4850;
+}
+
+.personnel-section-title svg {
+  flex: 0 0 18px;
+  color: var(--water-primary);
+  font-size: 18px;
+}
+
+.personnel-section-title strong {
+  font-weight: 650;
+}
+
+.personnel-duty-head > span,
+.personnel-patrol-head > span {
+  color: #50656d;
+}
+
+.personnel-duty-head > span {
+  padding: 6px 16px;
+  border-radius: 16px;
+  background: #dff1f8;
+  white-space: nowrap;
+}
+
+.personnel-duty-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  padding-top: 18px;
+}
+
+.personnel-duty-field,
+.personnel-duty-linked {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.personnel-duty-field > span:first-child,
+.personnel-duty-linked > span:first-child {
+  color: #344c54;
+  font-weight: 600;
+}
+
+.personnel-duty-field b {
+  color: var(--water-danger);
+}
+
+.personnel-duty-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.personnel-duty-select select {
+  width: 100%;
+  height: 46px;
+  padding: 0 42px 0 14px;
+  border: 1px solid #cbd9df;
+  border-radius: 6px;
+  outline: 0;
+  color: #2f474f;
+  background: #fff;
+  appearance: none;
+}
+
+.personnel-duty-select select:focus {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.08);
+}
+
+.personnel-duty-select > svg {
+  position: absolute;
+  right: 14px;
+  color: #647980;
+  pointer-events: none;
+}
+
+.personnel-duty-person {
+  display: grid;
+  min-height: 66px;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 14px;
+  border: 1px solid #d8e2ec;
+  border-radius: 8px;
+  background: #edf3fb;
+}
+
+.personnel-linked-tag {
+  padding: 6px 14px;
+  border-radius: 15px;
+  color: #176d7f;
+  background: #dceff5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.personnel-duty-empty {
+  display: grid;
+  min-height: 66px;
+  place-items: center;
+  border: 1px dashed #cbd9df;
+  border-radius: 8px;
+  color: #7c8d93;
+  background: #f8fbfc;
+}
+
+.personnel-patrol-section {
+  margin-top: 26px;
+}
+
+.personnel-patrol-section.personnel-chief-section {
+  margin-top: 0;
+}
+
+.personnel-patrol-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
 }
 
 .personnel-bound-panel,
@@ -10698,9 +10875,17 @@ watch(
   min-height: 0;
   overflow: hidden;
   flex-direction: column;
-  border: 1px solid #d8e5e9;
-  border-radius: 6px;
+  border: 1px solid #d6e2e8;
+  border-radius: 8px;
   background: #fff;
+}
+
+.personnel-bound-panel {
+  min-height: 330px;
+}
+
+.personnel-add-panel {
+  min-height: 360px;
 }
 
 .personnel-panel-head {
@@ -10709,123 +10894,56 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 13px;
-  border-bottom: 1px solid #e0eaed;
-  background: #f6fafb;
-}
-
-.personnel-panel-head > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
+  padding: 16px 18px;
+  border-bottom: 1px solid #e3ecef;
+  background: #fff;
 }
 
 .personnel-panel-head strong {
-  color: #29464e;
+  color: #2b444c;
   font-weight: 650;
-}
-
-.personnel-panel-head small {
-  color: #7a8b91;
-  line-height: 1.45;
 }
 
 .personnel-panel-head > span {
   flex: 0 0 auto;
-  padding: 3px 8px;
-  border-radius: 11px;
-  color: #52727c;
-  background: #e7f1f4;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 12px !important;
+  padding: 5px 12px;
+  border-radius: 15px;
+  color: #176d7f;
+  background: #dff1f8;
   white-space: nowrap;
 }
 
-.personnel-bound-groups {
+.personnel-selected-list {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px;
+  gap: 14px;
+  padding: 18px;
   overflow: auto;
-  background: #f8fbfc;
-}
-
-.personnel-bound-group {
-  overflow: hidden;
-  border: 1px solid #dbe7ea;
-  border-radius: 5px;
-  background: #fff;
-}
-
-.personnel-bound-group > header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 11px;
-  border-bottom: 1px solid #e3ecef;
-  color: #466069;
-  background: #f3f8f9;
-}
-
-.personnel-bound-group > header svg {
-  color: var(--water-primary);
-  font-size: 15px;
-}
-
-.personnel-bound-group > header strong {
-  font-weight: 650;
-}
-
-.personnel-bound-group > header span {
-  margin-left: auto;
-  color: #7c8d93;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 12px !important;
 }
 
 .personnel-selected-row {
   display: grid;
-  min-height: 55px;
-  grid-template-columns: 34px minmax(0, 1fr) auto 52px;
+  min-height: 76px;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border-bottom: 1px solid #edf2f4;
-}
-
-.personnel-selected-row:last-child {
-  border-bottom: 0;
-}
-
-.personnel-role-tag {
-  padding: 3px 7px;
-  border-radius: 10px;
-  font-size: 12px !important;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.personnel-role-tag.is-chief {
-  color: #176d7f;
-  background: #e2f2f5;
-}
-
-.personnel-role-tag.is-patrol {
-  color: #356b98;
-  background: #e8f1fa;
+  gap: 13px;
+  padding: 12px 14px;
+  border: 1px solid #d7e1ea;
+  border-radius: 8px;
+  background: #eff4fb;
 }
 
 .personnel-remove-action {
-  height: 28px;
-  padding: 0 7px;
+  height: 34px;
+  padding: 0 13px;
   border: 1px solid #e5cccc;
-  border-radius: 4px;
+  border-radius: 6px;
   color: #a34848;
   background: #fff8f8;
-  font-size: 12px !important;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .personnel-remove-action:hover {
@@ -10835,7 +10953,7 @@ watch(
 
 .personnel-group-empty {
   display: grid;
-  min-height: 78px;
+  min-height: 140px;
   place-items: center;
   color: #89999f;
   background: #fbfdfe;
@@ -10846,20 +10964,25 @@ watch(
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 14px 18px;
+}
+
+.personnel-toolbar.has-level-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px;
 }
 
 .personnel-toolbar label {
   display: flex;
   width: 100%;
-  height: 34px;
+  height: 42px;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px;
+  gap: 8px;
+  padding: 0 12px;
   border: 1px solid #ccdade;
-  border-radius: 4px;
+  border-radius: 6px;
   color: #74868c;
-  background: #f7fbfc;
+  background: #f6f9fb;
 }
 
 .personnel-toolbar input {
@@ -10869,128 +10992,148 @@ watch(
   outline: 0;
   color: #30484f;
   background: transparent;
-  font-size: 14px;
+}
+
+.personnel-level-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 32px 0 12px;
+  border: 1px solid #ccdade;
+  border-radius: 6px;
+  outline: 0;
+  color: #30484f;
+  background-color: #f6f9fb;
+  cursor: pointer;
+}
+
+.personnel-level-select:focus {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 3px rgba(25, 127, 145, 0.1);
 }
 
 .personnel-user-list {
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  flex-direction: column;
+  gap: 10px;
   overflow: auto;
-  margin: 0 12px 12px;
-  border: 1px solid #dbe7ea;
-  border-radius: 4px;
+  margin: 0 18px 18px;
 }
 
 .personnel-user-option {
   display: grid;
-  min-height: 56px;
-  grid-template-columns: 34px minmax(120px, 1fr) 92px auto;
+  min-height: 72px;
+  flex: 0 0 auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 8px 11px;
-  border-bottom: 1px solid #e6edef;
+  gap: 13px;
+  padding: 11px 14px;
+  border: 1px solid #d8e4ea;
+  border-radius: 8px;
   background: #fff;
 }
 
-.personnel-user-option:last-child {
-  border-bottom: 0;
-}
-
 .personnel-user-option:hover {
-  background: #f7fbfc;
+  border-color: #bad6df;
+  background: #f8fbfc;
 }
 
 .personnel-avatar {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 42px;
+  height: 42px;
   place-items: center;
   border: 1px solid #c5dde2;
   border-radius: 50%;
   color: var(--water-primary);
   background: #e9f5f8;
-  font-size: 11px;
+  font-size: 14px !important;
   font-weight: 650;
+}
+
+.personnel-avatar.is-large {
+  width: 42px;
+  height: 42px;
 }
 
 .personnel-user-copy {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+}
+
+.personnel-user-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .personnel-user-copy strong {
-  color: #2b454d;
+  color: #243d45;
+  font-weight: 650;
+}
+
+.personnel-level-tag {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid #cfe2e8;
+  border-radius: 10px;
+  color: #4c7883;
+  background: #f1f8fa;
   font-size: 11px;
+  font-style: normal;
+  line-height: 18px;
 }
 
 .personnel-user-copy small {
   overflow: hidden;
   color: #7b8c92;
-  font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.personnel-user-account {
-  overflow: hidden;
-  color: #61777e;
-  font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.personnel-add-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.personnel-add-actions button {
-  height: 30px;
-  padding: 0 9px;
-  border: 1px solid #bcd5dd;
-  border-radius: 4px;
+.personnel-bind-action {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid #c6dce8;
+  border-radius: 17px;
   color: #176d7f;
-  background: #f2fafb;
-  font-size: 12px !important;
+  background: #e7f2f8;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.personnel-add-actions button:last-child {
-  border-color: #c4d6e8;
-  color: #356b98;
-  background: #f2f7fc;
-}
-
-.personnel-add-actions button:hover {
-  border-color: var(--water-primary);
-  background: #e8f6f8;
+.personnel-bind-action:hover {
+  border-color: #8dc0ce;
+  background: #dcedf4;
 }
 
 .personnel-empty {
   display: grid;
-  min-height: 190px;
+  min-height: 160px;
   place-items: center;
   color: #88989e;
 }
 
 .personnel-foot {
   align-items: center;
-  justify-content: space-between;
-}
-
-.personnel-foot > span {
-  color: #72858c;
-  font-size: 9px;
+  justify-content: flex-end;
+  padding: 18px 28px;
+  background: #fff;
 }
 
 .personnel-foot > div {
   display: flex;
-  gap: 8px;
+  gap: 14px;
+}
+
+.personnel-foot button {
+  min-width: 116px;
+  height: 44px;
+  border-radius: 6px;
 }
 
 .public-sign-dialog {
@@ -11474,6 +11617,7 @@ watch(
 }
 
 .lake-reference-field > input,
+.lake-reference-field > select,
 .lake-reference-other-input,
 .lake-reference-unit-input input {
   width: 100%;
@@ -11488,6 +11632,7 @@ watch(
 }
 
 .lake-reference-field > input:focus,
+.lake-reference-field > select:focus,
 .lake-reference-other-input:focus,
 .lake-reference-unit-input input:focus {
   border-color: var(--water-primary);
@@ -11495,6 +11640,7 @@ watch(
 }
 
 .lake-reference-field > input:disabled,
+.lake-reference-field > select:disabled,
 .lake-reference-other-input:disabled,
 .lake-reference-unit-input input:disabled {
   color: #717782;
@@ -11568,10 +11714,6 @@ watch(
   color: var(--water-primary);
   font-size: 11px;
   font-weight: 650;
-}
-
-.river-reference-required {
-  color: #ba1a1a;
 }
 
 .lake-reference-option {
@@ -11815,29 +11957,21 @@ watch(
     min-height: 340px;
   }
 
-  .personnel-body {
-    align-content: start;
+  .personnel-duty-grid,
+  .personnel-patrol-grid {
     grid-template-columns: 1fr;
-    grid-auto-rows: max-content;
-    overflow: auto;
   }
 
   .personnel-bound-panel {
-    min-height: auto;
-    flex: none;
+    min-height: 300px;
   }
 
   .personnel-add-panel {
     min-height: 430px;
   }
 
-  .personnel-bound-groups {
-    flex: none;
-    overflow: visible;
-  }
-
   .personnel-user-option {
-    grid-template-columns: 34px minmax(120px, 1fr) 92px auto;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
   }
 
   .lake-reference-options.is-source {
@@ -12112,30 +12246,70 @@ watch(
     max-width: 100%;
   }
 
-  .personnel-river-context {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
+  .personnel-dialog-head {
+    padding: 18px;
   }
 
-  .personnel-river-context > span {
-    max-width: 100%;
+  .personnel-title {
+    gap: 10px;
+  }
+
+  .personnel-title-icon {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+    font-size: 18px !important;
+  }
+
+  .personnel-dialog .personnel-title h2 {
+    font-size: 18px !important;
+  }
+
+  .personnel-duty-head,
+  .personnel-patrol-head {
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    padding: 14px 0;
+  }
+
+  .personnel-duty-head > span,
+  .personnel-patrol-head > span {
+    padding-left: 27px;
   }
 
   .personnel-body {
-    gap: 10px;
-    padding: 10px;
+    padding: 12px;
+  }
+
+  .personnel-duty-card {
+    padding: 0 14px 16px;
+  }
+
+  .personnel-duty-grid {
+    gap: 18px;
+    padding-top: 14px;
+  }
+
+  .personnel-patrol-section {
+    margin-top: 20px;
+  }
+
+  .personnel-patrol-grid {
+    gap: 16px;
   }
 
   .personnel-panel-head {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 7px;
+    padding: 14px;
   }
 
   .personnel-toolbar {
-    align-items: stretch;
-    flex-direction: column;
+    padding: 12px;
+  }
+
+  .personnel-toolbar.has-level-filter {
+    grid-template-columns: 1fr;
   }
 
   .personnel-toolbar label {
@@ -12143,40 +12317,45 @@ watch(
   }
 
   .personnel-user-list {
-    margin-right: 11px;
-    margin-left: 11px;
+    margin-right: 12px;
+    margin-bottom: 12px;
+    margin-left: 12px;
   }
 
   .personnel-user-option {
-    grid-template-columns: 32px minmax(0, 1fr);
-    padding-right: 8px;
-    padding-left: 8px;
+    grid-template-columns: 38px minmax(0, 1fr);
+    padding: 10px 12px;
   }
 
-  .personnel-add-actions {
+  .personnel-bind-action {
     grid-column: 2;
-    justify-content: flex-start;
-  }
-
-  .personnel-user-account {
-    display: none;
+    justify-self: start;
   }
 
   .personnel-selected-row {
-    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    padding: 10px 12px;
   }
 
-  .personnel-role-tag {
-    display: none;
+  .personnel-duty-person {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .personnel-linked-tag {
+    grid-column: 2;
+    justify-self: start;
   }
 
   .personnel-foot {
-    align-items: stretch;
-    flex-direction: column;
+    padding: 14px 12px;
   }
 
   .personnel-foot > div {
     justify-content: flex-end;
+  }
+
+  .personnel-foot button {
+    min-width: 104px;
   }
 
   .public-sign-body {

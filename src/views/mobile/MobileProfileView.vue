@@ -3,7 +3,6 @@ import { onBeforeUnmount, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ChevronRightIcon,
-  MapIcon,
   PoweroffIcon,
   SecuredIcon,
   SettingIcon,
@@ -31,13 +30,6 @@ const menuItems: ProfileMenuItem[] = [
     caption: '查看巡河记录与问题处置',
     icon: TaskTimeIcon,
     path: '/mobile/patrol-stats',
-  },
-  {
-    key: 'waters',
-    label: '责任河湖',
-    caption: '玛纳斯河、博斯腾湖',
-    icon: MapIcon,
-    path: '/mobile/directory',
   },
   {
     key: 'security',
