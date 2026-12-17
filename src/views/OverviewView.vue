@@ -20,10 +20,12 @@ import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTreeSelect from '@/components/AdministrativeDivisionTreeSelect.vue'
 import RiverDetailView from '@/views/RiverDetailView.vue'
 import {
+  chiefEntries,
   lakeEntries,
   reservoirEntries,
   riverEntries,
   type LakeSection,
+  type ManagementLevel,
   type RiverSection,
   type WaterEntry,
 } from '@/data/platform'
@@ -60,6 +62,17 @@ type DirectoryEntry = {
   division: string
   chief: string
   image?: string
+}
+type RiverChiefRecord = {
+  id: string
+  parentId?: string
+  level: ManagementLevel
+  region: string
+  name: string
+  type: string
+  duty: string
+  depth: number
+  canDrillDown: boolean
 }
 type HydroOverviewMetric = {
   label: string
@@ -159,6 +172,15 @@ const patrolRegion = ref('全部地区')
 const patrolKeyword = ref('')
 const appliedPatrolRegion = ref('全部地区')
 const appliedPatrolKeyword = ref('')
+const expandedRiverChiefIds = ref<string[]>([])
+
+const riverChiefLevelOrder: ManagementLevel[] = ['兵团级', '师级', '团级', '连级']
+const riverChiefLevelClass: Record<ManagementLevel, string> = {
+  兵团级: 'corps',
+  师级: 'division',
+  团级: 'regiment',
+  连级: 'company',
+}
 
 const layerGroups = [
   { name: '河湖库', items: ['河流', '湖泊', '水库'] },
@@ -826,8 +848,9 @@ const paginatedRiverSections = computed(() => {
   return activeWaterSections.value.slice(start, start + riverSectionPageSize)
 })
 
-watch(detailWaterId, () => {
+watch([detailWaterId, selectedWaterSectionId], () => {
   riverSectionPage.value = 1
+  expandedRiverChiefIds.value = []
 })
 
 const activeRiverNoticeBoards = computed(() =>
@@ -863,6 +886,75 @@ const riverRecordData = computed(() => {
     { id: 'p6', region: '第一师 · 12团 · 8连', name: '姚斌鹏', duty: '连级巡河员' },
   ]
 
+  const chiefStartLevel = selectedSection?.managementLevel ?? water.managementLevel
+  const chiefStartLevelIndex = Math.max(0, riverChiefLevelOrder.indexOf(chiefStartLevel))
+  const divisionSegments = water.division.split(' / ').map((segment) => segment.trim())
+  const divisionRoot = divisionSegments[0] ?? water.division
+  const normalizedDivision = divisionSegments.join(' · ')
+  const regionalChiefs = chiefEntries.filter(
+    (entry) =>
+      entry.managedWaterIds.includes(water.id) ||
+      entry.region.startsWith(divisionRoot),
+  )
+  const companyPatrol = patrols.find(
+    (entry) =>
+      entry.region === normalizedDivision ||
+      entry.region.startsWith(divisionRoot),
+  )
+  const chiefForLevel = (level: ManagementLevel, levelIndex: number) => {
+    if (levelIndex === chiefStartLevelIndex) {
+      return selectedSection?.chief ?? water.chief
+    }
+    if (level === '师级') {
+      return profile?.deputyChief ?? regionalChiefs.find((entry) => entry.level === level)?.name ?? water.chief
+    }
+    if (level === '团级') {
+      return (
+        activeWaterSections.value.find((section) => section.managementLevel === level)?.chief ??
+        regionalChiefs.find((entry) => entry.level === level)?.name ??
+        companyPatrol?.name ??
+        water.chief
+      )
+    }
+    return (
+      companyPatrol?.name ??
+      regionalChiefs.find((entry) => entry.level === level)?.name ??
+      activeWaterSections.value.find((section) => section.managementLevel === level)?.chief ??
+      water.chief
+    )
+  }
+  const chiefRegionForLevel = (level: ManagementLevel) => {
+    if (level === '兵团级') return '新疆生产建设兵团'
+    if (level === '师级') return divisionRoot
+    if (level === '团级') return divisionSegments.slice(0, 2).join(' / ') || divisionRoot
+    return divisionSegments.join(' / ') || divisionRoot
+  }
+  const chiefHierarchy = riverChiefLevelOrder
+    .map((level, levelIndex) => ({ level, levelIndex }))
+    .filter(({ levelIndex }) => levelIndex >= chiefStartLevelIndex)
+    .map(({ level, levelIndex }, index, levels): RiverChiefRecord => {
+      const name = chiefForLevel(level, levelIndex)
+      const isDeputy =
+        levelIndex > chiefStartLevelIndex &&
+        level === '师级' &&
+        name === profile?.deputyChief
+      return {
+        id: `${water.id}:${selectedSection?.id ?? 'water'}:${level}`,
+        parentId: index > 0 ? `${water.id}:${selectedSection?.id ?? 'water'}:${levels[index - 1].level}` : undefined,
+        level,
+        region: chiefRegionForLevel(level),
+        name,
+        type: isDeputy
+          ? isLake ? '副湖长' : '副河（段）长'
+          : isLake ? '湖长' : '河（段）长',
+        duty: isDeputy
+          ? '河湖长制责任片区副河湖长'
+          : `${level}${isLake ? '湖长' : '河长'}`,
+        depth: index,
+        canDrillDown: index > 0 && index < levels.length - 1,
+      }
+    })
+
   return {
     basic: {
       waterName: water.name,
@@ -882,22 +974,7 @@ const riverRecordData = computed(() => {
       goal: profile?.goal ?? '水域空间完整、岸线稳定、湖片管理责任清晰。',
       note: `已纳入兵团河湖长制“${isLake ? '一湖一档' : '一河一档'}”管理。`,
     },
-    chiefs: [
-      {
-        id: 'c1',
-        region: '新疆生产建设兵团',
-        name: water.chief,
-        type: isLake ? '湖长' : '河（段）长',
-        duty: `${water.managementLevel}河湖长`,
-      },
-      {
-        id: 'c2',
-        region: water.division,
-        name: deputyChief,
-        type: isLake ? '副湖长' : '副河（段）长',
-        duty: '河湖长制责任片区副河湖长',
-      },
-    ],
+    chiefs: chiefHierarchy,
     patrols,
     sandManagers: [
       {
@@ -938,6 +1015,39 @@ const riverRecordData = computed(() => {
     ],
   }
 })
+
+const visibleRiverChiefs = computed(() => {
+  const chiefs = riverRecordData.value?.chiefs ?? []
+  const root = chiefs.find((chief) => !chief.parentId)
+  if (!root) return []
+
+  const childrenByParent = new Map<string, RiverChiefRecord[]>()
+  chiefs.forEach((chief) => {
+    if (!chief.parentId) return
+    const children = childrenByParent.get(chief.parentId) ?? []
+    children.push(chief)
+    childrenByParent.set(chief.parentId, children)
+  })
+
+  const expandedIds = new Set(expandedRiverChiefIds.value)
+  const rows: RiverChiefRecord[] = [root]
+  const appendChildren = (parentId: string) => {
+    const children = childrenByParent.get(parentId) ?? []
+    children.forEach((chief) => {
+      rows.push(chief)
+      if (expandedIds.has(chief.id)) appendChildren(chief.id)
+    })
+  }
+  appendChildren(root.id)
+  return rows
+})
+
+const toggleRiverChief = (chief: RiverChiefRecord) => {
+  if (!chief.canDrillDown) return
+  expandedRiverChiefIds.value = expandedRiverChiefIds.value.includes(chief.id)
+    ? expandedRiverChiefIds.value.filter((id) => id !== chief.id)
+    : [...expandedRiverChiefIds.value, chief.id]
+}
 
 const patrolRegions = computed(() => [
   '全部地区',
@@ -1092,11 +1202,13 @@ const closeWaterDetail = () => {
   riverRecordOpen.value = false
   detailWaterId.value = ''
   selectedNoticeBoard.value = null
+  expandedRiverChiefIds.value = []
 }
 
 const openRiverRecord = () => {
   riverRecordOpen.value = true
   activeRiverDetailTab.value = 'basic'
+  expandedRiverChiefIds.value = []
   resetPatrolFilters()
   nextTick(() => {
     riverDetailScroller.value?.scrollTo({ top: 0 })
@@ -2177,14 +2289,50 @@ onMounted(() => {
               <h3>{{ riverRecordData.basic.waterType === '湖泊' ? '湖长名录' : '河长名录' }}</h3>
             </div>
             <div class="river-record-table-wrap">
-              <table class="river-record-table">
+              <table class="river-record-table river-chief-table">
                 <thead>
-                  <tr><th>地区</th><th>姓名</th><th>类型</th><th>职务</th></tr>
+                  <tr><th>管理级别</th><th>地区</th><th>姓名</th><th>类型</th><th>职务</th></tr>
                 </thead>
                 <tbody>
-                  <tr v-for="chief in riverRecordData.chiefs" :key="chief.id">
-                    <td>{{ chief.region }}</td>
-                    <td class="link-text">{{ chief.name }}</td>
+                  <tr
+                    v-for="chief in visibleRiverChiefs"
+                    :key="chief.id"
+                    class="river-chief-row"
+                    :class="`level-${riverChiefLevelClass[chief.level]}`"
+                  >
+                    <td>
+                      <span
+                        class="river-chief-level-badge"
+                        :class="`level-${riverChiefLevelClass[chief.level]}`"
+                      >
+                        {{ chief.level }}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        class="river-chief-region"
+                        :style="{ paddingLeft: `${chief.depth * 16}px` }"
+                      >
+                        <i v-if="chief.depth">└</i>
+                        {{ chief.region }}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        v-if="chief.canDrillDown"
+                        type="button"
+                        class="river-chief-name-button"
+                        :aria-expanded="expandedRiverChiefIds.includes(chief.id)"
+                        title="下钻查看下一级河长"
+                        @click="toggleRiverChief(chief)"
+                      >
+                        {{ chief.name }}
+                        <ChevronRightIcon
+                          :class="{ expanded: expandedRiverChiefIds.includes(chief.id) }"
+                        />
+                      </button>
+                      <span v-else class="river-chief-leaf-name">{{ chief.name }}</span>
+                    </td>
                     <td>{{ chief.type }}</td>
                     <td>{{ chief.duty }}</td>
                   </tr>
@@ -4049,6 +4197,137 @@ onMounted(() => {
 .river-record-table .link-text {
   color: var(--water-primary);
   font-weight: 650;
+}
+
+.river-chief-table {
+  min-width: 820px;
+}
+
+.river-chief-table th:nth-child(1) {
+  width: 104px;
+}
+
+.river-chief-table th:nth-child(2) {
+  width: 230px;
+}
+
+.river-chief-table th:nth-child(3) {
+  width: 120px;
+}
+
+.river-chief-table th:nth-child(4) {
+  width: 130px;
+}
+
+.river-chief-table th:nth-child(5) {
+  width: auto;
+}
+
+.river-chief-row > td:first-child {
+  box-shadow: inset 3px 0 #c7d8dd;
+}
+
+.river-chief-row.level-corps > td:first-child {
+  box-shadow: inset 3px 0 #087f91;
+}
+
+.river-chief-row.level-division > td:first-child {
+  box-shadow: inset 3px 0 #397bb0;
+}
+
+.river-chief-row.level-regiment > td:first-child {
+  box-shadow: inset 3px 0 #c38a25;
+}
+
+.river-chief-row.level-company > td:first-child {
+  box-shadow: inset 3px 0 #3c9165;
+}
+
+.river-chief-level-badge {
+  display: inline-flex;
+  min-width: 58px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.river-chief-level-badge.level-corps {
+  border-color: #acd4dc;
+  color: #086477;
+  background: #eaf6f8;
+}
+
+.river-chief-level-badge.level-division {
+  border-color: #b9d2e8;
+  color: #2f6e9f;
+  background: #edf5fc;
+}
+
+.river-chief-level-badge.level-regiment {
+  border-color: #ead5ad;
+  color: #8b6018;
+  background: #fff7e8;
+}
+
+.river-chief-level-badge.level-company {
+  border-color: #bdddc9;
+  color: #28724d;
+  background: #eef8f2;
+}
+
+.river-chief-region {
+  display: inline-flex;
+  align-items: center;
+  color: #455c64;
+  text-align: left;
+}
+
+.river-chief-region i {
+  margin-right: 5px;
+  color: #94a6ac;
+  font-style: normal;
+}
+
+.river-chief-name-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 3px;
+  color: var(--water-primary);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.river-chief-name-button:hover {
+  color: var(--water-primary-hover);
+  background: rgba(0, 103, 125, 0.07);
+}
+
+.river-chief-name-button:focus-visible {
+  outline: 2px solid rgba(0, 103, 125, 0.35);
+  outline-offset: 1px;
+}
+
+.river-chief-name-button svg {
+  font-size: 14px;
+  transition: transform 160ms ease;
+}
+
+.river-chief-name-button svg.expanded {
+  transform: rotate(90deg);
+}
+
+.river-chief-leaf-name {
+  color: #2f4850;
+  font-weight: 600;
 }
 
 .river-record-table .mono {

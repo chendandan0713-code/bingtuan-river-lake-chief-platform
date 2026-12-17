@@ -6,7 +6,6 @@ import {
   CalendarIcon,
   ChartBarIcon,
   CheckCircleIcon,
-  ChevronRightIcon,
   CloseIcon,
   DeleteIcon,
   Edit1Icon,
@@ -14,7 +13,6 @@ import {
   FileIcon,
   ImageIcon,
   MapIcon,
-  PlayCircleIcon,
   SearchIcon,
   SoundIcon,
   TaskIcon,
@@ -52,7 +50,14 @@ type PlanStatus = '执行中' | '已完成' | '生效中' | '草稿'
 type WorkOrderStatus = '已执行' | '待执行'
 type WorkOrderFilter = '全部' | WorkOrderStatus
 type ProblemCategory = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
-type IssueStatus = '已完成' | '处置中' | '待河湖长复核' | '非问题办结'
+type IssueStatus =
+  | '待提交'
+  | '待确认'
+  | '待河湖长复核'
+  | '确认是问题'
+  | '处置中'
+  | '已完成'
+  | '非问题办结'
 
 interface MetricCard {
   label: string
@@ -189,6 +194,42 @@ interface SelectedDetail {
   attachments?: IssueAttachment[]
 }
 
+type IssueWorkflowState = 'complete' | 'current' | 'pending'
+
+interface IssueWorkflowMeta {
+  label: string
+  value: string
+}
+
+interface IssueWorkflowStep {
+  key: string
+  title: string
+  state: IssueWorkflowState
+  metas: IssueWorkflowMeta[]
+}
+
+interface IssueWorkflowView {
+  label: string
+  tone: 'problem' | 'non-problem' | 'pending'
+  steps: IssueWorkflowStep[]
+}
+
+interface IssueAttachmentGroup {
+  type: IssueAttachment['type']
+  label: string
+  items: IssueAttachment[]
+}
+
+interface IssueForm {
+  name: string
+  category: ProblemCategory
+  target: string
+  reporter: string
+  foundAt: string
+  severity: PatrolIssue['severity']
+  description: string
+}
+
 interface PlanDraft {
   id: string
   name: string
@@ -322,27 +363,40 @@ const resolvePlanWorkUnits = (
 
 const chiefRegions = Array.from(new Set(chiefEntries.map((chief) => chief.region)))
 const issueCategories: ProblemCategory[] = ['乱占', '乱采', '乱堆', '乱建', '其他']
-const audioWaveform = [8, 15, 11, 20, 14, 24, 17, 10, 22, 13, 18, 9, 16, 23, 12, 19]
-const issueAttachments: IssueAttachment[] = [
+const createIssueAttachments = (key: string): IssueAttachment[] => [
   {
-    id: 'attachment-image-01',
+    id: `${key}-image-01`,
     type: 'image',
-    name: '玛纳斯河岸坡垃圾现场.jpg',
+    name: '现场照片01.jpg',
     meta: '1.8 MB',
     preview: issuePhotoPreview,
   },
   {
-    id: 'attachment-video-01',
+    id: `${key}-image-02`,
+    type: 'image',
+    name: '现场照片02.jpg',
+    meta: '1.6 MB',
+    preview: issuePhotoPreview,
+  },
+  {
+    id: `${key}-image-03`,
+    type: 'image',
+    name: '现场照片03.jpg',
+    meta: '2.1 MB',
+    preview: issuePhotoPreview,
+  },
+  {
+    id: `${key}-video-01`,
     type: 'video',
-    name: '现场巡查记录.mp4',
+    name: '巡查录像01.mp4',
     meta: '8.6 MB',
     duration: '00:32',
     preview: issuePhotoPreview,
   },
   {
-    id: 'attachment-audio-01',
+    id: `${key}-audio-01`,
     type: 'audio',
-    name: '巡查语音说明.mp3',
+    name: '现场录音01.mp3',
     meta: '1.2 MB',
     duration: '00:18',
   },
@@ -495,8 +549,21 @@ const chiefDraftIds = ref<string[]>([])
 const deletingPlan = ref<PatrolPlan | null>(null)
 const workOrderPlan = ref<PatrolPlan | null>(null)
 const workOrderStatusFilter = ref<WorkOrderFilter>('全部')
+const issueEditorOpen = ref(false)
+const editingIssueId = ref('')
+const issueEditorError = ref('')
 const toastText = ref('')
 let toastTimer: number | undefined
+
+const issueForm = reactive<IssueForm>({
+  name: '',
+  category: '其他',
+  target: '',
+  reporter: '',
+  foundAt: '',
+  severity: '一般',
+  description: '',
+})
 
 const createPlanForm = (): PlanForm => ({
   name: '',
@@ -564,10 +631,10 @@ const metricsByModule: Record<PatrolModule, MetricCard[]> = {
     { label: '河湖覆盖率', value: '76', unit: '%', note: '重点河湖 38 个', tone: 'teal', icon: 'issue' },
   ],
   issues: [
-    { label: '已完成', value: '5', unit: '项', note: '已处置并复核办结', tone: 'green', icon: 'check' },
-    { label: '处置中', value: '7', unit: '项', note: '正在整改处置', tone: 'amber', icon: 'chart' },
-    { label: '待河湖长复核', value: '3', unit: '项', note: '等待河湖长确认', tone: 'red', icon: 'task' },
-    { label: '非问题办结', value: '3', unit: '项', note: '核实后排除', tone: 'teal', icon: 'issue' },
+    { label: '问题总数', value: '18', unit: '项', note: '本月累计', tone: 'teal', icon: 'issue' },
+    { label: '待确认', value: '3', unit: '项', note: '待属地核实', tone: 'red', icon: 'task' },
+    { label: '待河湖长复核', value: '5', unit: '项', note: '等待河湖长复核', tone: 'amber', icon: 'chart' },
+    { label: '处置中', value: '7', unit: '项', note: '进入问题处置流程', tone: 'green', icon: 'check' },
   ],
 }
 
@@ -1406,9 +1473,8 @@ const issues = ref<PatrolIssue[]>([
     reporter: '陈志远',
     foundAt: '2026-12-09 10:20',
     severity: '一般',
-    status: '已完成',
+    status: '确认是问题',
     description: '重点岸段发现一处岸坡生活垃圾，经属地核实属于河道管理范围内乱堆问题。',
-    attachments: issueAttachments,
   },
   {
     id: 'GD-2026-017',
@@ -1420,7 +1486,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '李建军',
     foundAt: '2026-12-08 16:35',
     severity: '一般',
-    status: '待河湖长复核',
+    status: '待确认',
     description: '巡查发现河道管理范围内有采砂设备和作业痕迹，待属地核查采砂许可及作业范围。',
   },
   {
@@ -1433,7 +1499,7 @@ const issues = ref<PatrolIssue[]>([
     reporter: '王海涛',
     foundAt: '2026-12-08 11:12',
     severity: '较重',
-    status: '处置中',
+    status: '待河湖长复核',
     description: '入湖口局部水域设置围网圈占水面，经核实未取得相关审批手续。',
   },
   {
@@ -1459,10 +1525,39 @@ const issues = ref<PatrolIssue[]>([
     reporter: '赵刚',
     foundAt: '2026-12-06 09:26',
     severity: '紧急',
+    status: '待提交',
+    description: '闸口侧墙存在渗水痕迹，尚需判断是否为结构性渗漏，待管理单位现场复核。',
+  },
+  {
+    id: 'GD-2026-013',
+    issueNo: 'WT-20261205-006',
+    workOrderNo: 'XH-20261205-006',
+    name: '孔雀河库尔勒垦区段岸线垃圾清理',
+    category: '乱堆',
+    target: '孔雀河 / 库尔勒垦区段',
+    reporter: '王海涛',
+    foundAt: '2026-12-05 11:40',
+    severity: '一般',
+    status: '已完成',
+    description: '岸线生活垃圾已清理完毕，属地河长完成现场复核并上传整改结果。',
+  },
+  {
+    id: 'GD-2026-012',
+    issueNo: 'WT-20261204-007',
+    workOrderNo: 'XH-20261204-007',
+    name: '艾比湖东岸临时牧道侵占管理范围',
+    category: '乱占',
+    target: '艾比湖 / 东岸重点段',
+    reporter: '张晓明',
+    foundAt: '2026-12-04 14:15',
+    severity: '较重',
     status: '处置中',
-    description: '闸口侧墙存在渗水痕迹，管理单位已组织现场处置。',
+    description: '已确认属于管理范围内乱占问题，现由属地单位组织清理并跟踪整改。',
   },
 ])
+issues.value.forEach((issue) => {
+  issue.attachments = createIssueAttachments(issue.id)
+})
 
 const filteredPlans = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
@@ -1983,8 +2078,8 @@ const statusTone = (status: string) => {
   ) {
     return 'good'
   }
-  if (['待执行', '待河湖长复核', '草稿'].includes(status)) return 'warn'
-  if (['已逾期', '逾期办结', '紧急'].includes(status)) return 'danger'
+  if (['待提交', '待执行', '待确认', '待河湖长复核', '草稿'].includes(status)) return 'warn'
+  if (['已逾期', '逾期办结', '紧急', '确认是问题'].includes(status)) return 'danger'
   if (['执行中', '处置中', '较重'].includes(status)) return 'active'
   return 'neutral'
 }
@@ -2004,6 +2099,174 @@ const resetFilters = () => {
   applyFilters()
 }
 
+const offsetWorkflowTime = (value: string, minutes: number) => {
+  const date = new Date(value.replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return value
+  date.setMinutes(date.getMinutes() + minutes)
+  const hour = String(date.getHours()).padStart(2, '0')
+  const minute = String(date.getMinutes()).padStart(2, '0')
+  return `${formatDateValue(date)} ${hour}:${minute}`
+}
+
+const issueWorkflow = computed<IssueWorkflowView | null>(() => {
+  const detail = selectedDetail.value
+  if (!detail) return null
+
+  const submittedAt = detail.patrolTime
+  const confirmedAt = offsetWorkflowTime(submittedAt, 48)
+  const reviewedAt = offsetWorkflowTime(submittedAt, 180)
+  const disposedAt = offsetWorkflowTime(submittedAt, 300)
+  const completedAt = offsetWorkflowTime(submittedAt, 420)
+  const reviewPerson = ['乱占', '乱建'].includes(detail.category) ? '王海涛' : '李建军'
+  const disposalPerson = detail.category === '其他' ? '赵刚' : '李建军'
+
+  const submissionStep = (state: IssueWorkflowState): IssueWorkflowStep => ({
+    key: 'submit',
+    title: '提交问题',
+    state,
+    metas: [
+      { label: '提交人', value: detail.patrolPerson },
+      { label: '提交时间', value: state === 'current' ? '—' : submittedAt },
+    ],
+  })
+  const confirmationStep = (
+    title: string,
+    state: IssueWorkflowState,
+  ): IssueWorkflowStep => ({
+    key: title,
+    title,
+    state,
+    metas: [
+      { label: '操作人', value: currentUserName },
+      { label: '操作时间', value: state === 'pending' ? '—' : confirmedAt },
+    ],
+  })
+  const reviewStep = (state: IssueWorkflowState): IssueWorkflowStep => ({
+    key: 'review',
+    title: '河湖长复核',
+    state,
+    metas: [
+      { label: '复核人', value: reviewPerson },
+      { label: '复核时间', value: state === 'pending' ? '—' : reviewedAt },
+    ],
+  })
+  const closeStep = (
+    title: string,
+    state: IssueWorkflowState,
+    result: string,
+  ): IssueWorkflowStep => ({
+    key: title,
+    title,
+    state,
+    metas: [{ label: '办理结果', value: result }],
+  })
+  const disposalStep = (state: IssueWorkflowState): IssueWorkflowStep => ({
+    key: 'disposal',
+    title: '处置问题',
+    state,
+    metas: [
+      { label: '处置人', value: disposalPerson },
+      { label: '处置时间', value: state === 'pending' ? '—' : disposedAt },
+      ...(state === 'current'
+        ? [{ label: '处置状态', value: '整改处置中' }]
+        : []),
+    ],
+  })
+
+  if (detail.status === '待提交') {
+    return {
+      label: '问题提交流程',
+      tone: 'pending',
+      steps: [submissionStep('current')],
+    }
+  }
+
+  if (detail.status === '待确认') {
+    return {
+      label: '问题确认流程',
+      tone: 'pending',
+      steps: [
+        submissionStep('complete'),
+        confirmationStep('确认问题', 'current'),
+      ],
+    }
+  }
+
+  if (detail.status === '待河湖长复核') {
+    return {
+      label: '确认不是问题流程',
+      tone: 'non-problem',
+      steps: [
+        submissionStep('complete'),
+        confirmationStep('确认不是问题', 'complete'),
+        reviewStep('current'),
+        closeStep('非问题办结', 'pending', '待河湖长复核后办结'),
+      ],
+    }
+  }
+
+  if (detail.status === '非问题办结') {
+    return {
+      label: '确认不是问题流程',
+      tone: 'non-problem',
+      steps: [
+        submissionStep('complete'),
+        confirmationStep('确认不是问题', 'complete'),
+        reviewStep('complete'),
+        closeStep('非问题办结', 'complete', '经河湖长复核确认不是问题，已办结'),
+      ],
+    }
+  }
+
+  if (detail.status === '已完成') {
+    return {
+      label: '确认是问题流程',
+      tone: 'problem',
+      steps: [
+        submissionStep('complete'),
+        confirmationStep('确认是问题', 'complete'),
+        {
+          ...disposalStep('complete'),
+          metas: [
+            { label: '处置人', value: disposalPerson },
+            { label: '处置时间', value: disposedAt },
+            { label: '完成时间', value: completedAt },
+          ],
+        },
+        closeStep('已完成', 'complete', '问题已处置完成并闭环'),
+      ],
+    }
+  }
+
+  return {
+    label: '确认是问题流程',
+    tone: 'problem',
+    steps: [
+      submissionStep('complete'),
+      confirmationStep('确认是问题', 'complete'),
+      disposalStep('current'),
+      closeStep('已完成', 'pending', '待处置完成后闭环'),
+    ],
+  }
+})
+
+const issueWorkflowStateLabel = (state: IssueWorkflowState) =>
+  state === 'complete' ? '已完成' : state === 'current' ? '处理中' : '待处理'
+
+const issueAttachmentGroups = computed<IssueAttachmentGroup[]>(() => {
+  const attachments = selectedDetail.value?.attachments ?? []
+  return ([
+    { type: 'image', label: '现场图片' },
+    { type: 'video', label: '现场视频' },
+    { type: 'audio', label: '现场音频' },
+  ] as const)
+    .map((group) => ({
+      ...group,
+      items: attachments.filter((attachment) => attachment.type === group.type),
+    }))
+    .filter((group) => group.items.length > 0)
+})
+
 const openIssue = (issue: PatrolIssue) => {
   selectedDetail.value = {
     issueId: issue.id,
@@ -2020,11 +2283,57 @@ const openIssue = (issue: PatrolIssue) => {
   }
 }
 
+const openIssueEditor = (issue: PatrolIssue) => {
+  if (issue.status !== '待提交') return
+  editingIssueId.value = issue.id
+  issueForm.name = issue.name
+  issueForm.category = issue.category
+  issueForm.target = issue.target
+  issueForm.reporter = issue.reporter
+  issueForm.foundAt = issue.foundAt
+  issueForm.severity = issue.severity
+  issueForm.description = issue.description
+  issueEditorError.value = ''
+  issueEditorOpen.value = true
+}
+
+const closeIssueEditor = () => {
+  issueEditorOpen.value = false
+  editingIssueId.value = ''
+  issueEditorError.value = ''
+}
+
+const saveIssueEditor = () => {
+  const issue = issues.value.find((item) => item.id === editingIssueId.value)
+  if (!issue) return
+  if (!issueForm.name.trim() || !issueForm.target.trim() || !issueForm.reporter.trim()) {
+    issueEditorError.value = '请完整填写问题名称、所在河湖和上报人员'
+    return
+  }
+  if (!issueForm.foundAt.trim()) {
+    issueEditorError.value = '请填写发现时间'
+    return
+  }
+  issue.name = issueForm.name.trim()
+  issue.category = issueForm.category
+  issue.target = issueForm.target.trim()
+  issue.reporter = issueForm.reporter.trim()
+  issue.foundAt = issueForm.foundAt.trim()
+  issue.severity = issueForm.severity
+  issue.description = issueForm.description.trim()
+  closeIssueEditor()
+  showToast(`问题“${issue.name}”已保存`)
+}
+
 const updateIssueStatus = (status: IssueStatus) => {
   if (!selectedDetail.value) return
   const issue = issues.value.find((item) => item.id === selectedDetail.value?.issueId)
   if (!issue) return
-  if (selectedDetail.value.status !== '待河湖长复核') return
+  const canTransition =
+    (selectedDetail.value.status === '待确认' &&
+      (status === '确认是问题' || status === '待河湖长复核')) ||
+    (selectedDetail.value.status === '待河湖长复核' && status === '非问题办结')
+  if (!canTransition) return
   issue.status = status
   selectedDetail.value.status = status
   showToast(`${issue.name}状态已更新为“${status}”`)
@@ -2595,9 +2904,12 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="statusFilter" aria-label="按问题状态筛选">
             <option>全部状态</option>
-            <option>已完成</option>
-            <option>处置中</option>
+            <option>待提交</option>
+            <option>待确认</option>
             <option>待河湖长复核</option>
+            <option>确认是问题</option>
+            <option>处置中</option>
+            <option>已完成</option>
             <option>非问题办结</option>
           </select>
           <button type="button" class="query-action" @click="applyFilters">查询</button>
@@ -2616,7 +2928,7 @@ onBeforeUnmount(() => {
               <th>所在河湖</th>
               <th>上报人员</th>
               <th>发现时间</th>
-              <th>状态</th>
+              <th data-dev-annotation="issue-status">状态</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -2631,7 +2943,11 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="table-link"
-                  @click="openIssue(issue)"
+                  @click="
+                    issue.status === '待提交'
+                      ? openIssueEditor(issue)
+                      : openIssue(issue)
+                  "
                 >
                   {{ issue.name }}
                 </button>
@@ -2647,8 +2963,33 @@ onBeforeUnmount(() => {
               </td>
               <td>
                 <div class="row-action-group issue-row-actions">
+                  <button
+                    v-if="issue.status === '待提交'"
+                    type="button"
+                    class="row-action"
+                    @click="openIssueEditor(issue)"
+                  >
+                    <Edit1Icon />
+                    编辑
+                  </button>
                   <button type="button" class="row-action" @click="openIssue(issue)">
                     查看
+                  </button>
+                  <button
+                    v-if="issue.status === '待确认'"
+                    type="button"
+                    class="row-action row-action-confirm"
+                    @click="openIssue(issue)"
+                  >
+                    确认问题
+                  </button>
+                  <button
+                    v-if="issue.status === '待确认'"
+                    type="button"
+                    class="row-action row-action-confirm"
+                    @click="openIssue(issue)"
+                  >
+                    确认不是问题
                   </button>
                   <button
                     v-if="issue.status === '待河湖长复核'"
@@ -2656,8 +2997,7 @@ onBeforeUnmount(() => {
                     class="row-action row-action-confirm"
                     @click="openIssue(issue)"
                   >
-                    <CheckCircleIcon />
-                    确认
+                    确认复核
                   </button>
                 </div>
               </td>
@@ -2669,7 +3009,7 @@ onBeforeUnmount(() => {
         </table>
       </div>
       <footer class="list-footer">
-        <span>状态流转：处置中 / 待河湖长复核 / 已完成或非问题办结</span>
+        <span>状态流转：待提交 / 待确认 / 待河湖长复核 / 确认是问题 / 处置中 / 已完成 / 非问题办结</span>
         <TablePagination
           v-model:page="issuePage"
           :total="filteredIssues.length"
@@ -3054,6 +3394,86 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div v-if="issueEditorOpen" class="dialog-backdrop" @click.self="closeIssueEditor">
+      <div
+        class="detail-dialog plan-dialog issue-editor-dialog app-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="编辑巡河湖问题"
+      >
+        <header class="detail-head">
+          <div>
+            <span>待提交问题</span>
+            <h2>编辑问题</h2>
+          </div>
+          <button type="button" aria-label="关闭" @click="closeIssueEditor">
+            <CloseIcon />
+          </button>
+        </header>
+
+        <form class="plan-form issue-editor-form" @submit.prevent="saveIssueEditor">
+          <label class="plan-field full-field">
+            <span>问题名称 <b>*</b></span>
+            <input v-model="issueForm.name" type="text" placeholder="请输入问题名称" />
+          </label>
+
+          <label class="plan-field">
+            <span>问题类型</span>
+            <select v-model="issueForm.category">
+              <option v-for="category in issueCategories" :key="category">{{ category }}</option>
+            </select>
+          </label>
+
+          <label class="plan-field">
+            <span>严重程度</span>
+            <select v-model="issueForm.severity">
+              <option>一般</option>
+              <option>较重</option>
+              <option>紧急</option>
+            </select>
+          </label>
+
+          <label class="plan-field full-field">
+            <span>所在河湖 <b>*</b></span>
+            <input v-model="issueForm.target" type="text" placeholder="请输入所在河湖及河段" />
+          </label>
+
+          <label class="plan-field">
+            <span>上报人员 <b>*</b></span>
+            <input v-model="issueForm.reporter" type="text" placeholder="请输入上报人员" />
+          </label>
+
+          <label class="plan-field">
+            <span>发现时间 <b>*</b></span>
+            <input v-model="issueForm.foundAt" type="text" placeholder="YYYY-MM-DD HH:mm" />
+          </label>
+
+          <label class="plan-field full-field">
+            <span>问题描述</span>
+            <textarea
+              v-model="issueForm.description"
+              rows="4"
+              placeholder="请填写现场情况、问题位置和拟处置建议"
+            ></textarea>
+          </label>
+
+          <p v-if="issueEditorError" class="plan-form-error">
+            {{ issueEditorError }}
+          </p>
+
+          <footer class="plan-form-foot full-field">
+            <button type="button" class="secondary-action" @click="closeIssueEditor">
+              取消
+            </button>
+            <button type="submit" class="primary-action">
+              <CheckCircleIcon />
+              保存
+            </button>
+          </footer>
+        </form>
+      </div>
+    </div>
+
     <div v-if="selectedDetail" class="dialog-backdrop" @click.self="selectedDetail = null">
       <div
         class="detail-dialog issue-detail-dialog"
@@ -3109,80 +3529,94 @@ onBeforeUnmount(() => {
             </div>
           </dl>
         </section>
-        <section v-if="selectedDetail.attachments?.length" class="issue-attachments">
-          <header class="attachment-head">
-            <div>
-              <strong>现场附件</strong>
-              <small>图片、视频与音频资料</small>
+        <div class="issue-detail-main">
+          <section class="issue-attachments">
+            <header class="attachment-head">
+              <div>
+                <strong>现场附件</strong>
+                <small>图片 / 视频 / 音频</small>
+              </div>
+              <span>共 {{ selectedDetail.attachments?.length ?? 0 }} 个</span>
+            </header>
+            <div class="attachment-groups">
+              <section
+                v-for="group in issueAttachmentGroups"
+                :key="group.type"
+                class="attachment-group"
+                :class="`is-${group.type}`"
+              >
+                <header>
+                  <div>
+                    <ImageIcon v-if="group.type === 'image'" />
+                    <VideoIcon v-else-if="group.type === 'video'" />
+                    <SoundIcon v-else />
+                    <span>{{ group.label }}</span>
+                  </div>
+                  <span>{{ group.items.length }}</span>
+                </header>
+                <div class="attachment-file-list">
+                  <button
+                    v-for="attachment in group.items"
+                    :key="attachment.id"
+                    type="button"
+                    class="attachment-file"
+                    :aria-label="`预览${attachment.name}`"
+                    @click="previewIssueAttachment(attachment)"
+                  >
+                    <span class="attachment-file-icon">
+                      <ImageIcon v-if="attachment.type === 'image'" />
+                      <VideoIcon v-else-if="attachment.type === 'video'" />
+                      <SoundIcon v-else />
+                    </span>
+                    <span>{{ attachment.name }}</span>
+                  </button>
+                </div>
+              </section>
+              <p v-if="!issueAttachmentGroups.length" class="attachment-empty">
+                暂无现场附件
+              </p>
             </div>
-            <span>共 {{ selectedDetail.attachments.length }} 个</span>
-          </header>
-          <div class="attachment-grid">
-            <button
-              v-for="attachment in selectedDetail.attachments"
-              :key="attachment.id"
-              type="button"
-              class="attachment-card"
-              :class="`attachment-${attachment.type}`"
-              :aria-label="`预览${attachment.name}`"
-              @click="previewIssueAttachment(attachment)"
-            >
-              <span v-if="attachment.type !== 'audio'" class="attachment-preview">
-                <img :src="attachment.preview ?? issuePhotoPreview" :alt="attachment.name" />
-                <span class="attachment-kind">
-                  <ImageIcon v-if="attachment.type === 'image'" />
-                  <VideoIcon v-else />
-                  {{ attachment.type === 'image' ? '图片' : '视频' }}
+          </section>
+
+          <section
+            v-if="issueWorkflow"
+            class="issue-workflow"
+            :class="`tone-${issueWorkflow.tone}`"
+          >
+            <header class="issue-workflow-head">
+              <div>
+                <strong>业务流程</strong>
+                <small>{{ issueWorkflow.label }}</small>
+              </div>
+              <span>共 {{ issueWorkflow.steps.length }} 个节点</span>
+            </header>
+            <ol class="issue-workflow-list">
+              <li
+                v-for="step in issueWorkflow.steps"
+                :key="step.key"
+                class="issue-workflow-step"
+                :class="`is-${step.state}`"
+              >
+                <span class="issue-workflow-node" aria-hidden="true">
+                  <CheckCircleIcon v-if="step.state === 'complete'" />
+                  <i v-else></i>
                 </span>
-                <span v-if="attachment.duration" class="attachment-duration">
-                  {{ attachment.duration }}
-                </span>
-                <span v-if="attachment.type === 'video'" class="attachment-play">
-                  <PlayCircleIcon />
-                </span>
-              </span>
-              <span v-else class="attachment-preview attachment-audio-preview">
-                <span class="attachment-kind">
-                  <SoundIcon />
-                  音频
-                </span>
-                <span class="audio-disc"><SoundIcon /></span>
-                <span class="audio-waveform" aria-hidden="true">
-                  <i
-                    v-for="(height, index) in audioWaveform"
-                    :key="index"
-                    :style="{ height: `${height}px` }"
-                  ></i>
-                </span>
-                <span class="attachment-duration">{{ attachment.duration }}</span>
-                <span class="attachment-play">
-                  <PlayCircleIcon />
-                </span>
-              </span>
-              <span class="attachment-body">
-                <span class="attachment-file-icon">
-                  <ImageIcon v-if="attachment.type === 'image'" />
-                  <VideoIcon v-else-if="attachment.type === 'video'" />
-                  <SoundIcon v-else />
-                </span>
-                <span class="attachment-copy">
-                  <strong>{{ attachment.name }}</strong>
-                  <small>
-                    {{
-                      attachment.type === 'audio'
-                        ? 'MP3'
-                        : attachment.type === 'video'
-                          ? 'MP4'
-                          : 'JPG'
-                    }}
-                    · {{ attachment.meta }}
-                  </small>
-                </span>
-                <ChevronRightIcon />
-              </span>
-            </button>
-          </div>
-        </section>
+                <div class="issue-workflow-content">
+                  <header>
+                    <strong>{{ step.title }}</strong>
+                    <span>{{ issueWorkflowStateLabel(step.state) }}</span>
+                  </header>
+                  <dl v-if="step.metas.length" class="issue-workflow-meta">
+                    <div v-for="meta in step.metas" :key="`${step.key}-${meta.label}`">
+                      <dt>{{ meta.label }}</dt>
+                      <dd>{{ meta.value }}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </li>
+            </ol>
+          </section>
+        </div>
         <footer class="detail-foot">
           <span><UserIcon />兵团河湖长制综合管理信息平台</span>
           <div class="issue-decision-actions">
@@ -3190,22 +3624,31 @@ onBeforeUnmount(() => {
               关闭
             </button>
             <button
-              v-if="selectedDetail.status === '待河湖长复核'"
+              v-if="selectedDetail.status === '待确认'"
               type="button"
-              class="issue-confirm-action confirm-no-issue"
-              @click="updateIssueStatus('非问题办结')"
+              class="issue-confirm-action confirm-problem"
+              @click="updateIssueStatus('确认是问题')"
+            >
+              <ErrorCircleIcon />
+              确认问题
+            </button>
+            <button
+              v-if="selectedDetail.status === '待确认'"
+              type="button"
+              class="issue-confirm-action confirm-not-problem"
+              @click="updateIssueStatus('待河湖长复核')"
             >
               <CheckCircleIcon />
-              非问题办结
+              确认不是问题
             </button>
             <button
               v-if="selectedDetail.status === '待河湖长复核'"
               type="button"
-              class="issue-confirm-action confirm-complete"
-              @click="updateIssueStatus('已完成')"
+              class="issue-confirm-action confirm-review"
+              @click="updateIssueStatus('非问题办结')"
             >
               <CheckCircleIcon />
-              确认完成
+              确认复核
             </button>
           </div>
         </footer>
@@ -4956,7 +5399,7 @@ onBeforeUnmount(() => {
 }
 
 .issue-table {
-  min-width: 1080px;
+  min-width: 1120px;
 }
 
 .issue-table th {
@@ -4972,43 +5415,43 @@ onBeforeUnmount(() => {
 }
 
 .issue-table th:nth-child(1) {
-  width: 48px;
+  width: 42px;
 }
 
 .issue-table th:nth-child(2) {
-  width: 136px;
+  width: 126px;
 }
 
 .issue-table th:nth-child(3) {
-  width: 136px;
+  width: 126px;
 }
 
 .issue-table th:nth-child(4) {
-  width: 160px;
+  width: 150px;
 }
 
 .issue-table th:nth-child(5) {
-  width: 72px;
+  width: 64px;
 }
 
 .issue-table th:nth-child(6) {
-  width: 128px;
+  width: 118px;
 }
 
 .issue-table th:nth-child(7) {
-  width: 72px;
+  width: 68px;
 }
 
 .issue-table th:nth-child(8) {
-  width: 108px;
+  width: 100px;
 }
 
 .issue-table th:nth-child(9) {
-  width: 112px;
+  width: 108px;
 }
 
 .issue-table th:nth-child(10) {
-  width: 108px;
+  width: 210px;
 }
 
 .issue-table .mono,
@@ -5268,6 +5711,7 @@ onBeforeUnmount(() => {
 .issue-row-actions {
   justify-content: flex-start;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .row-action-confirm {
@@ -5430,7 +5874,7 @@ onBeforeUnmount(() => {
 }
 
 .issue-detail-dialog {
-  width: min(720px, 100%);
+  width: min(1040px, calc(100vw - 36px));
   max-height: calc(100vh - 36px);
   overflow-y: auto;
 }
@@ -5553,6 +5997,215 @@ onBeforeUnmount(() => {
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+
+.issue-workflow {
+  --workflow-accent: var(--water-primary);
+  --workflow-soft: #eef7f9;
+  margin: 0;
+  padding: 15px 16px 8px;
+  border: 1px solid #d7e4e7;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #fbfefe, var(--workflow-soft));
+}
+
+.issue-workflow.tone-problem {
+  --workflow-accent: #b55252;
+  --workflow-soft: #fbf5f5;
+}
+
+.issue-workflow.tone-non-problem {
+  --workflow-accent: #3f855f;
+  --workflow-soft: #f3f9f5;
+}
+
+.issue-workflow.tone-pending {
+  --workflow-accent: #2f7082;
+  --workflow-soft: #f1f8fa;
+}
+
+.issue-workflow-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.issue-workflow-head > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.issue-workflow-head strong {
+  position: relative;
+  padding-left: 11px;
+  color: #223b43;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.issue-workflow-head strong::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--workflow-accent);
+}
+
+.issue-workflow-head small,
+.issue-workflow-head > span {
+  color: #778b92;
+  font-size: 12px;
+}
+
+.issue-workflow-head > span {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid #d7e3e6;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.issue-workflow-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 2px 0 0;
+  list-style: none;
+}
+
+.issue-workflow-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 11px;
+  padding-bottom: 15px;
+}
+
+.issue-workflow-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 25px;
+  bottom: 0;
+  left: 13px;
+  width: 1px;
+  background: #d3e1e5;
+}
+
+.issue-workflow-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid #c9d7db;
+  border-radius: 50%;
+  color: #fff;
+  background: #fff;
+}
+
+.issue-workflow-node svg {
+  font-size: 18px;
+}
+
+.issue-workflow-step.is-complete .issue-workflow-node {
+  border-color: #3f855f;
+  background: #3f855f;
+}
+
+.issue-workflow-step.is-current .issue-workflow-node {
+  border: 2px solid var(--workflow-accent);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9);
+}
+
+.issue-workflow-step.is-current .issue-workflow-node i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--workflow-accent);
+}
+
+.issue-workflow-step.is-pending .issue-workflow-node i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c0ced2;
+}
+
+.issue-workflow-content {
+  min-width: 0;
+  padding: 1px 0 13px;
+  border-bottom: 1px dashed #d5e2e5;
+}
+
+.issue-workflow-step:last-child .issue-workflow-content {
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+
+.issue-workflow-content > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 25px;
+}
+
+.issue-workflow-content > header strong {
+  color: #29434b;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.issue-workflow-content > header > span {
+  flex: 0 0 auto;
+  color: #7f9197;
+  font-size: 11px;
+}
+
+.issue-workflow-step.is-complete .issue-workflow-content > header > span {
+  color: #3f855f;
+}
+
+.issue-workflow-step.is-current .issue-workflow-content > header > span {
+  color: var(--workflow-accent);
+  font-weight: 650;
+}
+
+.issue-workflow-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 22px;
+  margin: 7px 0 0;
+}
+
+.issue-workflow-meta > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.issue-workflow-meta dt {
+  flex: 0 0 auto;
+  color: #87999e;
+  font-size: 12px;
+}
+
+.issue-workflow-meta dd {
+  min-width: 0;
+  margin: 0;
+  color: #3b535b;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.55;
 }
 
 .issue-attachments {
@@ -5809,6 +6462,144 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
+.issue-detail-main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(420px, 1.14fr);
+  align-items: start;
+  gap: 14px;
+  margin: 0 18px 18px;
+}
+
+.issue-detail-main .issue-attachments {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #d7e4e7;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.issue-detail-main .attachment-head {
+  margin: 0;
+  padding: 15px 16px 12px;
+  border-bottom: 1px solid #dce7ea;
+  background: linear-gradient(90deg, #fbfefe, #f5fafb);
+}
+
+.issue-detail-main .attachment-head > div {
+  align-items: center;
+}
+
+.attachment-groups {
+  display: grid;
+  gap: 16px;
+  padding: 14px 15px 16px;
+}
+
+.attachment-group {
+  --attachment-accent: #2f7c9b;
+  --attachment-soft: #eff7fa;
+  min-width: 0;
+}
+
+.attachment-group.is-video {
+  --attachment-accent: #7255a4;
+  --attachment-soft: #f4f1fa;
+}
+
+.attachment-group.is-audio {
+  --attachment-accent: #a86d35;
+  --attachment-soft: #fbf5ed;
+}
+
+.attachment-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.attachment-group > header > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: #344d55;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attachment-group > header > div svg {
+  flex: 0 0 16px;
+  color: var(--attachment-accent);
+  font-size: 16px;
+}
+
+.attachment-group > header > span {
+  color: #8b9a9f;
+  font-size: 12px;
+}
+
+.attachment-file-list {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attachment-file {
+  display: inline-grid;
+  max-width: 100%;
+  min-width: 0;
+  height: 35px;
+  grid-template-columns: 25px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 6px;
+  border: 1px solid #d8e4e7;
+  border-radius: 4px;
+  color: #38535b;
+  background: var(--attachment-soft);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attachment-file:hover {
+  border-color: var(--attachment-accent);
+  color: var(--attachment-accent);
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(31, 72, 83, 0.09);
+}
+
+.attachment-file > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.issue-detail-main .attachment-file-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--attachment-accent) 24%, #fff);
+  border-radius: 3px;
+  color: var(--attachment-accent);
+  background: #fff;
+  font-size: 14px;
+}
+
+.attachment-empty {
+  margin: 0;
+  padding: 22px 0;
+  color: #8a9a9f;
+  font-size: 13px;
+  text-align: center;
+}
+
 .detail-foot {
   display: flex;
   flex: 0 0 auto;
@@ -5871,25 +6662,27 @@ onBeforeUnmount(() => {
   font-size: 16px;
 }
 
-.confirm-no-issue {
+.confirm-not-problem,
+.confirm-review {
   border-color: #b9ddca;
   color: #26764f;
   background: #f1faf5;
 }
 
-.confirm-no-issue:hover {
+.confirm-not-problem:hover,
+.confirm-review:hover {
   border-color: #4b9b71;
   color: #fff;
   background: #3e9165;
 }
 
-.confirm-complete {
+.confirm-problem {
   border-color: #9fcbd5;
   color: var(--water-primary);
   background: #eff8fa;
 }
 
-.confirm-complete:hover {
+.confirm-problem:hover {
   border-color: var(--water-primary);
   color: #fff;
   background: var(--water-primary);
@@ -6776,6 +7569,34 @@ onBeforeUnmount(() => {
     padding: 14px 13px 4px;
   }
 
+  .issue-detail-main {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin: 0 12px 14px;
+  }
+
+  .issue-workflow {
+    margin: 0;
+    padding: 14px 13px 7px;
+  }
+
+  .issue-workflow-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .issue-workflow-head > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .issue-workflow-meta {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
   .issue-detail-dialog .detail-foot {
     align-items: flex-start;
     flex-direction: column;
@@ -6790,8 +7611,9 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 
-  .attachment-grid {
-    grid-template-columns: 1fr;
+  .attachment-groups {
+    gap: 14px;
+    padding: 13px;
   }
 
   .plan-dialog,

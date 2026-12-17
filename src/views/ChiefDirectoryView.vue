@@ -357,6 +357,7 @@ const managedWaterEntries = (chief: ChiefEntry) =>
                       <th>河湖段（片）名称</th>
                       <th>河湖段（片）编码</th>
                       <th>行政区划</th>
+                      <th>最高管理级别</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -364,6 +365,7 @@ const managedWaterEntries = (chief: ChiefEntry) =>
                       <td>{{ water.name }}</td>
                       <td class="mono">{{ water.code }}</td>
                       <td>{{ water.division }}</td>
+                      <td>{{ water.managementLevel }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1012,7 +1014,7 @@ const managedWaterEntries = (chief: ChiefEntry) =>
 
 .managed-water-table {
   width: 100%;
-  min-width: 460px;
+  min-width: 560px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -1035,15 +1037,19 @@ const managedWaterEntries = (chief: ChiefEntry) =>
 }
 
 .managed-water-table th:nth-child(1) {
-  width: 30%;
+  width: 28%;
 }
 
 .managed-water-table th:nth-child(2) {
-  width: 35%;
+  width: 31%;
 }
 
 .managed-water-table th:nth-child(3) {
-  width: 35%;
+  width: 25%;
+}
+
+.managed-water-table th:nth-child(4) {
+  width: 16%;
 }
 
 .managed-water-table tbody tr:last-child td {

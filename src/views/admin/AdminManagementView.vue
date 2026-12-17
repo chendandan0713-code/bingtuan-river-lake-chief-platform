@@ -69,10 +69,9 @@ type ReviewModuleKey =
   | 'reservoirs'
 type ReviewAction = 'create' | 'edit'
 type ReviewStatus =
-  | '新增待审'
-  | '编辑待审'
-  | '新增驳回'
-  | '编辑驳回'
+  | '待市级审核'
+  | '待省级审核'
+  | '审核驳回'
   | '已完成'
 
 interface AdminTableRow {
@@ -106,6 +105,7 @@ interface AdminModuleConfig {
   eyebrow: string
   description: string
   listSummary?: string
+  hideListHeader?: boolean
   hideStats?: boolean
   icon: Component
   nameKey: string
@@ -355,6 +355,8 @@ interface UserFormState {
   name: string
   account: string
   password: string
+  userCategory: string
+  associatedRoles: string[]
   level: string
   position: string
   userTypes: string[]
@@ -363,6 +365,15 @@ interface UserFormState {
   division: string
 }
 
+const USER_CATEGORY_OPTIONS = ['河湖长用户', '巡河员', '业务管理用户']
+const USER_ASSOCIATED_ROLE_OPTIONS = [
+  '管理员',
+  '河湖长',
+  '业务员',
+  '审核员',
+  '巡河员',
+  '其他',
+]
 const USER_LEVEL_OPTIONS = ['兵团级', '师级', '团级', '连级']
 const USER_TYPE_OPTIONS = ['总河湖长', '副总河湖长', '河长', '湖长']
 const RIVER_NAME_SOURCE_OPTIONS = [
@@ -416,10 +427,9 @@ const LAKE_WATER_TASTE_OPTIONS = ['淡水湖', '咸水湖', '盐湖', '未知']
 const LAKE_GLACIAL_OPTIONS = ['是', '否']
 const LAKE_GLACIAL_TYPE_OPTIONS = ['冰碛阻塞湖', '冰川阻塞湖', '其他']
 const REVIEW_STATUS_OPTIONS: ReviewStatus[] = [
-  '新增待审',
-  '编辑待审',
-  '新增驳回',
-  '编辑驳回',
+  '待市级审核',
+  '待省级审核',
+  '审核驳回',
   '已完成',
 ]
 const REVIEW_STATUS_FILTER_OPTIONS = ['全部状态', ...REVIEW_STATUS_OPTIONS]
@@ -437,7 +447,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     codeKey: 'account',
     searchPlaceholder: '搜索姓名、账号、机构、职务、级别或类型...',
     filters: [
-      { key: 'userType', label: '用户类型', options: ['全部类型', ...USER_TYPE_OPTIONS] },
+      { key: 'userCategory', label: '用户类型', options: ['全部类型', ...USER_CATEGORY_OPTIONS] },
       { key: 'status', label: '账号状态', options: ['全部状态', '启用', '锁定', '停用'] },
     ],
     columns: [
@@ -445,8 +455,9 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { key: 'name', label: '用户姓名', kind: 'name', minWidth: 140 },
       { key: 'account', label: '登录账号', kind: 'mono', minWidth: 120 },
       { key: 'organization', label: '所属机构', minWidth: 150 },
+      { key: 'userCategory', label: '用户类型', minWidth: 112 },
       { key: 'level', label: '级别', minWidth: 92 },
-      { key: 'userType', label: '类型', minWidth: 150 },
+      { key: 'userType', label: '河湖长类型', minWidth: 132 },
       { key: 'position', label: '职务', minWidth: 150 },
       { key: 'phone', label: '手机号', minWidth: 120 },
       { key: 'status', label: '状态', kind: 'status', minWidth: 88 },
@@ -701,6 +712,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     codeKey: 'code',
     searchPlaceholder: '搜索河流名称或编码',
     listSummary: '河流 35 条 · 已建立基础档案 6 条',
+    hideListHeader: true,
     filters: [
       { key: 'level', label: '管理级别', options: ['全部级别', '兵团级', '师级', '团级', '连级'] },
       { key: 'reviewStatus', label: '审核状态', options: REVIEW_STATUS_FILTER_OPTIONS },
@@ -740,6 +752,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     codeKey: 'code',
     searchPlaceholder: '搜索湖泊名称、编码、水系、行政区划或级别...',
     listSummary: '湖泊 5 个 · 已建立基础档案 5 条',
+    hideListHeader: true,
     filters: [
       { key: 'level', label: '管理级别', options: ['全部级别', '兵团级', '师级', '团级', '连级'] },
       { key: 'reviewStatus', label: '审核状态', options: REVIEW_STATUS_FILTER_OPTIONS },
@@ -960,12 +973,14 @@ const rows = reactive<Record<AdminModule, AdminTableRow[]>>(
         ...(relatedDirectoryCounts[key as AdminModule]?.[String(row.name)]
           ? { relatedCount: relatedDirectoryCounts[key as AdminModule]?.[String(row.name)] }
           : {}),
+        ...(key === 'users' ? { userCategory: String(row.userCategory ?? '河湖长用户') } : {}),
         ...(isReviewWorkflowModuleKey(key) ? { reviewStatus: '已完成' } : {}),
       })),
     ]),
   ) as Record<AdminModule, AdminTableRow[]>,
 )
 const reviewRequests = ref<ReviewRequest[]>([])
+const reviewActionStore = new Map<string, ReviewAction>()
 const reviewSearchText = ref('')
 const reviewModuleFilter = ref('全部业务')
 const reviewStatusFilter = ref('全部状态')
@@ -1102,6 +1117,8 @@ const createDefaultUserForm = (): UserFormState => ({
   name: '',
   account: '',
   password: '',
+  userCategory: '河湖长用户',
+  associatedRoles: [],
   level: '',
   position: '',
   userTypes: ['河长'],
@@ -1335,6 +1352,28 @@ const createDefaultLakeForm = (): LakeFormState => ({
   images: [riverImageFallback],
 })
 const lakeForm = reactive<LakeFormState>(createDefaultLakeForm())
+const lakeDivision = reactive<AdministrativeDivision>({
+  corps: BINGTUAN_CORPS,
+  division: '',
+  regiment: '',
+  company: '',
+})
+
+const syncLakeDivisionFromRegion = (value: string) => {
+  const parsed = parseAdministrativeDivision(value)
+  lakeDivision.corps = BINGTUAN_CORPS
+  lakeDivision.division = parsed.division
+  lakeDivision.regiment = parsed.regiment
+  lakeDivision.company = parsed.company
+}
+
+const applyLakeDivisionSelection = (value: AdministrativeDivision) => {
+  Object.assign(lakeDivision, value)
+  lakeForm.region = [value.division, value.regiment, value.company]
+    .filter(Boolean)
+    .join(' / ')
+}
+
 const lakeStep = ref<1 | 2>(1)
 const lakePoints = ref<RiverPlotPoint[]>([])
 const lakePlotStore = reactive<Record<string, RiverPlotPoint[]>>({})
@@ -1729,6 +1768,7 @@ const modalTitle = computed(() => {
 })
 const isReadonly = computed(() => modalMode.value === 'view')
 const isUserEditor = computed(() => moduleKey.value === 'users')
+const isChiefUserForm = computed(() => userForm.userCategory === '河湖长用户')
 const isRoleEditor = computed(() => moduleKey.value === 'roles')
 const isRiverSectionEditor = computed(() => moduleKey.value === 'rivers')
 const isRiverLedgerEditor = computed(() => moduleKey.value === 'water-rivers')
@@ -1858,6 +1898,9 @@ const reviewTimestamp = () =>
     .format(new Date())
     .replaceAll('/', '-')
 
+const reviewActionKey = (moduleKey: ReviewModuleKey, rowId: string) =>
+  `${moduleKey}:${rowId}`
+
 const queueReview = (options: {
   moduleKey: ReviewModuleKey
   action: ReviewAction
@@ -1868,8 +1911,9 @@ const queueReview = (options: {
   images?: string[]
   lakeRiverEntries?: LakeRiverEntry[]
 }) => {
-  const status: ReviewStatus = options.action === 'create' ? '新增待审' : '编辑待审'
+  const status: ReviewStatus = '待市级审核'
   options.target.reviewStatus = status
+  reviewActionStore.set(reviewActionKey(options.moduleKey, options.target.id), options.action)
   const moduleConfig = moduleConfigs[options.moduleKey]
   const timestamp = reviewTimestamp()
   reviewRequests.value.unshift({
@@ -1905,7 +1949,7 @@ const queueReview = (options: {
 }
 
 const isReviewPending = (status: RowValue | undefined) =>
-  status === '新增待审' || status === '编辑待审'
+  status === '待市级审核' || status === '待省级审核'
 
 const reviewFilteredRequests = computed(() => {
   const keyword = appliedReviewSearchText.value.trim().toLowerCase()
@@ -1948,7 +1992,7 @@ const reviewStats = computed(() => {
     isReviewPending(request.status),
   ).length
   const rejected = reviewRequests.value.filter((request) =>
-    ['新增驳回', '编辑驳回'].includes(request.status),
+    request.status === '审核驳回',
   ).length
   const completed = reviewRequests.value.filter(
     (request) => request.status === '已完成',
@@ -1959,7 +2003,7 @@ const reviewStats = computed(() => {
       request.status === '已完成' && request.reviewedAt.startsWith(today),
   ).length
   return [
-    { label: '待处理申请', value: String(pending), note: '新增与编辑申请待审核', tone: 'amber' as const },
+    { label: '待处理申请', value: String(pending), note: '待市级、省级审核', tone: 'amber' as const },
     { label: '审核通过', value: String(completed), note: '已写入对应业务数据页面', tone: 'green' as const },
     { label: '驳回申请', value: String(rejected), note: '退回填报人员补充修改', tone: 'blue' as const },
     { label: '今日完成', value: String(completedToday), note: '当日审核完成申请', tone: 'teal' as const },
@@ -2155,14 +2199,28 @@ const applyReviewData = (request: ReviewRequest) => {
 const approveReview = () => {
   const request = activeReview.value
   if (!request || !isReviewPending(request.status)) return
-  applyReviewData(request)
-  request.status = '已完成'
+  const isCityReview = request.status === '待市级审核'
+  const nextStatus: ReviewStatus = isCityReview ? '待省级审核' : '已完成'
+  const target = rows[request.moduleKey].find((row) => row.id === request.rowId)
+
+  if (target) target.reviewStatus = nextStatus
+  request.status = nextStatus
   request.reviewedAt = reviewTimestamp()
   request.reviewer = '陈志远'
-  request.comment = reviewComment.value.trim() || '审核通过'
+  request.comment = reviewComment.value.trim() ||
+    (isCityReview ? '市级审核通过，提交省级审核' : '省级审核通过')
+
+  if (isCityReview) {
+    appendReviewHistory(request, '审核通过')
+    reviewDialogOpen.value = false
+    showToast(`${request.moduleLabel}市级审核通过，已提交省级审核`)
+    return
+  }
+
+  applyReviewData(request)
   appendReviewHistory(request, '审核通过')
   reviewDialogOpen.value = false
-  showToast(`${request.moduleLabel}审核通过，业务数据已更新`)
+  showToast(`${request.moduleLabel}省级审核通过，业务数据已更新`)
 }
 
 const rejectReview = () => {
@@ -2173,8 +2231,7 @@ const rejectReview = () => {
     showToast('请填写驳回原因')
     return
   }
-  const nextStatus: ReviewStatus =
-    request.action === 'create' ? '新增驳回' : '编辑驳回'
+  const nextStatus: ReviewStatus = '审核驳回'
   const target = rows[request.moduleKey].find((row) => row.id === request.rowId)
   if (target) target.reviewStatus = nextStatus
   request.status = nextStatus
@@ -2339,6 +2396,11 @@ const toggleUserType = (userType: string) => {
   userForm.userTypes = userForm.userTypes.includes(userType)
     ? userForm.userTypes.filter((item) => item !== userType)
     : [...userForm.userTypes, userType]
+}
+const toggleAssociatedRole = (role: string) => {
+  userForm.associatedRoles = userForm.associatedRoles.includes(role)
+    ? userForm.associatedRoles.filter((item) => item !== role)
+    : [...userForm.associatedRoles, role]
 }
 
 const resetRiverForm = (row?: AdminTableRow) => {
@@ -2520,6 +2582,7 @@ const selectLakeSectionLake = (option: RiverPickerOption) => {
 
 const resetLakeForm = (row?: AdminTableRow) => {
   Object.assign(lakeForm, createDefaultLakeForm())
+  syncLakeDivisionFromRegion(lakeForm.region)
   lakeStep.value = 1
 
   if (!row) {
@@ -2534,6 +2597,7 @@ const resetLakeForm = (row?: AdminTableRow) => {
   lakeForm.sectionName = String(row.sectionName ?? '')
   lakeForm.classification = String(row.level ?? '兵团级')
   lakeForm.region = String(row.division ?? '')
+  syncLakeDivisionFromRegion(lakeForm.region)
   lakeForm.primaryBasin = String(row.primaryBasin ?? lakeForm.primaryBasin)
   lakeForm.waterArea = String(row.area ?? '').replace(/\s*km²$/i, '')
   lakeForm.waterSystem = String(row.waterSystem ?? lakeForm.waterSystem)
@@ -2853,6 +2917,13 @@ const resetUserForm = (row?: AdminTableRow) => {
     userForm.name = String(row.name ?? '')
     userForm.account = String(row.account ?? '')
     userForm.password = ''
+    userForm.userCategory = String(row.userCategory ?? '河湖长用户')
+    userForm.associatedRoles = String(
+      row.associatedRoles ?? row.roleBindings ?? '',
+    )
+      .split(/[、,，]/u)
+      .map((item) => item.trim())
+      .filter((item) => USER_ASSOCIATED_ROLE_OPTIONS.includes(item))
     userForm.level = String(row.level ?? '')
     userForm.position = String(row.position ?? '')
     userForm.userTypes = String(row.userType ?? row.role ?? '河长')
@@ -3302,7 +3373,9 @@ const saveRiverForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction: ReviewAction = target.reviewStatus === '新增驳回' ? 'create' : 'edit'
+      const reviewAction =
+        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
+        'edit'
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -3690,7 +3763,9 @@ const saveLakeForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction: ReviewAction = target.reviewStatus === '新增驳回' ? 'create' : 'edit'
+      const reviewAction =
+        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
+        'edit'
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -3906,7 +3981,9 @@ const saveReservoirForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction: ReviewAction = target.reviewStatus === '新增驳回' ? 'create' : 'edit'
+      const reviewAction =
+        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
+        'edit'
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -3957,14 +4034,12 @@ const saveReservoirForm = () => {
 }
 
 const saveUserForm = () => {
-  if (
-    !userForm.name.trim() ||
-    !userForm.level ||
-    !userForm.position.trim() ||
-    !userForm.phone.trim() ||
-    !userForm.division.trim()
-  ) {
-    showToast('请完整填写姓名、级别、职务、手机号和行政区划')
+  if (!userForm.userCategory) {
+    showToast('请选择用户类型')
+    return
+  }
+  if (!userForm.name.trim() || !userForm.phone.trim() || !userForm.division.trim()) {
+    showToast('请完整填写姓名、手机号和行政区划')
     return
   }
   if (
@@ -3981,12 +4056,31 @@ const saveUserForm = () => {
     showToast('该用户名已存在，请更换后重试')
     return
   }
-  const userTypes = [...new Set(userForm.userTypes)]
-  if (!userTypes.length) {
-    showToast('请至少选择一个用户类型')
+  const isChiefUser = userForm.userCategory === '河湖长用户'
+  const userTypes = isChiefUser ? [...new Set(userForm.userTypes)] : []
+  const associatedRoles = isChiefUser
+    ? []
+    : [...new Set(userForm.associatedRoles)]
+
+  if (isChiefUser) {
+    if (!userForm.level || !userForm.position.trim()) {
+      showToast('请完整填写河湖长用户的级别和职务')
+      return
+    }
+    if (!userTypes.length) {
+      showToast('请至少选择一个河湖长类型')
+      return
+    }
+  } else if (!associatedRoles.length) {
+    showToast('请至少选择一个关联角色')
     return
   }
+
   const userTypeText = userTypes.join('、')
+  const associatedRolesText = associatedRoles.join('、')
+  const normalizedLevel = isChiefUser ? userForm.level : ''
+  const normalizedPosition = isChiefUser ? userForm.position.trim() : ''
+  const normalizedRole = isChiefUser ? userTypeText : userForm.userCategory
 
   if (modalMode.value === 'create') {
     rows.users.unshift({
@@ -3996,15 +4090,17 @@ const saveUserForm = () => {
       account: userForm.account.trim(),
       password: userForm.password,
       organization: userForm.division,
-      role: userTypeText,
-      level: userForm.level,
-      position: userForm.position.trim(),
+      role: normalizedRole,
+      userCategory: userForm.userCategory,
+      associatedRoles: associatedRolesText,
+      level: normalizedLevel,
+      position: normalizedPosition,
       userType: userTypeText,
       phone: userForm.phone.trim(),
       status: userForm.status,
       division: userForm.division,
       lastLogin: '—',
-      roleBindings: '',
+      roleBindings: associatedRolesText,
     })
     currentPage.value = 1
     showToast('用户已新增')
@@ -4012,13 +4108,16 @@ const saveUserForm = () => {
     const target = rows.users.find((row) => row.id === editingId.value)
     if (target) {
       target.name = userForm.name.trim()
-      target.level = userForm.level
-      target.position = userForm.position.trim()
+      target.userCategory = userForm.userCategory
+      target.associatedRoles = associatedRolesText
+      target.level = normalizedLevel
+      target.position = normalizedPosition
       target.userType = userTypeText
-      target.role = userTypeText
+      target.role = normalizedRole
       target.phone = userForm.phone.trim()
       target.status = userForm.status
       target.division = userForm.division
+      if (!isChiefUser) target.roleBindings = associatedRolesText
       showToast('用户已保存')
     }
   }
@@ -4219,8 +4318,8 @@ const statusTone = (value: RowValue) => {
   if (text === '团级') return 'level-regiment'
   if (text === '连级') return 'level-company'
   if (['启用', '正常', '成功', '在线', '已完成'].includes(text)) return 'success'
-  if (['锁定', '待复核', '待完善', '新增待审', '编辑待审'].includes(text)) return 'warning'
-  if (['停用', '失败', '已注销', '新增驳回', '编辑驳回'].includes(text)) return 'danger'
+  if (['锁定', '待复核', '待完善', '待市级审核', '待省级审核'].includes(text)) return 'warning'
+  if (['停用', '失败', '已注销', '审核驳回'].includes(text)) return 'danger'
   return 'neutral'
 }
 
@@ -4284,7 +4383,7 @@ watch(
             <span class="data-list-title-icon"><CheckCircleIcon /></span>
             <div class="data-list-title-copy">
               <strong>业务数据审核</strong>
-              <small>新增与编辑申请审核通过后写入对应业务数据页面</small>
+              <small>市级、省级审核通过后写入对应业务数据页面</small>
             </div>
           </div>
 
@@ -4451,10 +4550,10 @@ watch(
 
       <div class="data-list-card">
       <div class="data-list-toolbar">
-        <div v-if="config.listSummary" class="data-list-summary">
+        <div v-if="!config.hideListHeader && config.listSummary" class="data-list-summary">
           {{ config.listSummary }}
         </div>
-        <div v-else class="data-list-title">
+        <div v-else-if="!config.hideListHeader" class="data-list-title">
           <span class="data-list-title-icon"><component :is="config.icon" /></span>
           <div class="data-list-title-copy">
             <strong>{{ config.singular }}列表</strong>
@@ -4875,7 +4974,13 @@ watch(
 
         <footer class="dialog-foot review-dialog-foot">
           <span v-if="isReviewPending(activeReview.status)" class="review-foot-hint">
-            {{ reviewDecision === 'reject' ? '驳回后申请人可补充修改并重新提交' : '审核通过后将立即更新对应业务数据' }}
+            {{
+              reviewDecision === 'reject'
+                ? '驳回后申请人可补充修改并重新提交'
+                : activeReview.status === '待市级审核'
+                  ? '市级审核通过后进入省级审核'
+                  : '省级审核通过后将立即更新对应业务数据'
+            }}
           </span>
           <button type="button" class="secondary-action" @click="reviewDialogOpen = false">
             {{ isReviewPending(activeReview.status) ? '取消' : '关闭' }}
@@ -4885,7 +4990,13 @@ watch(
             type="submit"
             :class="reviewDecision === 'reject' ? 'review-reject-action' : 'primary-action'"
           >
-            {{ reviewDecision === 'reject' ? '驳回申请' : '审核通过' }}
+            {{
+              reviewDecision === 'reject'
+                ? '驳回申请'
+                : activeReview.status === '待市级审核'
+                  ? '通过并提交省级审核'
+                  : '审核通过'
+            }}
           </button>
         </footer>
       </form>
@@ -4955,39 +5066,102 @@ watch(
 
         <template v-if="isUserEditor">
           <div class="dialog-form user-editor-form">
-            <label>
-              <span>姓名 <b>*</b></span>
-              <input v-model="userForm.name" placeholder="请输入姓名" />
+            <label v-if="modalMode === 'create'">
+              <span>用户名 <b>*</b></span>
+              <input
+                v-model="userForm.account"
+                autocomplete="username"
+                placeholder="请输入用户名"
+              />
+            </label>
+            <label v-if="modalMode === 'create'">
+              <span>密码 <b>*</b></span>
+              <input
+                v-model="userForm.password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="请输入密码"
+              />
             </label>
             <label>
-              <span>级别 <b>*</b></span>
-              <select v-model="userForm.level">
-                <option value="" disabled>请选择级别</option>
-                <option v-for="option in USER_LEVEL_OPTIONS" :key="option" :value="option">
+              <span>用户类型 <b>*</b></span>
+              <select v-model="userForm.userCategory">
+                <option
+                  v-for="option in USER_CATEGORY_OPTIONS"
+                  :key="option"
+                  :value="option"
+                >
                   {{ option }}
                 </option>
               </select>
             </label>
             <label>
-              <span>职务 <b>*</b></span>
-              <input v-model="userForm.position" placeholder="请输入职务" />
+              <span>姓名 <b>*</b></span>
+              <input v-model="userForm.name" placeholder="请输入姓名" />
             </label>
-            <div class="user-form-field user-type-field">
-              <span>类型</span>
-              <div class="user-type-options" role="group" aria-label="选择用户类型">
-                <button
-                  v-for="option in USER_TYPE_OPTIONS"
-                  :key="option"
-                  type="button"
-                  class="user-type-option"
-                  :class="{ 'is-selected': userForm.userTypes.includes(option) }"
-                  :aria-pressed="userForm.userTypes.includes(option)"
-                  @click="toggleUserType(option)"
-                >
-                  <CheckCircleIcon v-if="userForm.userTypes.includes(option)" />
-                  <span>{{ option }}</span>
-                </button>
+            <template v-if="isChiefUserForm">
+              <label>
+                <span>级别 <b>*</b></span>
+                <select v-model="userForm.level">
+                  <option value="" disabled>请选择级别</option>
+                  <option v-for="option in USER_LEVEL_OPTIONS" :key="option" :value="option">
+                    {{ option }}
+                  </option>
+                </select>
+              </label>
+              <label>
+                <span>职务 <b>*</b></span>
+                <input v-model="userForm.position" placeholder="请输入职务" />
+              </label>
+              <div class="full-field user-form-field user-type-field">
+                <span>类型</span>
+                <div class="user-type-options" role="group" aria-label="选择河湖长类型">
+                  <button
+                    v-for="option in USER_TYPE_OPTIONS"
+                    :key="option"
+                    type="button"
+                    class="user-type-option"
+                    :class="{ 'is-selected': userForm.userTypes.includes(option) }"
+                    :aria-pressed="userForm.userTypes.includes(option)"
+                    @click="toggleUserType(option)"
+                  >
+                    <CheckCircleIcon v-if="userForm.userTypes.includes(option)" />
+                    <span>{{ option }}</span>
+                  </button>
+                </div>
               </div>
+            </template>
+            <div
+              v-else
+              class="full-field user-form-field user-role-field"
+            >
+              <span>关联角色 <b>*</b></span>
+              <details class="user-role-multiselect">
+                <summary>
+                  <span :class="{ 'is-placeholder': !userForm.associatedRoles.length }">
+                    {{
+                      userForm.associatedRoles.length
+                        ? userForm.associatedRoles.join('、')
+                        : '请选择关联角色'
+                    }}
+                  </span>
+                  <ChevronDownIcon />
+                </summary>
+                <div class="user-role-menu">
+                  <label
+                    v-for="option in USER_ASSOCIATED_ROLE_OPTIONS"
+                    :key="option"
+                    :class="{ 'is-selected': userForm.associatedRoles.includes(option) }"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="userForm.associatedRoles.includes(option)"
+                      @change="toggleAssociatedRole(option)"
+                    />
+                    <span>{{ option }}</span>
+                  </label>
+                </div>
+              </details>
             </div>
             <label>
               <span>手机号 <b>*</b></span>
@@ -5009,23 +5183,6 @@ watch(
                 @update:model-value="applyUserDivisionSelection"
               />
             </div>
-            <label v-if="modalMode === 'create'">
-              <span>用户名 <b>*</b></span>
-              <input
-                v-model="userForm.account"
-                autocomplete="username"
-                placeholder="请输入用户名"
-              />
-            </label>
-            <label v-if="modalMode === 'create'">
-              <span>密码 <b>*</b></span>
-              <input
-                v-model="userForm.password"
-                type="password"
-                autocomplete="new-password"
-                placeholder="请输入密码"
-              />
-            </label>
           </div>
         </template>
 
@@ -6487,7 +6644,7 @@ watch(
                     <small>对应原表 1.1–1.5</small>
                   </header>
 
-                  <div class="lake-reference-grid is-two">
+                  <div class="lake-reference-grid is-three">
                     <label class="lake-reference-field">
                       <span>1.1 湖泊名称 <b>*</b></span>
                       <input
@@ -6503,6 +6660,14 @@ watch(
                         :disabled="isReadonly"
                         placeholder="12位编码，例如：F32000000001"
                       />
+                    </label>
+                    <label class="lake-reference-field">
+                      <span>管理级别 <b>*</b></span>
+                      <select v-model="lakeForm.classification" :disabled="isReadonly">
+                        <option v-for="level in USER_LEVEL_OPTIONS" :key="level" :value="level">
+                          {{ level }}
+                        </option>
+                      </select>
                     </label>
                   </div>
 
@@ -6583,14 +6748,16 @@ watch(
                   </fieldset>
 
                   <div class="lake-reference-grid is-two">
-                    <label class="lake-reference-field">
+                    <div class="lake-reference-field">
                       <span>3. 所属行政区 <b>*</b></span>
-                      <input
-                        v-model="lakeForm.region"
+                      <AdministrativeDivisionTreeSelect
+                        :model-value="lakeDivision"
+                        :regions="administrativeRegionValues"
                         :disabled="isReadonly"
-                        placeholder="例如：兵团 / 第八师 / 143团 / 3连"
+                        placeholder="请选择兵团、师、团、连行政区划"
+                        @update:model-value="applyLakeDivisionSelection"
                       />
-                    </label>
+                    </div>
                     <label class="lake-reference-field">
                       <span>4. 常年水面面积 <b>*</b></span>
                       <div class="lake-reference-unit-input">
@@ -9452,6 +9619,99 @@ watch(
   white-space: nowrap;
 }
 
+.user-role-multiselect {
+  border: 1px solid #c8d5da;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.user-role-multiselect summary {
+  display: flex;
+  height: 35px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px;
+  color: #2b424a;
+  font-size: 11px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.user-role-multiselect summary::-webkit-details-marker {
+  display: none;
+}
+
+.user-role-multiselect summary > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-role-multiselect summary > span.is-placeholder {
+  color: #8a9aa0;
+}
+
+.user-role-multiselect summary > svg {
+  flex: 0 0 14px;
+  color: #6c858d;
+  transition: transform 0.16s ease;
+}
+
+.user-role-multiselect[open] {
+  border-color: var(--water-primary);
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.07);
+}
+
+.user-role-multiselect[open] summary > svg {
+  transform: rotate(180deg);
+}
+
+.user-role-menu {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
+  border-top: 1px solid #e2ebee;
+  background: #f8fbfc;
+}
+
+.dialog-form .user-role-menu label {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  flex-direction: row;
+  gap: 7px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: #546970;
+  background: #fff;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.dialog-form .user-role-menu label:hover,
+.dialog-form .user-role-menu label.is-selected {
+  color: var(--water-primary);
+  background: #edf7f9;
+}
+
+.dialog-form .user-role-menu input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--water-primary);
+}
+
+.dialog-form .user-role-menu label > span {
+  color: inherit;
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .river-editor-dialog {
   display: flex;
   width: min(1180px, calc(100vw - 36px));
@@ -12003,6 +12263,10 @@ watch(
 
   .dialog-form {
     grid-template-columns: 1fr;
+  }
+
+  .user-role-menu {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .user-editor-dialog {
