@@ -74,7 +74,14 @@ interface PatrolSituationMetric {
   unit: string
   note: string
   tone: 'blue' | 'green' | 'orange' | 'violet' | 'rose'
-  icon: 'calendar' | 'task' | 'chart' | 'check' | 'map'
+  icon: 'calendar' | 'task' | 'chart' | 'check' | 'people' | 'map'
+}
+
+interface PatrolSituationGroup {
+  title: string
+  caption: string
+  tone: 'blue' | 'green'
+  metrics: PatrolSituationMetric[]
 }
 
 interface RegionPatrolStat {
@@ -1323,56 +1330,78 @@ const completedStatsDistance = computed(() =>
     .reduce((total, order) => total + order.distance, 0),
 )
 
-const patrolSituationMetrics = computed<PatrolSituationMetric[]>(() => {
+const patrolSituationGroups = computed<PatrolSituationGroup[]>(() => {
   const completionRate = statsPlanWorkOrders.value.length
     ? (completedStatsPlanWorkOrders.value.length / statsPlanWorkOrders.value.length) * 100
     : 0
   return [
     {
-      label: '计划数',
-      value: String(
-        new Set(statsPlanWorkOrders.value.map((workOrder) => workOrder.planId)).size,
-      ),
-      unit: '项',
-      note: '统计周期内执行计划',
       tone: 'blue',
-      icon: 'calendar',
+      title: '计划执行',
+      caption: '计划任务与完成率',
+      metrics: [
+        {
+          label: '计划数',
+          value: String(
+            new Set(statsPlanWorkOrders.value.map((workOrder) => workOrder.planId)).size,
+          ),
+          unit: '项',
+          note: '统计周期内执行计划',
+          tone: 'blue',
+          icon: 'calendar',
+        },
+        {
+          label: '待巡河任务',
+          value: String(
+            statsPlanWorkOrders.value.filter(
+              (workOrder) => workOrder.status === '待执行',
+            ).length,
+          ),
+          unit: '个',
+          note: '已排期待执行任务',
+          tone: 'green',
+          icon: 'task',
+        },
+        {
+          label: '计划完成率',
+          value: completionRate.toFixed(1),
+          unit: '%',
+          note: '已完成 / 计划任务',
+          tone: 'rose',
+          icon: 'chart',
+        },
+      ],
     },
     {
-      label: '待巡河次任务',
-      value: String(
-        statsPlanWorkOrders.value.filter(
-          (workOrder) => workOrder.status === '待执行',
-        ).length,
-      ),
-      unit: '个',
-      note: '已排期待执行任务',
       tone: 'green',
-      icon: 'task',
-    },
-    {
-      label: '已巡河任务',
-      value: String(completedStatsPlanWorkOrders.value.length),
-      unit: '个',
-      note: '已完成计划任务',
-      tone: 'orange',
-      icon: 'check',
-    },
-    {
-      label: '已巡河公里数',
-      value: completedStatsDistance.value.toFixed(1),
-      unit: 'km',
-      note: '已完成工单累计里程',
-      tone: 'violet',
-      icon: 'map',
-    },
-    {
-      label: '计划完成率',
-      value: completionRate.toFixed(1),
-      unit: '%',
-      note: '已完成 / 计划任务',
-      tone: 'rose',
-      icon: 'chart',
+      title: '巡河成效',
+      caption: '次数、人次与里程',
+      metrics: [
+        {
+          label: '已巡河次数',
+          value: String(completedStatsPlanWorkOrders.value.length),
+          unit: '次',
+          note: '已完成计划任务',
+          tone: 'green',
+          icon: 'check',
+        },
+        {
+          label: '已巡河人次',
+          value: String(conductedStatsWorkOrders.value.length),
+          unit: '人次',
+          note: '当前周期巡河执行人次',
+          tone: 'orange',
+          icon: 'people',
+        },
+        {
+          label: '已巡河公里数',
+          value: completedStatsDistance.value.toFixed(1),
+          unit: 'km',
+          note: '已完成工单累计里程',
+          tone: 'violet',
+          icon: 'map',
+        },
+      ],
     },
   ]
 })
@@ -2213,7 +2242,7 @@ const issueWorkflow = computed<IssueWorkflowView | null>(() => {
         submissionStep('complete'),
         confirmationStep('确认不是问题', 'complete'),
         reviewStep('complete'),
-        closeStep('非问题办结', 'complete', '经河湖长复核确认不是问题，已办结'),
+        closeStep('非问题办结', 'complete', '已完成'),
       ],
     }
   }
@@ -2425,26 +2454,40 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-if="module === 'stats'">
-      <section class="situation-section">
-        <div class="situation-grid">
+      <section class="situation-section" aria-label="巡河统计概览">
+        <div class="situation-group-grid">
           <article
-            v-for="item in patrolSituationMetrics"
-            :key="item.label"
-            class="situation-card"
-            :class="`tone-${item.tone}`"
+            v-for="group in patrolSituationGroups"
+            :key="group.title"
+            class="situation-group"
+            :class="`tone-${group.tone}`"
           >
-            <span class="situation-copy">
-              <small>{{ item.label }}</small>
-              <strong>{{ item.value }}<i>{{ item.unit }}</i></strong>
-              <span>{{ item.note }}</span>
-            </span>
-            <span class="situation-watermark" aria-hidden="true">
-              <CalendarIcon v-if="item.icon === 'calendar'" />
-              <TaskIcon v-else-if="item.icon === 'task'" />
-              <CheckCircleIcon v-else-if="item.icon === 'check'" />
-              <MapIcon v-else-if="item.icon === 'map'" />
-              <ChartBarIcon v-else />
-            </span>
+            <header class="situation-group-head">
+              <strong>{{ group.title }}</strong>
+              <span>{{ group.caption }}</span>
+            </header>
+            <div class="situation-group-metrics">
+              <div
+                v-for="item in group.metrics"
+                :key="item.label"
+                class="situation-metric"
+                :class="`tone-${item.tone}`"
+              >
+                <span class="situation-metric-icon" aria-hidden="true">
+                  <CalendarIcon v-if="item.icon === 'calendar'" />
+                  <TaskIcon v-else-if="item.icon === 'task'" />
+                  <CheckCircleIcon v-else-if="item.icon === 'check'" />
+                  <UserIcon v-else-if="item.icon === 'people'" />
+                  <MapIcon v-else-if="item.icon === 'map'" />
+                  <ChartBarIcon v-else />
+                </span>
+                <span class="situation-copy">
+                  <small>{{ item.label }}</small>
+                  <strong>{{ item.value }}<i>{{ item.unit }}</i></strong>
+                  <span>{{ item.note }}</span>
+                </span>
+              </div>
+            </div>
           </article>
         </div>
       </section>
@@ -3491,7 +3534,9 @@ onBeforeUnmount(() => {
             <CloseIcon />
           </button>
         </header>
-        <section class="issue-basic-card">
+        <div class="issue-detail-main">
+          <div class="issue-detail-left">
+            <section class="issue-basic-card">
           <header class="issue-basic-head">
             <strong>问题记录</strong>
             <span class="status-tag" :class="`tone-${statusTone(selectedDetail.status)}`">
@@ -3528,9 +3573,8 @@ onBeforeUnmount(() => {
               <dd>{{ selectedDetail.description }}</dd>
             </div>
           </dl>
-        </section>
-        <div class="issue-detail-main">
-          <section class="issue-attachments">
+            </section>
+            <section class="issue-attachments">
             <header class="attachment-head">
               <div>
                 <strong>现场附件</strong>
@@ -3576,7 +3620,8 @@ onBeforeUnmount(() => {
                 暂无现场附件
               </p>
             </div>
-          </section>
+            </section>
+          </div>
 
           <section
             v-if="issueWorkflow"
@@ -3588,7 +3633,6 @@ onBeforeUnmount(() => {
                 <strong>业务流程</strong>
                 <small>{{ issueWorkflow.label }}</small>
               </div>
-              <span>共 {{ issueWorkflow.steps.length }} 个节点</span>
             </header>
             <ol class="issue-workflow-list">
               <li
@@ -4029,47 +4073,121 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
-.situation-grid {
+.situation-group-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.situation-card {
-  position: relative;
-  display: flex;
-  min-height: 92px;
-  align-items: center;
-  padding: 13px 18px;
+.situation-group {
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: 8px;
   box-shadow: 0 8px 20px rgba(27, 67, 91, 0.055);
 }
 
-.situation-card.tone-blue {
+.situation-group.tone-blue {
   border-color: #dce9fa;
-  background: linear-gradient(105deg, #f4f9ff 0%, #f8fbff 58%, #eef6ff 100%);
+  background: linear-gradient(105deg, #f6faff 0%, #fbfdff 62%, #f0f7ff 100%);
 }
 
-.situation-card.tone-green {
+.situation-group.tone-green {
   border-color: #dcefe5;
-  background: linear-gradient(105deg, #f5fcf8 0%, #f9fdfb 58%, #effaf4 100%);
+  background: linear-gradient(105deg, #f6fcf9 0%, #fbfefc 62%, #f0faf5 100%);
 }
 
-.situation-card.tone-orange {
-  border-color: #f2e3d2;
-  background: linear-gradient(105deg, #fffaf5 0%, #fffcf8 58%, #fff6ed 100%);
+.situation-group-head {
+  display: flex;
+  min-height: 39px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px 8px;
+  border-bottom: 1px solid rgba(89, 119, 129, 0.12);
 }
 
-.situation-card.tone-violet {
-  border-color: #e8e1fb;
-  background: linear-gradient(105deg, #faf8ff 0%, #fcfbff 58%, #f5f1ff 100%);
+.situation-group-head strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #29454d;
+  font-size: 12px;
 }
 
-.situation-card.tone-rose {
-  border-color: #f2dfe3;
-  background: linear-gradient(105deg, #fff8f9 0%, #fffbfb 58%, #fff1f3 100%);
+.situation-group-head strong::before {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: #4dabf7;
+  content: "";
+}
+
+.situation-group.tone-green .situation-group-head strong::before {
+  background: #51cf66;
+}
+
+.situation-group-head > span {
+  color: #859499;
+  font-size: 9px;
+}
+
+.situation-group-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.situation-metric {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 76px;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+}
+
+.situation-metric + .situation-metric {
+  border-left: 1px dashed rgba(91, 120, 130, 0.18);
+}
+
+.situation-metric-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(77, 171, 247, 0.1);
+}
+
+.situation-metric-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.situation-metric.tone-blue .situation-metric-icon {
+  color: #2f6ed8;
+  background: rgba(77, 131, 224, 0.1);
+}
+
+.situation-metric.tone-green .situation-metric-icon {
+  color: #26855f;
+  background: rgba(57, 166, 117, 0.11);
+}
+
+.situation-metric.tone-orange .situation-metric-icon {
+  color: #e47b15;
+  background: rgba(240, 140, 0, 0.1);
+}
+
+.situation-metric.tone-violet .situation-metric-icon {
+  color: #7054d8;
+  background: rgba(112, 84, 216, 0.1);
+}
+
+.situation-metric.tone-rose .situation-metric-icon {
+  color: #df4c63;
+  background: rgba(223, 76, 99, 0.1);
 }
 
 .situation-copy {
@@ -4077,100 +4195,64 @@ onBeforeUnmount(() => {
   z-index: 1;
   display: flex;
   min-width: 0;
-  max-width: calc(100% - 62px);
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .situation-copy > small {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-.tone-blue .situation-copy > small,
-.tone-blue .situation-copy > strong,
-.tone-blue .situation-copy > strong i {
+.situation-metric.tone-blue .situation-copy > small,
+.situation-metric.tone-blue .situation-copy > strong,
+.situation-metric.tone-blue .situation-copy > strong i {
   color: #2f6ed8;
 }
 
-.tone-green .situation-copy > small,
-.tone-green .situation-copy > strong,
-.tone-green .situation-copy > strong i {
+.situation-metric.tone-green .situation-copy > small,
+.situation-metric.tone-green .situation-copy > strong,
+.situation-metric.tone-green .situation-copy > strong i {
   color: #26855f;
 }
 
-.tone-orange .situation-copy > small,
-.tone-orange .situation-copy > strong,
-.tone-orange .situation-copy > strong i {
+.situation-metric.tone-orange .situation-copy > small,
+.situation-metric.tone-orange .situation-copy > strong,
+.situation-metric.tone-orange .situation-copy > strong i {
   color: #e47b15;
 }
 
-.tone-violet .situation-copy > small,
-.tone-violet .situation-copy > strong,
-.tone-violet .situation-copy > strong i {
+.situation-metric.tone-violet .situation-copy > small,
+.situation-metric.tone-violet .situation-copy > strong,
+.situation-metric.tone-violet .situation-copy > strong i {
   color: #7054d8;
 }
 
-.tone-rose .situation-copy > small,
-.tone-rose .situation-copy > strong,
-.tone-rose .situation-copy > strong i {
+.situation-metric.tone-rose .situation-copy > small,
+.situation-metric.tone-rose .situation-copy > strong,
+.situation-metric.tone-rose .situation-copy > strong i {
   color: #df4c63;
 }
 
 .situation-copy > strong {
   font-family: "Cascadia Mono", "Consolas", monospace;
-  font-size: 26px;
+  font-size: 23px;
   line-height: 1;
 }
 
 .situation-copy > strong i {
   margin-left: 4px;
   font-family: "Microsoft YaHei", sans-serif;
-  font-size: 11px;
+  font-size: 10px;
   font-style: normal;
   font-weight: 600;
 }
 
 .situation-copy > span {
   color: rgba(68, 82, 92, 0.58);
-  font-size: 9px;
+  font-size: 8px;
   line-height: 1.25;
-}
-
-.situation-watermark {
-  position: absolute;
-  right: 17px;
-  bottom: 11px;
-  z-index: 0;
-  opacity: 0.22;
-  pointer-events: none;
-}
-
-.situation-watermark svg {
-  width: 54px;
-  height: 54px;
-  stroke-width: 1.2;
-}
-
-.tone-blue .situation-watermark {
-  color: #5b9af3;
-}
-
-.tone-green .situation-watermark {
-  color: #55b889;
-}
-
-.tone-orange .situation-watermark {
-  color: #f3a04f;
-}
-
-.tone-violet .situation-watermark {
-  color: #9278ed;
-}
-
-.tone-rose .situation-watermark {
-  color: #f07a8c;
 }
 
 .ops-grid {
@@ -6058,18 +6140,9 @@ onBeforeUnmount(() => {
   background: var(--workflow-accent);
 }
 
-.issue-workflow-head small,
-.issue-workflow-head > span {
+.issue-workflow-head small {
   color: #778b92;
   font-size: 12px;
-}
-
-.issue-workflow-head > span {
-  flex: 0 0 auto;
-  padding: 3px 8px;
-  border: 1px solid #d7e3e6;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.72);
 }
 
 .issue-workflow-list {
@@ -6181,8 +6254,8 @@ onBeforeUnmount(() => {
 
 .issue-workflow-meta {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px 22px;
+  grid-template-columns: 1fr;
+  gap: 5px;
   margin: 7px 0 0;
 }
 
@@ -6464,10 +6537,29 @@ onBeforeUnmount(() => {
 
 .issue-detail-main {
   display: grid;
-  grid-template-columns: minmax(0, 0.86fr) minmax(420px, 1.14fr);
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
   align-items: start;
   gap: 14px;
   margin: 0 18px 18px;
+}
+
+.issue-detail-left {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.issue-detail-main .issue-basic-card {
+  margin: 0;
+}
+
+.issue-detail-main .issue-basic-list {
+  grid-template-columns: 1fr;
+  column-gap: 0;
+}
+
+.issue-detail-main .issue-basic-list > div.wide {
+  grid-column: auto;
 }
 
 .issue-detail-main .issue-attachments {
@@ -7472,8 +7564,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 980px) {
-  .situation-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .situation-group-grid {
+    grid-template-columns: 1fr;
   }
 
   .patrol-analysis-grid {
@@ -7533,8 +7625,33 @@ onBeforeUnmount(() => {
     min-height: 0;
   }
 
-  .situation-grid {
-    grid-template-columns: 1fr;
+  .situation-group-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .situation-metric {
+    min-height: 96px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 9px;
+  }
+
+  .situation-metric-icon {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .situation-metric-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .situation-copy > strong {
+    font-size: 20px;
   }
 
   .region-analysis-body {
@@ -7570,7 +7687,7 @@ onBeforeUnmount(() => {
   }
 
   .issue-detail-main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 3fr) minmax(200px, 1fr);
     gap: 10px;
     margin: 0 12px 14px;
   }
@@ -7692,6 +7809,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 560px) {
+  .issue-detail-main {
+    grid-template-columns: 1fr;
+  }
+
   .issue-basic-list {
     grid-template-columns: 1fr;
   }

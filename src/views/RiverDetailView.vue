@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronLeftIcon, LocationIcon } from 'tdesign-icons-vue-next'
-import riverWaterIcon from '@/assets/rivers/river-water-icon.svg'
+import { ChevronLeftIcon } from 'tdesign-icons-vue-next'
 import { riverEntries } from '@/data/platform'
 
 const props = withDefaults(
@@ -65,6 +64,53 @@ const primaryBasin = computed(() =>
     : `${basinRiverName.value}河流域`,
 )
 
+const riverAliases: Record<string, string> = {
+  玛纳斯河: '玛纳斯郭勒',
+  塔里木河干流: '塔里木河',
+  孔雀河: '昆其河',
+  金沟河支渠: '金沟河',
+}
+
+const upstreamRiverNames: Record<string, string> = {
+  塔里木河干流: '叶尔羌河（AFA00001）',
+  孔雀河: '开都河（AFA00002）',
+  老龙河: '头屯河（AFA00003）',
+  金沟河支渠: '金沟河（AFA00004）',
+  团结排碱沟: '二十二团排渠（AFA00005）',
+}
+
+const riverLevels: Record<string, string> = {
+  玛纳斯河: '一级支流',
+  塔里木河干流: '干流',
+  孔雀河: '二级支流',
+  老龙河: '二级支流',
+  金沟河支渠: '三级支流',
+  团结排碱沟: '三级支流',
+}
+
+const sourceSupplyTypes: Record<string, string> = {
+  玛纳斯河: '1. 冰川融水、4. 湖泊沼泽汇流',
+  塔里木河干流: '2. 高山冰雪融水、5. 山区地表水',
+  孔雀河: '4. 湖泊沼泽汇流',
+  老龙河: '5. 山区地表水',
+  金沟河支渠: '5. 山区地表水',
+  团结排碱沟: '6. 灌区退水',
+}
+
+const intervalRiverName = computed(() =>
+  river.value.name.includes('干流') ? `${river.value.name}段` : `${river.value.name}干流段`,
+)
+
+const riverAlias = computed(() => riverAliases[river.value.name] ?? '—')
+const plainRiverNetwork = '2. 否'
+const bankSide = '1. 左岸'
+const upstreamRiverName = computed(() => upstreamRiverNames[river.value.name] ?? '—')
+const riverLevel = computed(() => riverLevels[river.value.name] ?? '三级支流')
+const sourceSupplyType = computed(() => sourceSupplyTypes[river.value.name] ?? '5. 山区地表水')
+const riverNameNote = computed(
+  () => profile.value?.status ?? '已纳入兵团河湖长制“一河一档”管理。',
+)
+
 const sourceLocation = computed(() => {
   if (riverIndex.value === 0) return '天山北麓依连哈比尔尕山'
   if (river.value.name.includes('塔里木')) return '天山南麓阿克苏河源区'
@@ -84,63 +130,56 @@ const sourceLatitude = computed(() => (43.654 + riverIndex.value * 0.071).toFixe
 const mouthLongitude = computed(() => (86.121 + riverIndex.value * 0.146).toFixed(4))
 const mouthLatitude = computed(() => (45.829 - riverIndex.value * 0.094).toFixed(4))
 
+const formatCoordinate = (value: number) => {
+  const absolute = Math.abs(value)
+  const degrees = Math.floor(absolute)
+  const minuteValue = (absolute - degrees) * 60
+  const minutes = Math.floor(minuteValue)
+  const seconds = ((minuteValue - minutes) * 60).toFixed(2)
+  return `${degrees}°${String(minutes).padStart(2, '0')}′${seconds.padStart(5, '0')}″`
+}
+
+const sourceCoordinates = computed(
+  () => `${formatCoordinate(Number(sourceLongitude.value))}，${formatCoordinate(Number(sourceLatitude.value))}`,
+)
+const mouthCoordinates = computed(
+  () => `${formatCoordinate(Number(mouthLongitude.value))}，${formatCoordinate(Number(mouthLatitude.value))}`,
+)
+
 const archiveSections = computed<DetailSection[]>(() => [
   {
     title: '基础信息',
-    hint: '流域面积小于10km²的河流需填写',
     fields: [
       { label: '河流名称', value: river.value.name },
       { label: '河流编码', value: river.value.code },
-      { label: '河流名称来源', value: '标准地名出版物' },
-      { label: '区间河流名称', value: '--' },
-      { label: '河流其他名称', value: '--' },
-      { label: '河流名称备注', value: '--' },
+      { label: '名称来源', value: '1. 国家地名信息库' },
+      { label: '区间河流名称', value: intervalRiverName.value },
+      { label: '其他名称', value: riverAlias.value },
+      { label: '跨界类型', value: '5. 县界内' },
+      { label: '流经行政区', value: river.value.division },
+      { label: '所在一级流域', value: primaryBasin.value },
+      { label: '所在水系', value: waterSystem.value },
+      { label: '平原河网区河流', value: plainRiverNetwork },
+      { label: '名称备注', value: riverNameNote.value, wide: true },
     ],
   },
   {
-    title: '行政区与规模',
+    title: '河源河口与水文特征',
     fields: [
-      { label: '跨界类型', value: '县界内' },
-      { label: '流经行政区', value: river.value.division },
       { label: '河流长度', value: lengthValue.value },
       { label: '流域面积', value: basinAreaValue.value },
-    ],
-  },
-  {
-    title: '流域与水系',
-    fields: [
-      { label: '所在一级流域（区域）', value: primaryBasin.value },
-      { label: '所在水系', value: waterSystem.value },
-      { label: '平原河网区河流', value: '否' },
-    ],
-  },
-  {
-    title: '河流等级与关系',
-    fields: [
-      { label: '河流级别', value: river.value.name.includes('支渠') ? '一级河流' : '干流' },
-      { label: '岸别', value: '无法确定' },
-      { label: '上一级河流名称', value: '--' },
-      { label: '上一级河流编码', value: '--' },
-      { label: '河流终止类型', value: '汇入上一级河流' },
-    ],
-  },
-  {
-    title: '河源与河口',
-    fields: [
-      { label: '河源经度（°）', value: sourceLongitude.value },
-      { label: '河源纬度（°）', value: sourceLatitude.value },
-      { label: '河源地点', value: sourceLocation.value, wide: true },
-      { label: '河口经度（°）', value: mouthLongitude.value },
-      { label: '河口纬度（°）', value: mouthLatitude.value },
-      { label: '河口地点', value: mouthLocation.value, wide: true },
-    ],
-  },
-  {
-    title: '源头补给',
-    fields: [
+      { label: '河流级别', value: riverLevel.value },
+      { label: '岸别', value: bankSide },
+      { label: '上一级河流', value: upstreamRiverName.value },
+      { label: '河流终止类型', value: '4. 汇入上一级河流' },
+      { label: '河源经纬度', value: sourceCoordinates.value },
+      { label: '河源地点', value: sourceLocation.value },
+      { label: '河口经纬度', value: mouthCoordinates.value },
+      { label: '河口地点', value: mouthLocation.value },
       {
-        label: '河源头补给类型',
-        value: river.value.name.includes('玛纳斯') ? '冰川融水' : '地表径流',
+        label: '源头补给类型',
+        value: sourceSupplyType.value,
+        wide: true,
       },
     ],
   },
@@ -162,10 +201,19 @@ const goBack = () => {
 
 <template>
   <section class="river-archive-page" :class="{ 'is-modal': modal }">
-    <header class="river-archive-head">
+    <button
+      v-if="modal"
+      type="button"
+      class="river-archive-close"
+      aria-label="关闭河流详情"
+      @click="goBack"
+    >
+      ×
+    </button>
+    <header v-else class="river-archive-head">
       <button type="button" class="river-archive-back" @click="goBack">
         <ChevronLeftIcon />
-        {{ modal ? '关闭详情' : '返回一张图' }}
+        返回一张图
       </button>
       <div class="river-archive-title">
         <span>一张图 / 河流档案</span>
@@ -179,32 +227,6 @@ const goBack = () => {
     </header>
 
     <main class="river-archive-surface">
-      <section class="river-archive-overview">
-        <img :src="riverWaterIcon" :alt="river.name" />
-        <div class="river-archive-overview-copy">
-          <span>{{ river.managementLevel }}重点河流</span>
-          <h2>{{ river.name }}</h2>
-          <p>
-            <LocationIcon />
-            {{ river.division }}
-          </p>
-        </div>
-        <dl>
-          <div>
-            <dt>河流长度</dt>
-            <dd>{{ profile?.totalLength ?? river.length }}</dd>
-          </div>
-          <div>
-            <dt>流域面积</dt>
-            <dd>{{ profile?.basinArea ?? '待复核' }}</dd>
-          </div>
-          <div>
-            <dt>责任河湖长</dt>
-            <dd>{{ river.chief }}</dd>
-          </div>
-        </dl>
-      </section>
-
       <section
         v-for="section in archiveSections"
         :key="section.title"
@@ -212,8 +234,8 @@ const goBack = () => {
       >
         <header>
           <div>
+            <i></i>
             <strong>{{ section.title }}</strong>
-            <span v-if="section.hint">{{ section.hint }}</span>
           </div>
         </header>
         <dl class="river-archive-definition-list">
@@ -248,28 +270,48 @@ const goBack = () => {
 }
 
 .river-archive-page.is-modal {
+  position: relative;
   display: block;
-  height: 100%;
+  height: auto;
+  max-height: 100%;
   min-height: 0;
+  padding: 24px 22px 22px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #aac9d0 transparent;
-  background: #f4f8f9;
-}
-
-.river-archive-page.is-modal .river-archive-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin-bottom: 14px;
-  border-width: 0 0 1px;
-  border-radius: 0;
+  background: #f1f4f5;
 }
 
 .river-archive-page.is-modal .river-archive-surface {
-  border-width: 0;
-  border-radius: 0;
+  border-color: #d5e0e4;
+  border-radius: 10px;
+}
+
+.river-archive-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 3;
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #c7d5da;
+  border-radius: 4px;
+  color: #5c7077;
+  background: #fff;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.river-archive-close:hover {
+  color: var(--water-primary);
+  border-color: #7eb2bd;
+  background: #f3f9fa;
 }
 
 .river-archive-head {
@@ -359,86 +401,8 @@ const goBack = () => {
   background: #fff;
 }
 
-.river-archive-overview {
-  display: grid;
-  grid-template-columns: 180px minmax(190px, 1fr) minmax(360px, 1.2fr);
-  gap: 18px;
-  align-items: center;
-  padding: 16px;
-  border-bottom: 1px solid #dfebee;
-  background: #f7fbfc;
-}
-
-.river-archive-overview > img {
-  width: 180px;
-  height: 100px;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-.river-archive-overview-copy > span {
-  display: inline-flex;
-  padding: 3px 8px;
-  color: #1b6b7d;
-  background: #e9f5f7;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.river-archive-overview-copy h2 {
-  margin: 8px 0 7px;
-  color: #1e3d46;
-  font-size: 20px;
-}
-
-.river-archive-overview-copy p {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-  color: #697d83;
-  font-size: 11px;
-}
-
-.river-archive-overview-copy svg {
-  width: 14px;
-  height: 14px;
-}
-
-.river-archive-overview dl {
-  display: grid;
-  margin: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.river-archive-overview dl > div {
-  display: flex;
-  min-height: 66px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  padding: 10px 12px;
-  border: 1px solid #dce8eb;
-  border-radius: 5px;
-  background: #fff;
-}
-
-.river-archive-overview dt {
-  color: #819197;
-  font-size: 10px;
-}
-
-.river-archive-overview dd {
-  margin: 0;
-  color: #245f6e;
-  font-size: 13px;
-  font-weight: 650;
-}
-
 .river-archive-section {
-  padding: 16px 18px 18px;
+  padding: 24px 26px 26px;
   border-bottom: 1px solid #e0eaed;
 }
 
@@ -449,26 +413,28 @@ const goBack = () => {
 .river-archive-section > header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 13px;
-  padding-bottom: 9px;
-  border-bottom: 1px solid #eaf0f2;
+  justify-content: flex-start;
+  margin-bottom: 12px;
+  padding-bottom: 2px;
 }
 
 .river-archive-section > header > div {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 9px;
+}
+
+.river-archive-section > header i {
+  width: 4px;
+  height: 17px;
+  border-radius: 2px;
+  background: #1d6475;
 }
 
 .river-archive-section > header strong {
   color: #254953;
-  font-size: 14px;
-}
-
-.river-archive-section > header span {
-  color: #87969b;
-  font-size: 10px;
+  font-size: 16px;
+  line-height: 1.4;
 }
 
 .river-archive-definition-list {
@@ -480,7 +446,7 @@ const goBack = () => {
 
 .river-archive-definition-row {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
+  grid-template-columns: 132px minmax(0, 1fr);
   min-width: 0;
   min-height: 45px;
   border-bottom: 1px dashed #d7e2e5;
@@ -517,19 +483,10 @@ const goBack = () => {
 }
 
 @media (max-width: 1000px) {
-  .river-archive-overview {
-    grid-template-columns: 150px 1fr;
+  .river-archive-section {
+    padding-right: 20px;
+    padding-left: 20px;
   }
-
-  .river-archive-overview > img {
-    width: 150px;
-    height: 92px;
-  }
-
-  .river-archive-overview dl {
-    grid-column: 1 / -1;
-  }
-
 }
 
 @media (max-width: 720px) {
@@ -549,20 +506,6 @@ const goBack = () => {
     width: 100%;
     align-items: flex-start;
     padding-top: 0;
-  }
-
-  .river-archive-overview {
-    grid-template-columns: 1fr;
-  }
-
-  .river-archive-overview > img {
-    width: 100%;
-    height: 170px;
-  }
-
-  .river-archive-overview dl {
-    grid-column: auto;
-    grid-template-columns: 1fr;
   }
 
   .river-archive-definition-list {

@@ -168,6 +168,7 @@ const patrolStatsOpen = ref(false)
 const patrolStatsPeriod = ref<PatrolStatsPeriod>('今日')
 const activeRiverDetailTab = ref('basic')
 const riverDetailScroller = ref<HTMLElement | null>(null)
+const riverRecordScope = ref<'water' | 'section'>('water')
 const patrolRegion = ref('全部地区')
 const patrolKeyword = ref('')
 const appliedPatrolRegion = ref('全部地区')
@@ -957,6 +958,8 @@ const riverRecordData = computed(() => {
 
   return {
     basic: {
+      isLakeOverview: isLake && riverRecordScope.value === 'water',
+      lakeProfile: water.lakeProfile,
       waterName: water.name,
       sectionName: selectedSection?.name ?? water.sectionName ?? water.name,
       waterType: water.type,
@@ -1205,7 +1208,8 @@ const closeWaterDetail = () => {
   expandedRiverChiefIds.value = []
 }
 
-const openRiverRecord = () => {
+const openRiverRecord = (scope: 'water' | 'section' = 'water') => {
+  riverRecordScope.value = scope
   riverRecordOpen.value = true
   activeRiverDetailTab.value = 'basic'
   expandedRiverChiefIds.value = []
@@ -1224,13 +1228,13 @@ const openWaterDetail = () => {
     return
   }
 
-  openRiverRecord()
+  openRiverRecord('water')
 }
 
 const openWaterSectionRecord = (section: RiverSection | LakeSection) => {
   riverArchiveOpen.value = false
   selectedWaterSectionId.value = section.id
-  openRiverRecord()
+  openRiverRecord('section')
 }
 
 const closeRiverRecord = () => {
@@ -2205,6 +2209,7 @@ onMounted(() => {
     >
       <section
         class="river-record-modal app-dialog"
+        :class="{ 'is-single-section': riverRecordData.basic.isLakeOverview }"
         role="dialog"
         aria-modal="true"
         :aria-label="`${riverRecordData.basic.waterName}基础档案`"
@@ -2223,7 +2228,11 @@ onMounted(() => {
           </button>
         </header>
 
-        <nav class="river-record-tabs" aria-label="河流档案章节">
+        <nav
+          v-if="!riverRecordData.basic.isLakeOverview"
+          class="river-record-tabs"
+          aria-label="档案章节"
+        >
           <button
             v-for="tab in riverRecordTabs"
             :key="tab.id"
@@ -2245,7 +2254,39 @@ onMounted(() => {
               <span></span>
               <h3>基础信息</h3>
             </div>
-            <dl class="river-record-basic-grid">
+            <template v-if="riverRecordData.basic.isLakeOverview && riverRecordData.basic.lakeProfile">
+              <dl class="river-record-basic-grid lake-profile-grid">
+                <div><dt>湖泊名称</dt><dd>{{ riverRecordData.basic.waterName }}</dd></div>
+                <div><dt>湖泊编码</dt><dd>{{ activeWaterDetail.code }}</dd></div>
+                <div><dt>名称来源</dt><dd>{{ riverRecordData.basic.lakeProfile.nameSource }}</dd></div>
+                <div><dt>其他名称</dt><dd>{{ riverRecordData.basic.lakeProfile.aliases }}</dd></div>
+                <div><dt>跨界类型</dt><dd>{{ riverRecordData.basic.lakeProfile.crossingType }}</dd></div>
+                <div><dt>所属行政区</dt><dd>{{ activeWaterDetail.division }}</dd></div>
+                <div><dt>所在一级流域</dt><dd>{{ riverRecordData.basic.lakeProfile.primaryBasin }}</dd></div>
+                <div><dt>所在水系</dt><dd>{{ riverRecordData.basic.lakeProfile.waterSystem }}</dd></div>
+                <div class="wide">
+                  <dt>名称备注</dt>
+                  <dd>{{ riverRecordData.basic.lakeProfile.nameNote }}</dd>
+                </div>
+              </dl>
+              <div class="river-record-section-title lake-hydrology-title">
+                <span></span>
+                <h3>水文与河湖特征</h3>
+              </div>
+              <dl class="river-record-basic-grid lake-profile-grid">
+                <div><dt>常年水面面积</dt><dd>{{ riverRecordData.basic.lakeProfile.waterArea }}</dd></div>
+                <div><dt>咸淡水属性</dt><dd>{{ riverRecordData.basic.lakeProfile.salinity }}</dd></div>
+                <div><dt>是否为冰湖</dt><dd>{{ riverRecordData.basic.lakeProfile.iceLake }}</dd></div>
+                <div><dt>湖泊容积</dt><dd>{{ riverRecordData.basic.lakeProfile.capacity }}</dd></div>
+                <div><dt>平均水深</dt><dd>{{ riverRecordData.basic.lakeProfile.averageDepth }}</dd></div>
+                <div><dt>最大水深</dt><dd>{{ riverRecordData.basic.lakeProfile.maxDepth }}</dd></div>
+                <div><dt>特征经度</dt><dd>{{ riverRecordData.basic.lakeProfile.longitude }}</dd></div>
+                <div><dt>特征纬度</dt><dd>{{ riverRecordData.basic.lakeProfile.latitude }}</dd></div>
+                <div><dt>入湖河流</dt><dd>{{ riverRecordData.basic.lakeProfile.inflowRivers }}</dd></div>
+                <div><dt>出湖河流</dt><dd>{{ riverRecordData.basic.lakeProfile.outflowRivers }}</dd></div>
+              </dl>
+            </template>
+            <dl v-else class="river-record-basic-grid">
               <div>
                 <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片名称' : '河段名称' }}</dt>
                 <dd>{{ riverRecordData.basic.sectionName }}</dd>
@@ -2283,7 +2324,11 @@ onMounted(() => {
             </dl>
           </section>
 
-          <section id="river-record-chiefs" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-chiefs"
+            class="river-record-section"
+          >
             <div class="river-record-section-title">
               <span></span>
               <h3>{{ riverRecordData.basic.waterType === '湖泊' ? '湖长名录' : '河长名录' }}</h3>
@@ -2341,7 +2386,11 @@ onMounted(() => {
             </div>
           </section>
 
-          <section id="river-record-patrols" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-patrols"
+            class="river-record-section"
+          >
             <div class="river-record-section-title with-tools">
               <div><span></span><h3>巡河员</h3></div>
               <div class="river-record-filters">
@@ -2379,7 +2428,11 @@ onMounted(() => {
             </div>
           </section>
 
-          <section id="river-record-sand" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-sand"
+            class="river-record-section"
+          >
             <div class="river-record-section-title">
               <span></span>
               <h3>采砂管理责任人</h3>
@@ -2396,7 +2449,11 @@ onMounted(() => {
             </div>
           </section>
 
-          <section id="river-record-issues" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-issues"
+            class="river-record-section"
+          >
             <div class="river-record-section-title">
               <span></span>
               <h3>四乱问题</h3>
@@ -2419,7 +2476,11 @@ onMounted(() => {
             </div>
           </section>
 
-          <section id="river-record-sensing" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-sensing"
+            class="river-record-section"
+          >
             <div class="river-record-section-title">
               <span></span>
               <h3>遥感图斑</h3>
@@ -2442,7 +2503,11 @@ onMounted(() => {
             </div>
           </section>
 
-          <section id="river-record-projects" class="river-record-section">
+          <section
+            v-if="!riverRecordData.basic.isLakeOverview"
+            id="river-record-projects"
+            class="river-record-section"
+          >
             <div class="river-record-section-title">
               <span></span>
               <h3>涉河建设项目</h3>
@@ -3847,8 +3912,8 @@ onMounted(() => {
 
 .river-archive-modal {
   width: min(1180px, 100%);
-  height: 100%;
-  max-height: 900px;
+  height: auto;
+  max-height: min(900px, 100%);
   overflow: hidden;
   border: 1px solid #b8d2d9;
   border-radius: 5px;
@@ -3878,6 +3943,12 @@ onMounted(() => {
   border-radius: 5px;
   background: #f7fafb;
   box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
+.river-record-modal.is-single-section {
+  grid-template-rows: auto minmax(0, 1fr);
+  height: auto;
+  max-height: min(760px, 100%);
 }
 
 @media (max-width: 720px) {
@@ -4034,6 +4105,10 @@ onMounted(() => {
   font-weight: 700;
 }
 
+.river-record-section-title.lake-hydrology-title {
+  margin-top: 22px;
+}
+
 .river-record-section-title.with-tools {
   justify-content: space-between;
   gap: 14px;
@@ -4134,6 +4209,14 @@ onMounted(() => {
   min-height: 34px;
   border: 0;
   border-bottom: 1px dashed #d5e1e5;
+}
+
+.river-record-basic-grid.lake-profile-grid > div {
+  grid-template-columns: 108px minmax(0, 1fr);
+}
+
+.lake-profile-grid dt {
+  white-space: nowrap;
 }
 
 .river-record-basic-grid > div.wide {

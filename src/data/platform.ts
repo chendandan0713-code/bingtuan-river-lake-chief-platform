@@ -32,6 +32,25 @@ export interface RiverProfile {
   sections: RiverSection[]
 }
 
+export interface LakeProfile {
+  nameSource: string
+  aliases: string
+  crossingType: string
+  primaryBasin: string
+  waterSystem: string
+  nameNote: string
+  waterArea: string
+  salinity: string
+  iceLake: string
+  capacity: string
+  averageDepth: string
+  maxDepth: string
+  longitude: string
+  latitude: string
+  inflowRivers: string
+  outflowRivers: string
+}
+
 export interface WaterEntry {
   id: string
   name: string
@@ -46,6 +65,7 @@ export interface WaterEntry {
   chief: string
   image?: string
   profile?: RiverProfile
+  lakeProfile?: LakeProfile
   lakeSections?: LakeSection[]
 }
 
@@ -263,6 +283,24 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'BSTH_27T_01L_湖面全景.jpg',
     managementLevel: '兵团级',
     chief: '陈志远',
+    lakeProfile: {
+      nameSource: '1. 国家地名信息库',
+      aliases: '巴格拉什湖',
+      crossingType: '5. 县界内',
+      primaryBasin: '开都河流域',
+      waterSystem: '开都河水系',
+      nameNote: '博斯腾湖古称“西海”，是新疆重要的内陆淡水湖。',
+      waterArea: '988.00 km²',
+      salinity: '1. 淡水湖',
+      iceLake: '2. 否',
+      capacity: '88,000.00 万 m³',
+      averageDepth: '8.90 m',
+      maxDepth: '17.00 m',
+      longitude: `86°44′52.12″`,
+      latitude: `41°58′18.30″`,
+      inflowRivers: '开都河、黄水沟、清水河',
+      outflowRivers: '孔雀河',
+    },
     lakeSections: [
       { id: 'bsth-01', name: '博斯腾湖大湖片区', sectionCode: 'BT-LS-659101-00', area: '968 km²', chief: '陈志远', managementLevel: '兵团级' },
       { id: 'bsth-02', name: '博斯腾湖小湖片区', sectionCode: 'BT-LS-659101-02', area: '20 km²', chief: '王海涛', managementLevel: '师级' },
@@ -280,6 +318,24 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'WLGH_188T_01L_湖滨带.jpg',
     managementLevel: '师级',
     chief: '李建军',
+    lakeProfile: {
+      nameSource: '1. 国家地名信息库',
+      aliases: '布伦托海',
+      crossingType: '4. 跨县',
+      primaryBasin: '乌伦古河流域',
+      waterSystem: '乌伦古湖水系',
+      nameNote: '乌伦古湖由大海子、中海子等湖区组成，是阿勒泰地区重要渔业水域。',
+      waterArea: '827.00 km²',
+      salinity: '1. 淡水湖',
+      iceLake: '2. 否',
+      capacity: '59,000.00 万 m³',
+      averageDepth: '8.50 m',
+      maxDepth: '18.00 m',
+      longitude: `87°20′16.80″`,
+      latitude: `47°15′42.40″`,
+      inflowRivers: '乌伦古河',
+      outflowRivers: '乌伦古河',
+    },
     lakeSections: [
       { id: 'wlgh-01', name: '乌伦古湖大海子', sectionCode: 'BT-LS-659102-00', area: '711 km²', chief: '李建军', managementLevel: '师级' },
       { id: 'wlgh-02', name: '乌伦古湖中海子', sectionCode: 'BT-LS-659102-02', area: '116 km²', chief: '周立强', managementLevel: '团级' },
@@ -297,6 +353,24 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'TTMH_36T_02L_生态补水.jpg',
     managementLevel: '师级',
     chief: '王海涛',
+    lakeProfile: {
+      nameSource: '3. 第一次全国水利普查',
+      aliases: '台特马湖',
+      crossingType: '5. 县界内',
+      primaryBasin: '塔里木河流域',
+      waterSystem: '塔里木河水系',
+      nameNote: '台特玛湖位于塔里木河尾闾，生态补水后水域面积随来水条件变化。',
+      waterArea: '320.00 km²',
+      salinity: '2. 咸水湖',
+      iceLake: '2. 否',
+      capacity: '12,000.00 万 m³',
+      averageDepth: '1.50 m',
+      maxDepth: '3.20 m',
+      longitude: `88°22′08.40″`,
+      latitude: `39°27′36.00″`,
+      inflowRivers: '塔里木河、车尔臣河',
+      outflowRivers: '无',
+    },
     lakeSections: [
       { id: 'ttmh-01', name: '台特玛湖主湖区', sectionCode: 'BT-LS-659103-00', area: '286 km²', chief: '王海涛', managementLevel: '师级' },
       { id: 'ttmh-02', name: '台特玛湖入湖湿地', sectionCode: 'BT-LS-659103-02', area: '34 km²', chief: '赵刚', managementLevel: '团级' },
@@ -314,6 +388,24 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'ABH_90T_01L_湿地监测.jpg',
     managementLevel: '兵团级',
     chief: '张晓明',
+    lakeProfile: {
+      nameSource: '1. 国家地名信息库',
+      aliases: '艾比淖尔',
+      crossingType: '4. 跨县',
+      primaryBasin: '艾比湖流域',
+      waterSystem: '艾比湖水系',
+      nameNote: '艾比湖是准噶尔盆地西部重要的咸水湖和湿地生态区。',
+      waterArea: '650.00 km²',
+      salinity: '2. 咸水湖',
+      iceLake: '1. 是',
+      capacity: '76,000.00 万 m³',
+      averageDepth: '2.40 m',
+      maxDepth: '3.80 m',
+      longitude: `82°52′12.00″`,
+      latitude: `44°52′30.00″`,
+      inflowRivers: '博尔塔拉河、精河、奎屯河',
+      outflowRivers: '无',
+    },
     lakeSections: [
       { id: 'abh-01', name: '艾比湖主湖面', sectionCode: 'BT-LS-659104-00', area: '610 km²', chief: '张晓明', managementLevel: '兵团级' },
       { id: 'abh-02', name: '艾比湖东岸湖湾', sectionCode: 'BT-LS-659104-02', area: '40 km²', chief: '李建军', managementLevel: '师级' },
@@ -331,6 +423,24 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'QGDH_101T_01L_水源地.jpg',
     managementLevel: '师级',
     chief: '周立强',
+    lakeProfile: {
+      nameSource: '1. 国家地名信息库',
+      aliases: '猛进水库',
+      crossingType: '5. 县界内',
+      primaryBasin: '头屯河流域',
+      waterSystem: '头屯河水系',
+      nameNote: '青格达湖兼具城市景观、生态调节和供水保障功能。',
+      waterArea: '36.00 km²',
+      salinity: '1. 淡水湖',
+      iceLake: '2. 否',
+      capacity: '5,000.00 万 m³',
+      averageDepth: '7.50 m',
+      maxDepth: '12.00 m',
+      longitude: `87°31′48.00″`,
+      latitude: `44°05′24.00″`,
+      inflowRivers: '头屯河',
+      outflowRivers: '猛进干渠',
+    },
     lakeSections: [
       { id: 'qgdh-01', name: '青格达湖主湖面', sectionCode: 'BT-LS-659105-00', area: '29 km²', chief: '周立强', managementLevel: '师级' },
       { id: 'qgdh-02', name: '青格达湖水源涵养区', sectionCode: 'BT-LS-659105-02', area: '7 km²', chief: '赵刚', managementLevel: '团级' },

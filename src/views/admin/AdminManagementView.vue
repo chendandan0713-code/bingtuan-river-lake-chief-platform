@@ -365,13 +365,13 @@ interface UserFormState {
   division: string
 }
 
-const USER_CATEGORY_OPTIONS = ['河湖长用户', '巡河员', '业务管理用户']
+const USER_CATEGORY_OPTIONS = ['河湖长用户', '业务管理用户']
 const USER_ASSOCIATED_ROLE_OPTIONS = [
   '管理员',
-  '河湖长',
   '业务员',
-  '审核员',
+  '河湖长',
   '巡河员',
+  '审核员',
   '其他',
 ]
 const USER_LEVEL_OPTIONS = ['兵团级', '师级', '团级', '连级']
@@ -470,13 +470,13 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { label: '今日登录', value: '11', note: '较昨日增加 3 次', tone: 'blue' },
     ],
     rows: [
-      { id: 'u-001', code: 'BT-U-0001', name: '陈志远', account: 'chenzhiyuan', organization: '兵团河长办', role: '总河湖长', level: '兵团级', position: '兵团河湖长制办公室主任', userType: '总河湖长', division: '兵团直属', phone: '138****0001', status: '启用', lastLogin: '2026-12-09 16:38', roleBindings: '超级管理员' },
-      { id: 'u-002', code: 'BT-U-0002', name: '李建军', account: 'lijianjun', organization: '第一师河长办', role: '副总河湖长', level: '师级', position: '第一师河长制办公室主任', userType: '副总河湖长', division: '兵团 / 第一师', phone: '139****2618', status: '启用', lastLogin: '2026-12-09 15:22', roleBindings: '业务管理员' },
-      { id: 'u-003', code: 'BT-U-0003', name: '王海涛', account: 'wanghaitao', organization: '第二师河长办', role: '河长', level: '师级', position: '第二师河长制办公室副主任', userType: '河长', division: '兵团 / 第二师', phone: '136****7805', status: '启用', lastLogin: '2026-12-09 14:16', roleBindings: '数据维护员' },
-      { id: 'u-004', code: 'BT-U-0004', name: '张晓明', account: 'zhangxiaoming', organization: '第六师河长办', role: '河长', level: '师级', position: '第六师河湖长制数据负责人', userType: '河长', division: '兵团 / 第六师', phone: '135****4921', status: '锁定', lastLogin: '2026-12-08 18:03', roleBindings: '数据维护员' },
-      { id: 'u-005', code: 'BT-U-0005', name: '周立强', account: 'zhouliqiang', organization: '第八师河长办', role: '湖长', level: '师级', position: '第八师河湖长制业务负责人', userType: '湖长', division: '兵团 / 第八师', phone: '137****6537', status: '启用', lastLogin: '2026-12-08 17:42', roleBindings: '业务管理员' },
-      { id: 'u-006', code: 'BT-U-0006', name: '赵刚', account: 'zhaogang', organization: '第二师22团', role: '河长', level: '团级', position: '第二师22团河长制工作负责人', userType: '河长', division: '兵团 / 第二师 / 22团', phone: '158****3209', status: '停用', lastLogin: '2026-11-26 09:31', roleBindings: '基层填报员' },
-      { id: 'u-007', code: 'BT-U-0007', name: '马晓燕', account: 'maxiaoyan', organization: '第十师河长办', role: '湖长', level: '连级', position: '第十师河湖长制数据维护负责人', userType: '湖长', division: '兵团 / 第十师', phone: '186****1076', status: '启用', lastLogin: '2026-12-09 11:05', roleBindings: '数据维护员' },
+      { id: 'u-001', code: 'BT-U-0001', name: '陈志远', account: 'chenzhiyuan', organization: '兵团河长办', role: '总河湖长', level: '兵团级', position: '兵团河湖长制办公室主任', userType: '总河湖长', division: '兵团直属', phone: '138****0001', status: '启用', associatedRoles: '管理员', lastLogin: '2026-12-09 16:38', roleBindings: '超级管理员' },
+      { id: 'u-002', code: 'BT-U-0002', name: '李建军', account: 'lijianjun', organization: '第一师河长办', role: '副总河湖长', level: '师级', position: '第一师河长制办公室主任', userType: '副总河湖长', division: '兵团 / 第一师', phone: '139****2618', status: '启用', associatedRoles: '业务员', lastLogin: '2026-12-09 15:22', roleBindings: '业务管理员' },
+      { id: 'u-003', code: 'BT-U-0003', name: '王海涛', account: 'wanghaitao', organization: '第二师河长办', role: '河长', level: '师级', position: '第二师河长制办公室副主任', userType: '河长', division: '兵团 / 第二师', phone: '136****7805', status: '启用', associatedRoles: '河湖长', lastLogin: '2026-12-09 14:16', roleBindings: '数据维护员' },
+      { id: 'u-004', code: 'BT-U-0004', name: '张晓明', account: 'zhangxiaoming', organization: '第六师河长办', role: '河长', level: '师级', position: '第六师河湖长制数据负责人', userType: '河长', division: '兵团 / 第六师', phone: '135****4921', status: '锁定', associatedRoles: '审核员', lastLogin: '2026-12-08 18:03', roleBindings: '数据维护员' },
+      { id: 'u-005', code: 'BT-U-0005', name: '周立强', account: 'zhouliqiang', organization: '第八师河长办', role: '湖长', level: '师级', position: '第八师河湖长制业务负责人', userType: '湖长', division: '兵团 / 第八师', phone: '137****6537', status: '启用', associatedRoles: '河湖长', lastLogin: '2026-12-08 17:42', roleBindings: '业务管理员' },
+      { id: 'u-006', code: 'BT-U-0006', name: '赵刚', account: 'zhaogang', organization: '第二师22团', role: '河长', level: '团级', position: '第二师22团河长制工作负责人', userType: '河长', division: '兵团 / 第二师 / 22团', phone: '158****3209', status: '停用', associatedRoles: '巡河员', lastLogin: '2026-11-26 09:31', roleBindings: '基层填报员' },
+      { id: 'u-007', code: 'BT-U-0007', name: '马晓燕', account: 'maxiaoyan', organization: '第十师河长办', role: '湖长', level: '连级', position: '第十师河湖长制数据维护负责人', userType: '湖长', division: '兵团 / 第十师', phone: '186****1076', status: '启用', associatedRoles: '业务员', lastLogin: '2026-12-09 11:05', roleBindings: '数据维护员' },
     ],
   },
   roles: {
@@ -750,7 +750,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     icon: EarthIcon,
     nameKey: 'name',
     codeKey: 'code',
-    searchPlaceholder: '搜索湖泊名称、编码、水系、行政区划或级别...',
+    searchPlaceholder: '搜索湖泊名称和编号',
     listSummary: '湖泊 5 个 · 已建立基础档案 5 条',
     hideListHeader: true,
     filters: [
@@ -1725,7 +1725,7 @@ const filteredRows = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
   return currentRows.value.filter((row) => {
     const searchValues =
-      moduleKey.value === 'water-rivers'
+      ['water-rivers', 'water-lakes'].includes(moduleKey.value)
         ? [row[config.value.nameKey], row[config.value.codeKey]]
         : Object.values(row)
     const matchesKeyword =
@@ -1769,6 +1769,7 @@ const modalTitle = computed(() => {
 const isReadonly = computed(() => modalMode.value === 'view')
 const isUserEditor = computed(() => moduleKey.value === 'users')
 const isChiefUserForm = computed(() => userForm.userCategory === '河湖长用户')
+const isBusinessUserForm = computed(() => userForm.userCategory === '业务管理用户')
 const isRoleEditor = computed(() => moduleKey.value === 'roles')
 const isRiverSectionEditor = computed(() => moduleKey.value === 'rivers')
 const isRiverLedgerEditor = computed(() => moduleKey.value === 'water-rivers')
@@ -2919,7 +2920,7 @@ const resetUserForm = (row?: AdminTableRow) => {
     userForm.password = ''
     userForm.userCategory = String(row.userCategory ?? '河湖长用户')
     userForm.associatedRoles = String(
-      row.associatedRoles ?? row.roleBindings ?? '',
+      row.associatedRoles ?? '',
     )
       .split(/[、,，]/u)
       .map((item) => item.trim())
@@ -3240,38 +3241,34 @@ const handleRiverAttachmentChange = (event: Event) => {
 const saveRiverForm = () => {
   if (!validateRiverBasics()) return
   const isLedger = isRiverLedgerEditor.value
-  if (!isLedger) {
-    if (riverPoints.value.length < 2) {
-      showToast('请至少标记 2 个河段坐标点')
-      riverStep.value = 2
-      return
-    }
-    const invalidPoint = riverPoints.value.some((point) => {
-      const longitude = Number(point.longitude)
-      const latitude = Number(point.latitude)
-      return (
-        !Number.isFinite(longitude) ||
-        !Number.isFinite(latitude) ||
-        longitude < 73.5 ||
-        longitude > 96 ||
-        latitude < 34.7 ||
-        latitude > 48.4
-      )
-    })
-    if (invalidPoint) {
-      showToast('请填写有效的经纬度坐标')
-      riverStep.value = 2
-      return
-    }
+  if (riverPoints.value.length < 2) {
+    showToast(`请至少标记 2 个${isLedger ? '河流' : '河段'}坐标点`)
+    riverStep.value = 2
+    return
+  }
+  const invalidPoint = riverPoints.value.some((point) => {
+    const longitude = Number(point.longitude)
+    const latitude = Number(point.latitude)
+    return (
+      !Number.isFinite(longitude) ||
+      !Number.isFinite(latitude) ||
+      longitude < 73.5 ||
+      longitude > 96 ||
+      latitude < 34.7 ||
+      latitude > 48.4
+    )
+  })
+  if (invalidPoint) {
+    showToast('请填写有效的经纬度坐标')
+    riverStep.value = 2
+    return
   }
 
-  const nextPointSnapshot = isLedger
-    ? []
-    : riverPoints.value.map((point) => ({
-        ...point,
-        longitude: Number(point.longitude),
-        latitude: Number(point.latitude),
-      }))
+  const nextPointSnapshot = riverPoints.value.map((point) => ({
+    ...point,
+    longitude: Number(point.longitude),
+    latitude: Number(point.latitude),
+  }))
   const sourceLongitude = isLedger
     ? String(parseDmsCoordinate(riverForm.sourceLongitude) ?? '')
     : riverForm.sourceLongitude
@@ -3677,7 +3674,7 @@ const validateLakeMap = () => {
 const saveLakeForm = () => {
   if (
     !validateLakeBasics() ||
-    (!isLakeLedgerEditor.value && !validateLakeMap())
+    !validateLakeMap()
   ) {
     return
   }
@@ -4057,21 +4054,21 @@ const saveUserForm = () => {
     return
   }
   const isChiefUser = userForm.userCategory === '河湖长用户'
+  const isBusinessUser = userForm.userCategory === '业务管理用户'
   const userTypes = isChiefUser ? [...new Set(userForm.userTypes)] : []
-  const associatedRoles = isChiefUser
-    ? []
-    : [...new Set(userForm.associatedRoles)]
+  const associatedRoles = [...new Set(userForm.associatedRoles)]
 
   if (isChiefUser) {
-    if (!userForm.level || !userForm.position.trim()) {
-      showToast('请完整填写河湖长用户的级别和职务')
+    if (!userForm.level) {
+      showToast('请选择河湖长用户的级别')
       return
     }
     if (!userTypes.length) {
       showToast('请至少选择一个河湖长类型')
       return
     }
-  } else if (!associatedRoles.length) {
+  }
+  if (!associatedRoles.length) {
     showToast('请至少选择一个关联角色')
     return
   }
@@ -4079,7 +4076,8 @@ const saveUserForm = () => {
   const userTypeText = userTypes.join('、')
   const associatedRolesText = associatedRoles.join('、')
   const normalizedLevel = isChiefUser ? userForm.level : ''
-  const normalizedPosition = isChiefUser ? userForm.position.trim() : ''
+  const normalizedPosition =
+    isChiefUser || isBusinessUser ? userForm.position.trim() : ''
   const normalizedRole = isChiefUser ? userTypeText : userForm.userCategory
 
   if (modalMode.value === 'create') {
@@ -4100,7 +4098,7 @@ const saveUserForm = () => {
       status: userForm.status,
       division: userForm.division,
       lastLogin: '—',
-      roleBindings: associatedRolesText,
+      roleBindings: '',
     })
     currentPage.value = 1
     showToast('用户已新增')
@@ -4117,7 +4115,6 @@ const saveUserForm = () => {
       target.phone = userForm.phone.trim()
       target.status = userForm.status
       target.division = userForm.division
-      if (!isChiefUser) target.roleBindings = associatedRolesText
       showToast('用户已保存')
     }
   }
@@ -4251,10 +4248,6 @@ const saveForm = () => {
     return
   }
   if (isRiverEditor.value) {
-    if (isRiverLedgerEditor.value) {
-      saveRiverForm()
-      return
-    }
     if (riverStep.value === 1) {
       goToRiverStep(2)
       return
@@ -4263,10 +4256,6 @@ const saveForm = () => {
     return
   }
   if (isLakeEditor.value) {
-    if (isLakeLedgerEditor.value) {
-      saveLakeForm()
-      return
-    }
     if (lakeStep.value === 1) {
       goToLakeStep(2)
       return
@@ -5035,7 +5024,7 @@ watch(
         </header>
 
         <nav
-          v-if="isStructuredEditor && !isLakeLedgerEditor && !isRiverLedgerEditor"
+          v-if="isStructuredEditor"
           class="river-steps"
           aria-label="档案编辑步骤"
         >
@@ -5066,6 +5055,24 @@ watch(
 
         <template v-if="isUserEditor">
           <div class="dialog-form user-editor-form">
+            <fieldset class="full-field user-form-field user-category-field">
+              <legend>用户类型 <b>*</b></legend>
+              <div class="user-category-options" role="radiogroup" aria-label="用户类型">
+                <label
+                  v-for="option in USER_CATEGORY_OPTIONS"
+                  :key="option"
+                  :class="{ 'is-selected': userForm.userCategory === option }"
+                >
+                  <input
+                    v-model="userForm.userCategory"
+                    type="radio"
+                    name="user-category"
+                    :value="option"
+                  />
+                  <span>{{ option }}</span>
+                </label>
+              </div>
+            </fieldset>
             <label v-if="modalMode === 'create'">
               <span>用户名 <b>*</b></span>
               <input
@@ -5084,37 +5091,25 @@ watch(
               />
             </label>
             <label>
-              <span>用户类型 <b>*</b></span>
-              <select v-model="userForm.userCategory">
-                <option
-                  v-for="option in USER_CATEGORY_OPTIONS"
-                  :key="option"
-                  :value="option"
-                >
+              <span>姓名 <b>*</b></span>
+              <input v-model="userForm.name" placeholder="请输入姓名" />
+            </label>
+            <label v-if="isChiefUserForm">
+              <span>级别 <b>*</b></span>
+              <select v-model="userForm.level">
+                <option value="" disabled>请选择级别</option>
+                <option v-for="option in USER_LEVEL_OPTIONS" :key="option" :value="option">
                   {{ option }}
                 </option>
               </select>
             </label>
-            <label>
-              <span>姓名 <b>*</b></span>
-              <input v-model="userForm.name" placeholder="请输入姓名" />
+            <label v-if="isChiefUserForm || isBusinessUserForm">
+              <span>职务</span>
+              <input v-model="userForm.position" placeholder="请输入职务" />
             </label>
             <template v-if="isChiefUserForm">
-              <label>
-                <span>级别 <b>*</b></span>
-                <select v-model="userForm.level">
-                  <option value="" disabled>请选择级别</option>
-                  <option v-for="option in USER_LEVEL_OPTIONS" :key="option" :value="option">
-                    {{ option }}
-                  </option>
-                </select>
-              </label>
-              <label>
-                <span>职务 <b>*</b></span>
-                <input v-model="userForm.position" placeholder="请输入职务" />
-              </label>
               <div class="full-field user-form-field user-type-field">
-                <span>类型</span>
+                <span>类型 <b>*</b></span>
                 <div class="user-type-options" role="group" aria-label="选择河湖长类型">
                   <button
                     v-for="option in USER_TYPE_OPTIONS"
@@ -5131,10 +5126,27 @@ watch(
                 </div>
               </div>
             </template>
-            <div
-              v-else
-              class="full-field user-form-field user-role-field"
-            >
+            <label>
+              <span>手机号 <b>*</b></span>
+              <input v-model="userForm.phone" type="tel" placeholder="请输入手机号" />
+            </label>
+            <label>
+              <span>状态</span>
+              <select v-model="userForm.status">
+                <option>启用</option>
+                <option>停用</option>
+                <option>锁定</option>
+              </select>
+            </label>
+            <div class="full-field user-form-field user-division-field">
+              <span>行政区划 <b>*</b></span>
+              <AdministrativeDivisionTreeSelect
+                :model-value="userDivision"
+                :regions="administrativeRegionValues"
+                @update:model-value="applyUserDivisionSelection"
+              />
+            </div>
+            <div class="full-field user-form-field user-role-field">
               <span>关联角色 <b>*</b></span>
               <details class="user-role-multiselect">
                 <summary>
@@ -5162,26 +5174,6 @@ watch(
                   </label>
                 </div>
               </details>
-            </div>
-            <label>
-              <span>手机号 <b>*</b></span>
-              <input v-model="userForm.phone" type="tel" placeholder="请输入手机号" />
-            </label>
-            <label>
-              <span>状态</span>
-              <select v-model="userForm.status">
-                <option>启用</option>
-                <option>停用</option>
-                <option>锁定</option>
-              </select>
-            </label>
-            <div class="full-field user-form-field user-division-field">
-              <span>行政区划 <b>*</b></span>
-              <AdministrativeDivisionTreeSelect
-                :model-value="userDivision"
-                :regions="administrativeRegionValues"
-                @update:model-value="applyUserDivisionSelection"
-              />
             </div>
           </div>
         </template>
@@ -6269,7 +6261,7 @@ watch(
               </div>
             </section>
 
-            <section v-if="!isRiverLedgerEditor" v-show="riverStep === 2" class="river-map-step">
+            <section v-show="riverStep === 2" class="river-map-step">
               <div
                 class="river-map-canvas"
                 :class="{ 'is-readonly': isReadonly }"
@@ -7729,6 +7721,22 @@ watch(
             <template v-else>
               <button
                 type="button"
+                class="lake-reference-footer-button is-secondary"
+                @click="modalOpen = false"
+              >
+                取消
+              </button>
+              <button
+                v-if="currentEditorStep === 2"
+                type="button"
+                class="lake-reference-footer-button is-draft"
+                @click="goToEditorStep(1)"
+              >
+                <ChevronLeftIcon />
+                上一步
+              </button>
+              <button
+                type="button"
                 class="lake-reference-footer-button is-draft"
                 @click="saveReferenceDraft"
               >
@@ -7736,8 +7744,14 @@ watch(
                 暂存草稿
               </button>
               <button type="submit" class="lake-reference-footer-button is-primary">
-                <CheckCircleIcon />
-                校验并提交填报
+                <template v-if="currentEditorStep === 1">
+                  下一步
+                  <ChevronRightIcon />
+                </template>
+                <template v-else>
+                  <CheckCircleIcon />
+                  校验并提交填报
+                </template>
               </button>
             </template>
           </div>
@@ -9571,6 +9585,67 @@ watch(
 
 .user-form-field > span b {
   color: var(--water-danger);
+}
+
+.user-category-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.user-category-field > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: #53666d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.user-category-field > legend b {
+  color: var(--water-danger);
+}
+
+.user-category-options {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+.dialog-form .user-category-options label {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  flex-direction: row;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  color: #536970;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dialog-form .user-category-options label:hover,
+.dialog-form .user-category-options label.is-selected {
+  color: var(--water-primary);
+  background: transparent;
+}
+
+.dialog-form .user-category-options input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--water-primary);
+}
+
+.dialog-form .user-category-options label > span {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .user-type-options {
