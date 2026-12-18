@@ -29,6 +29,7 @@ import {
   UserIcon,
   UsergroupIcon,
 } from 'tdesign-icons-vue-next'
+import { Popconfirm } from 'tdesign-vue-next'
 import riverImageFallback from '@/assets/rivers/river-manas.jpg'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
 import AdministrativeDivisionTree from '@/components/AdministrativeDivisionTree.vue'
@@ -67,7 +68,7 @@ type ReviewModuleKey =
   | 'rivers'
   | 'lakes'
   | 'reservoirs'
-type ReviewAction = 'create' | 'edit'
+type ReviewAction = 'create' | 'edit' | 'delete'
 type ReviewStatus =
   | '待市级审核'
   | '待省级审核'
@@ -90,6 +91,7 @@ interface AdminFilter {
   key: string
   label: string
   options: string[]
+  placeholder?: string
 }
 
 interface AdminStat {
@@ -132,7 +134,7 @@ interface RolePermissionGroup {
 }
 
 interface ReviewHistoryEntry {
-  action: '新增申请' | '审核通过' | '审核驳回'
+  action: '新增申请' | '编辑申请' | '删除申请' | '审核通过' | '审核驳回'
   operator: string
   operatedAt: string
   comment: string
@@ -714,8 +716,12 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     listSummary: '河流 35 条 · 已建立基础档案 6 条',
     hideListHeader: true,
     filters: [
-      { key: 'level', label: '管理级别', options: ['全部级别', '兵团级', '师级', '团级', '连级'] },
-      { key: 'reviewStatus', label: '审核状态', options: REVIEW_STATUS_FILTER_OPTIONS },
+      {
+        key: 'level',
+        label: '管理级别',
+        placeholder: '管理级别',
+        options: ['兵团级', '师级', '团级', '连级'],
+      },
     ],
     columns: [
       { key: 'name', label: '河流名称', kind: 'name', minWidth: 150 },
@@ -734,12 +740,12 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { label: '待补充档案', value: '4', note: '河源、河口坐标待复核', tone: 'amber' },
     ],
     rows: [
-      { id: 'wr-001', name: '玛纳斯河', code: 'BT-RV-659001', sectionName: '', sectionCode: '', waterSystem: '玛纳斯河水系', length: '504.0 km', basinArea: '5,156 km²', division: '第八师 / 143团 / 3连', level: '兵团级', grade: '干流', chief: '陈志远', start: '天山北麓依连哈比尔尕山', end: '玛纳斯湖', sourceLongitude: '86.0180', sourceLatitude: '43.6540', mouthLongitude: '86.1210', mouthLatitude: '45.8290', crossCounty: '跨县', crossType: '上下游', department: '第八师河长办', contact: '陈志远', phone: '138****0001', gaugeCount: '4', annualRunoff: '13.2 亿 m³', drySeasonRunoff: '18.5 m³/s', leftTributaries: '7', rightTributaries: '5', treatmentTarget: '河畅、水清、岸绿、景美', currentStatus: '河流承担灌区输水、生态补水和岸线保护功能。', note: '' },
-      { id: 'wr-002', name: '塔里木河干流', code: 'BT-RV-659002', sectionName: '', sectionCode: '', waterSystem: '塔里木河水系', length: '1,321.0 km', basinArea: '1,020,000 km²', division: '第一师 / 12团 / 8连', level: '兵团级', grade: '干流', chief: '李建军', start: '肖夹克', end: '台特玛湖', sourceLongitude: '80.5948', sourceLatitude: '40.4357', mouthLongitude: '88.3864', mouthLatitude: '39.2895', crossCounty: '跨县', crossType: '上下游', department: '第一师河长办', contact: '李建军', phone: '139****2618', gaugeCount: '7', annualRunoff: '398.0 亿 m³', drySeasonRunoff: '42.0 m³/s', leftTributaries: '12', rightTributaries: '18', treatmentTarget: '保障生态输水，稳定下游河道', currentStatus: '河流承担塔里木河流域生态输水和灌区输配水功能。', note: '' },
-      { id: 'wr-003', name: '孔雀河', code: 'BT-RV-659003', sectionName: '', sectionCode: '', waterSystem: '孔雀河水系', length: '785.0 km', basinArea: '42,800 km²', division: '第二师 / 29团 / 5连', level: '师级', grade: '一级河流', chief: '王海涛', start: '博斯腾湖', end: '罗布泊', sourceLongitude: '87.0340', sourceLatitude: '41.9540', mouthLongitude: '90.0790', mouthLatitude: '40.1720', crossCounty: '跨县', crossType: '上下游', department: '第二师河长办', contact: '王海涛', phone: '136****7805', gaugeCount: '5', annualRunoff: '11.6 亿 m³', drySeasonRunoff: '15.8 m³/s', leftTributaries: '3', rightTributaries: '4', treatmentTarget: '河湖连通、生态稳定', currentStatus: '河流是博斯腾湖出流通道和区域生态输水通道。', note: '' },
-      { id: 'wr-004', name: '乌伦古河', code: 'BT-RV-659004', sectionName: '', sectionCode: '', waterSystem: '乌伦古河水系', length: '573.0 km', basinArea: '33,800 km²', division: '第十师 / 188团 / 2连', level: '师级', grade: '一级河流', chief: '赵刚', start: '阿尔泰山南坡', end: '乌伦古湖', sourceLongitude: '89.2210', sourceLatitude: '46.9930', mouthLongitude: '87.2418', mouthLatitude: '47.3156', crossCounty: '跨县', crossType: '左右岸', department: '第十师河长办', contact: '赵刚', phone: '158****3209', gaugeCount: '3', annualRunoff: '7.8 亿 m³', drySeasonRunoff: '9.6 m³/s', leftTributaries: '9', rightTributaries: '6', treatmentTarget: '稳定入湖水量，维护湖滨生态', currentStatus: '河流承担阿勒泰地区农业供水及乌伦古湖生态补水功能。', note: '' },
-      { id: 'wr-005', name: '金沟河', code: 'BT-RV-659005', sectionName: '', sectionCode: '', waterSystem: '玛纳斯河水系', length: '155.0 km', basinArea: '2,780 km²', division: '第八师 / 142团 / 6连', level: '团级', grade: '二级河流', chief: '周立强', start: '依连哈比尔尕山', end: '玛纳斯河', sourceLongitude: '85.6080', sourceLatitude: '43.9270', mouthLongitude: '85.9640', mouthLatitude: '44.5120', crossCounty: '跨县', crossType: '上下游', department: '第八师河长办', contact: '周立强', phone: '137****6537', gaugeCount: '2', annualRunoff: '3.6 亿 m³', drySeasonRunoff: '5.1 m³/s', leftTributaries: '4', rightTributaries: '2', treatmentTarget: '完善灌区退水治理', currentStatus: '河流以灌区输水和季节性补水为主。', note: '' },
-      { id: 'wr-006', name: '团结排碱沟', code: 'BT-RV-659021', sectionName: '', sectionCode: '', waterSystem: '塔里木河水系', length: '48.0 km', basinArea: '620 km²', division: '第二师 / 22团 / 3连', level: '连级', grade: '平原区、区间河流', chief: '赵刚', start: '22团灌区', end: '塔里木河', sourceLongitude: '86.3720', sourceLatitude: '41.7020', mouthLongitude: '86.6130', mouthLatitude: '41.4550', crossCounty: '不跨界', crossType: '上下游', department: '第二师22团', contact: '赵刚', phone: '158****3209', gaugeCount: '1', annualRunoff: '0.8 亿 m³', drySeasonRunoff: '1.0 m³/s', leftTributaries: '0', rightTributaries: '0', treatmentTarget: '排水畅通、水质稳定', currentStatus: '沟道主要承担灌区排水和排碱功能。', note: '' },
+      { id: 'wr-001', name: '玛纳斯河', code: 'BT-RV-659001', sectionName: '', sectionCode: '', waterSystem: '玛纳斯河水系', length: '504.0 km', basinArea: '5,156 km²', division: '第八师、第六师', level: '兵团级', grade: '干流', chief: '陈志远', start: '天山北麓依连哈比尔尕山', end: '玛纳斯湖', sourceLongitude: '86.0180', sourceLatitude: '43.6540', mouthLongitude: '86.1210', mouthLatitude: '45.8290', crossCounty: '跨县', crossType: '上下游', department: '第八师河长办', contact: '陈志远', phone: '138****0001', gaugeCount: '4', annualRunoff: '13.2 亿 m³', drySeasonRunoff: '18.5 m³/s', leftTributaries: '7', rightTributaries: '5', treatmentTarget: '河畅、水清、岸绿、景美', currentStatus: '河流承担灌区输水、生态补水和岸线保护功能。', note: '' },
+      { id: 'wr-002', name: '塔里木河干流', code: 'BT-RV-659002', sectionName: '', sectionCode: '', waterSystem: '塔里木河水系', length: '1,321.0 km', basinArea: '1,020,000 km²', division: '第一师、第二师、第三师', level: '兵团级', grade: '干流', chief: '李建军', start: '肖夹克', end: '台特玛湖', sourceLongitude: '80.5948', sourceLatitude: '40.4357', mouthLongitude: '88.3864', mouthLatitude: '39.2895', crossCounty: '跨县', crossType: '上下游', department: '第一师河长办', contact: '李建军', phone: '139****2618', gaugeCount: '7', annualRunoff: '398.0 亿 m³', drySeasonRunoff: '42.0 m³/s', leftTributaries: '12', rightTributaries: '18', treatmentTarget: '保障生态输水，稳定下游河道', currentStatus: '河流承担塔里木河流域生态输水和灌区输配水功能。', note: '' },
+      { id: 'wr-003', name: '孔雀河', code: 'BT-RV-659003', sectionName: '', sectionCode: '', waterSystem: '孔雀河水系', length: '785.0 km', basinArea: '42,800 km²', division: '第二师、第一师', level: '师级', grade: '一级河流', chief: '王海涛', start: '博斯腾湖', end: '罗布泊', sourceLongitude: '87.0340', sourceLatitude: '41.9540', mouthLongitude: '90.0790', mouthLatitude: '40.1720', crossCounty: '跨县', crossType: '上下游', department: '第二师河长办', contact: '王海涛', phone: '136****7805', gaugeCount: '5', annualRunoff: '11.6 亿 m³', drySeasonRunoff: '15.8 m³/s', leftTributaries: '3', rightTributaries: '4', treatmentTarget: '河湖连通、生态稳定', currentStatus: '河流是博斯腾湖出流通道和区域生态输水通道。', note: '' },
+      { id: 'wr-004', name: '乌伦古河', code: 'BT-RV-659004', sectionName: '', sectionCode: '', waterSystem: '乌伦古河水系', length: '573.0 km', basinArea: '33,800 km²', division: '第十师、第六师', level: '师级', grade: '一级河流', chief: '赵刚', start: '阿尔泰山南坡', end: '乌伦古湖', sourceLongitude: '89.2210', sourceLatitude: '46.9930', mouthLongitude: '87.2418', mouthLatitude: '47.3156', crossCounty: '跨县', crossType: '左右岸', department: '第十师河长办', contact: '赵刚', phone: '158****3209', gaugeCount: '3', annualRunoff: '7.8 亿 m³', drySeasonRunoff: '9.6 m³/s', leftTributaries: '9', rightTributaries: '6', treatmentTarget: '稳定入湖水量，维护湖滨生态', currentStatus: '河流承担阿勒泰地区农业供水及乌伦古湖生态补水功能。', note: '' },
+      { id: 'wr-005', name: '金沟河', code: 'BT-RV-659005', sectionName: '', sectionCode: '', waterSystem: '玛纳斯河水系', length: '155.0 km', basinArea: '2,780 km²', division: '第八师、第六师', level: '团级', grade: '二级河流', chief: '周立强', start: '依连哈比尔尕山', end: '玛纳斯河', sourceLongitude: '85.6080', sourceLatitude: '43.9270', mouthLongitude: '85.9640', mouthLatitude: '44.5120', crossCounty: '跨县', crossType: '上下游', department: '第八师河长办', contact: '周立强', phone: '137****6537', gaugeCount: '2', annualRunoff: '3.6 亿 m³', drySeasonRunoff: '5.1 m³/s', leftTributaries: '4', rightTributaries: '2', treatmentTarget: '完善灌区退水治理', currentStatus: '河流以灌区输水和季节性补水为主。', note: '' },
+      { id: 'wr-006', name: '团结排碱沟', code: 'BT-RV-659021', sectionName: '', sectionCode: '', waterSystem: '塔里木河水系', length: '48.0 km', basinArea: '620 km²', division: '第二师、第一师', level: '连级', grade: '平原区、区间河流', chief: '赵刚', start: '22团灌区', end: '塔里木河', sourceLongitude: '86.3720', sourceLatitude: '41.7020', mouthLongitude: '86.6130', mouthLatitude: '41.4550', crossCounty: '不跨界', crossType: '上下游', department: '第二师22团', contact: '赵刚', phone: '158****3209', gaugeCount: '1', annualRunoff: '0.8 亿 m³', drySeasonRunoff: '1.0 m³/s', leftTributaries: '0', rightTributaries: '0', treatmentTarget: '排水畅通、水质稳定', currentStatus: '沟道主要承担灌区排水和排碱功能。', note: '' },
     ],
   },
   'water-lakes': {
@@ -755,7 +761,6 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     hideListHeader: true,
     filters: [
       { key: 'level', label: '管理级别', options: ['全部级别', '兵团级', '师级', '团级', '连级'] },
-      { key: 'reviewStatus', label: '审核状态', options: REVIEW_STATUS_FILTER_OPTIONS },
     ],
     columns: [
       { key: 'name', label: '湖泊名称', kind: 'name', minWidth: 150 },
@@ -866,11 +871,21 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     icon: DataBaseIcon,
     nameKey: 'name',
     codeKey: 'registrationNo',
-    searchPlaceholder: '搜索水库名称、登记号、类型或行政区划...',
+    searchPlaceholder: '搜索水库名称、登记号...',
     listSummary: '水库 160 座',
     filters: [
-      { key: 'topography', label: '水库类型', options: ['全部类型', '山区', '平原'] },
-      { key: 'reviewStatus', label: '审核状态', options: REVIEW_STATUS_FILTER_OPTIONS },
+      {
+        key: 'topography',
+        label: '水库类型',
+        placeholder: '山区/平原',
+        options: ['山区', '平原'],
+      },
+      {
+        key: 'reviewStatus',
+        label: '审核状态',
+        placeholder: '审核状态',
+        options: REVIEW_STATUS_OPTIONS,
+      },
     ],
     columns: [
       { key: 'name', label: '水库名称', kind: 'name', minWidth: 160 },
@@ -901,7 +916,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     title: '数据审核',
     singular: '审核申请',
     eyebrow: '基础信息 / 数据审核',
-    description: '集中审核河流、湖泊、河段、湖片和水库的新增、编辑申请。',
+    description: '集中审核河段、湖片和水库的新增、编辑与删除申请。',
     icon: CheckCircleIcon,
     nameKey: 'name',
     codeKey: 'id',
@@ -938,6 +953,26 @@ const REVIEW_MODULE_LABELS: Record<ReviewModuleKey, string> = {
   lakes: '湖片',
   reservoirs: '水库',
 }
+
+const REVIEW_BUSINESS_TYPE_OPTIONS = [
+  '全部业务',
+  '河段新增',
+  '河段删除',
+  '湖泊新增',
+  '湖泊删除',
+  '水库新增',
+  '水库删除',
+]
+
+const reviewBusinessBaseLabel = (request: ReviewRequest) => {
+  if (request.moduleKey === 'reservoirs') return '水库'
+  if (request.moduleKey === 'lakes' || request.moduleKey === 'water-lakes') return '湖泊'
+  return '河段'
+}
+
+const reviewBusinessTypeLabel = (request: ReviewRequest) =>
+  `${reviewBusinessBaseLabel(request)}${request.action === 'delete' ? '删除' : '新增'}`
+
 const isReviewWorkflowModuleKey = (key: string): key is ReviewModuleKey =>
   REVIEW_MODULE_KEYS.includes(key as ReviewModuleKey)
 const relatedDirectoryCounts: Partial<Record<AdminModule, Record<string, string>>> = {
@@ -991,6 +1026,8 @@ const reviewCurrentPage = ref(1)
 const reviewPageSize = 8
 const reviewDialogOpen = ref(false)
 const activeReview = ref<ReviewRequest | null>(null)
+const reviewDetailOpen = ref(false)
+const reviewDetailRequest = ref<ReviewRequest | null>(null)
 const reviewComment = ref('')
 const reviewDecision = ref<'approve' | 'reject'>('approve')
 
@@ -1128,6 +1165,7 @@ const createDefaultUserForm = (): UserFormState => ({
 })
 const userForm = reactive<UserFormState>(createDefaultUserForm())
 const userImportInput = ref<HTMLInputElement | null>(null)
+const riverImportInput = ref<HTMLInputElement | null>(null)
 const roleBindingOpen = ref(false)
 const roleBindingUser = ref<AdminTableRow | null>(null)
 const roleBindingSelection = ref<string[]>([])
@@ -1150,7 +1188,7 @@ const createDefaultRiverForm = (): RiverFormState => ({
   sectionCode: '',
   classification: '兵团级',
   highestLevel: '兵团级',
-  region: '兵团 / 第八师 / 143团 / 3连',
+  region: '第八师、第六师',
   type: '河段',
   waterSystem: '玛纳斯河水系',
   length: '',
@@ -1733,7 +1771,8 @@ const filteredRows = computed(() => {
       searchValues.some((value) => String(value).toLowerCase().includes(keyword))
     const matchesFilters = (config.value.filters ?? []).every((filter) => {
       const selected = appliedFilters[filter.key]
-      if (!selected || selected === filter.options[0]) return true
+      if (!selected) return true
+      if (!filter.placeholder && selected === filter.options[0]) return true
       const rowValue = String(row[filter.key] ?? '')
       return filter.key === 'userType'
         ? rowValue.split(/[、,，]/u).map((item) => item.trim()).includes(selected)
@@ -1865,7 +1904,7 @@ const resetFilters = () => {
   administrativeFilter.value = emptyAdministrativeDivisionFilter()
   Object.keys(activeFilters).forEach((key) => delete activeFilters[key])
   for (const filter of config.value.filters ?? []) {
-    activeFilters[filter.key] = filter.options[0]
+    activeFilters[filter.key] = filter.placeholder ? '' : filter.options[0]
   }
   applyFilters()
 }
@@ -1902,6 +1941,22 @@ const reviewTimestamp = () =>
 const reviewActionKey = (moduleKey: ReviewModuleKey, rowId: string) =>
   `${moduleKey}:${rowId}`
 
+const REVIEW_ACTION_LABELS: Record<ReviewAction, string> = {
+  create: '新增申请',
+  edit: '编辑申请',
+  delete: '删除申请',
+}
+
+const reviewActionLabel = (action: ReviewAction) => REVIEW_ACTION_LABELS[action]
+
+const resolveEditReviewAction = (
+  moduleKey: ReviewModuleKey,
+  rowId: string,
+): ReviewAction =>
+  reviewActionStore.get(reviewActionKey(moduleKey, rowId)) === 'create'
+    ? 'create'
+    : 'edit'
+
 const queueReview = (options: {
   moduleKey: ReviewModuleKey
   action: ReviewAction
@@ -1917,6 +1972,7 @@ const queueReview = (options: {
   reviewActionStore.set(reviewActionKey(options.moduleKey, options.target.id), options.action)
   const moduleConfig = moduleConfigs[options.moduleKey]
   const timestamp = reviewTimestamp()
+  const actionLabel = reviewActionLabel(options.action)
   reviewRequests.value.unshift({
     id: `review-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
     moduleKey: options.moduleKey,
@@ -1934,10 +1990,10 @@ const queueReview = (options: {
     comment: '',
     history: [
       {
-        action: '新增申请',
+        action: actionLabel as ReviewHistoryEntry['action'],
         operator: '陈志远',
         operatedAt: timestamp,
-        comment: options.action === 'create' ? '提交新增申请' : '提交编辑申请',
+        comment: `提交${actionLabel}`,
       },
     ],
     previousData: options.previousData ?? null,
@@ -1946,7 +2002,7 @@ const queueReview = (options: {
     images: options.images ? [...options.images] : undefined,
     lakeRiverEntries: options.lakeRiverEntries?.map((entry) => ({ ...entry })),
   })
-  showToast(`${moduleConfig.singular}申请已提交审核`)
+  showToast(`${moduleConfig.singular}${actionLabel}已提交审核`)
 }
 
 const isReviewPending = (status: RowValue | undefined) =>
@@ -1960,6 +2016,7 @@ const reviewFilteredRequests = computed(() => {
       [
         request.name,
         request.code,
+        reviewBusinessTypeLabel(request),
         request.submitter,
         request.moduleLabel,
         request.status,
@@ -1968,7 +2025,7 @@ const reviewFilteredRequests = computed(() => {
       ].some((value) => String(value).toLowerCase().includes(keyword))
     const matchesModule =
       appliedReviewModuleFilter.value === '全部业务' ||
-      request.moduleLabel === appliedReviewModuleFilter.value
+      reviewBusinessTypeLabel(request) === appliedReviewModuleFilter.value
     const matchesStatus =
       appliedReviewStatusFilter.value === '全部状态' ||
       request.status === appliedReviewStatusFilter.value
@@ -1988,29 +2045,6 @@ const reviewPageNumbers = computed(() => {
   const start = Math.max(1, Math.min(centeredStart, reviewTotalPages.value - visibleCount + 1))
   return Array.from({ length: visibleCount }, (_, index) => start + index)
 })
-const reviewStats = computed(() => {
-  const pending = reviewRequests.value.filter((request) =>
-    isReviewPending(request.status),
-  ).length
-  const rejected = reviewRequests.value.filter((request) =>
-    request.status === '审核驳回',
-  ).length
-  const completed = reviewRequests.value.filter(
-    (request) => request.status === '已完成',
-  ).length
-  const today = reviewTimestamp().slice(0, 10)
-  const completedToday = reviewRequests.value.filter(
-    (request) =>
-      request.status === '已完成' && request.reviewedAt.startsWith(today),
-  ).length
-  return [
-    { label: '待处理申请', value: String(pending), note: '待市级、省级审核', tone: 'amber' as const },
-    { label: '审核通过', value: String(completed), note: '已写入对应业务数据页面', tone: 'green' as const },
-    { label: '驳回申请', value: String(rejected), note: '退回填报人员补充修改', tone: 'blue' as const },
-    { label: '今日完成', value: String(completedToday), note: '当日审核完成申请', tone: 'teal' as const },
-  ]
-})
-
 const reviewDataLabels: Record<string, string> = {
   id: '数据标识',
   name: '名称',
@@ -2080,28 +2114,6 @@ const reviewDataLabels: Record<string, string> = {
   minimumDischarge: '最小下泄流量（m³/s）',
 }
 const reviewHiddenKeys = new Set(['id', 'reviewStatus', 'password'])
-const reviewFieldEntries = computed(() => {
-  const request = activeReview.value
-  if (!request) return []
-  const proposed = request.proposedData
-  const previous = request.previousData
-  const keys = previous
-    ? Object.keys(proposed).filter(
-        (key) => !reviewHiddenKeys.has(key) && String(proposed[key] ?? '') !== String(previous[key] ?? ''),
-      )
-    : Object.keys(proposed).filter(
-        (key) => !reviewHiddenKeys.has(key) && String(proposed[key] ?? '').trim(),
-      )
-  return keys.map((key) => ({
-    key,
-    label: reviewDataLabels[key] ?? key,
-    before: previous ? String(previous[key] ?? '—') : '',
-    after: String(proposed[key] ?? '—'),
-  }))
-})
-const activeReviewActionLabel = computed(() =>
-  activeReview.value?.action === 'create' ? '新增申请' : '编辑申请',
-)
 const reviewBaseInfoWideKeys = new Set([
   'note',
   'currentStatus',
@@ -2111,8 +2123,7 @@ const reviewBaseInfoWideKeys = new Set([
   'description',
 ])
 const reviewBaseInfoExcludedKeys = new Set(['image', 'images', 'plotPoints'])
-const reviewBaseInfoEntries = computed(() => {
-  const request = activeReview.value
+const buildReviewBaseInfoEntries = (request: ReviewRequest | null) => {
   if (!request) return []
   const proposed = request.proposedData
   return Object.keys(proposed)
@@ -2124,18 +2135,22 @@ const reviewBaseInfoEntries = computed(() => {
       wide: reviewBaseInfoWideKeys.has(key),
     }))
     .filter((entry) => entry.value)
-})
-const activeReviewHistory = computed<ReviewHistoryEntry[]>(() => {
-  const request = activeReview.value
+}
+const reviewBaseInfoEntries = computed(() => buildReviewBaseInfoEntries(activeReview.value))
+const reviewDetailBaseInfoEntries = computed(() =>
+  buildReviewBaseInfoEntries(reviewDetailRequest.value),
+)
+
+const buildReviewHistory = (request: ReviewRequest | null): ReviewHistoryEntry[] => {
   if (!request) return []
   if (request.history?.length) return request.history
 
   const history: ReviewHistoryEntry[] = [
     {
-      action: '新增申请',
+      action: reviewActionLabel(request.action) as ReviewHistoryEntry['action'],
       operator: request.submitter,
       operatedAt: request.submittedAt,
-      comment: request.action === 'create' ? '提交新增申请' : '提交编辑申请',
+      comment: `提交${reviewActionLabel(request.action)}`,
     },
   ]
   if (request.reviewedAt) {
@@ -2147,13 +2162,19 @@ const activeReviewHistory = computed<ReviewHistoryEntry[]>(() => {
     })
   }
   return history
-})
+}
+const reviewDetailHistory = computed(() => buildReviewHistory(reviewDetailRequest.value))
 
-const openReviewDetail = (request: ReviewRequest) => {
+const openReviewAudit = (request: ReviewRequest) => {
   activeReview.value = request
   reviewDecision.value = request.status.includes('驳回') ? 'reject' : 'approve'
   reviewComment.value = isReviewPending(request.status) ? '' : request.comment
   reviewDialogOpen.value = true
+}
+
+const openReviewDetail = (request: ReviewRequest) => {
+  reviewDetailRequest.value = request
+  reviewDetailOpen.value = true
 }
 
 const appendReviewHistory = (
@@ -2169,8 +2190,33 @@ const appendReviewHistory = (
   })
 }
 
+const cleanupBusinessRow = (moduleKey: ReviewModuleKey, rowId: string) => {
+  delete personnelBindings[rowId]
+  delete publicSignStore[rowId]
+  if (moduleKey === 'water-rivers' || moduleKey === 'rivers') {
+    delete riverPlotStore[rowId]
+  }
+  if (moduleKey === 'water-lakes' || moduleKey === 'lakes') {
+    delete lakePlotStore[rowId]
+    delete lakeImageStore[rowId]
+    delete lakeRiverStore[rowId]
+  }
+  if (moduleKey === 'reservoirs') {
+    delete reservoirPlotStore[rowId]
+    delete reservoirImageStore[rowId]
+  }
+}
+
 const applyReviewData = (request: ReviewRequest) => {
-  const target = rows[request.moduleKey].find((row) => row.id === request.rowId)
+  const targetIndex = rows[request.moduleKey].findIndex(
+    (row) => row.id === request.rowId,
+  )
+  if (request.action === 'delete') {
+    if (targetIndex >= 0) rows[request.moduleKey].splice(targetIndex, 1)
+    cleanupBusinessRow(request.moduleKey, request.rowId)
+    return
+  }
+  const target = targetIndex >= 0 ? rows[request.moduleKey][targetIndex] : null
   if (!target) return
   Object.assign(target, request.proposedData)
   target.reviewStatus = '已完成'
@@ -2337,24 +2383,28 @@ const createSeedLakePoints = (rowId: string): RiverPlotPoint[] =>
   }))
 
 const syncRiverDivisionFromRegion = (value: string) => {
-  const parsed = parseAdministrativeDivision(value)
+  const firstRegion = value.split(/[、；;,，]/u).map((item) => item.trim()).find(Boolean) ?? ''
+  const parsed = parseAdministrativeDivision(firstRegion)
   riverDivision.corps = BINGTUAN_CORPS
   riverDivision.division = parsed.division
-  riverDivision.regiment = parsed.regiment
-  riverDivision.company = parsed.company
+  riverDivision.regiment = ''
+  riverDivision.company = ''
 }
 
 const splitRiverRegions = (value: string) =>
-  [...new Set(value.split(/[、；;]/u).map((item) => item.trim()).filter(Boolean))]
+  [
+    ...new Set(
+      value
+        .split(/[、；;,，]/u)
+        .map((item) => parseAdministrativeDivision(item).division || item.trim())
+        .filter(Boolean),
+    ),
+  ]
 
-const riverRegionValues = computed(() =>
-  splitRiverRegions(riverForm.region).map((value) =>
-    formatAdministrativeDivision(value),
-  ),
-)
+const riverRegionValues = computed(() => splitRiverRegions(riverForm.region))
 
 const applyRiverRegionsSelection = (values: string[]) => {
-  riverForm.region = values.map((value) => formatAdministrativeDivision(value)).join('、')
+  riverForm.region = splitRiverRegions(values.join('、')).join('、')
 }
 
 const resolveRiverHighestLevel = (
@@ -2372,9 +2422,7 @@ const resolveRiverHighestLevel = (
 
 const applyRiverDivisionSelection = (value: AdministrativeDivision) => {
   Object.assign(riverDivision, value)
-  riverForm.region = [value.division, value.regiment, value.company]
-    .filter(Boolean)
-    .join(' / ')
+  riverForm.region = value.division
 }
 
 const applyUserDivisionSelection = (value: AdministrativeDivision) => {
@@ -2430,7 +2478,7 @@ const resetRiverForm = (row?: AdminTableRow) => {
         String(row.highestLevel ?? '兵团级'),
       )
     : riverForm.classification
-  riverForm.region = String(row.division ?? '')
+  riverForm.region = splitRiverRegions(String(row.division ?? '')).join('、')
   syncRiverDivisionFromRegion(riverForm.region)
   riverForm.length = String(row.length ?? '').replace(/\s*km$/i, '')
   riverForm.contact = String(row.chief ?? '')
@@ -3370,9 +3418,10 @@ const saveRiverForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction =
-        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
-        'edit'
+      const reviewAction = resolveEditReviewAction(
+        moduleKey.value as ReviewModuleKey,
+        target.id,
+      )
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -3461,7 +3510,7 @@ const saveRiverForm = () => {
 }
 
 const saveReferenceDraft = () => {
-  showToast('已暂存草稿至本地')
+  showToast('已暂存至本地')
 }
 
 const toggleRiverSourceType = (option: string, event: Event) => {
@@ -3760,9 +3809,10 @@ const saveLakeForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction =
-        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
-        'edit'
+      const reviewAction = resolveEditReviewAction(
+        moduleKey.value as ReviewModuleKey,
+        target.id,
+      )
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -3978,9 +4028,7 @@ const saveReservoirForm = () => {
         modalOpen.value = false
         return
       }
-      const reviewAction =
-        reviewActionStore.get(reviewActionKey(moduleKey.value as ReviewModuleKey, target.id)) ??
-        'edit'
+      const reviewAction = resolveEditReviewAction('reservoirs', target.id)
       const previousData = {
         ...structuredFormBaseline.value,
         ...snapshotRow(target),
@@ -4133,6 +4181,49 @@ const handleUserImport = (event: Event) => {
   input.value = ''
 }
 
+const triggerRiverImport = () => {
+  riverImportInput.value?.click()
+}
+
+const handleRiverImport = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  showToast(`已选择 ${file.name}，${config.value.singular}导入任务已创建`)
+  input.value = ''
+}
+
+const deleteLedgerRow = (row: AdminTableRow) => {
+  const ledgerKey = isRiverLedgerEditor.value ? 'water-rivers' : 'water-lakes'
+  const ledgerRows = rows[ledgerKey]
+  const rowIndex = ledgerRows.findIndex((item) => item.id === row.id)
+  if (rowIndex < 0) return
+  ledgerRows.splice(rowIndex, 1)
+  cleanupBusinessRow(ledgerKey, row.id)
+  currentPage.value = Math.min(
+    currentPage.value,
+    Math.max(1, Math.ceil(filteredRows.value.length / pageSize)),
+  )
+  showToast(`${config.value.singular}“${String(row.name)}”已删除`)
+}
+
+const submitDeleteReview = (row: AdminTableRow) => {
+  if (!hasManagementRowActions.value) return
+  if (isReviewPending(row.reviewStatus)) {
+    showToast('该数据正在审核中，暂不能重复提交删除申请')
+    return
+  }
+  const reviewModuleKey = moduleKey.value as ReviewModuleKey
+  const previousData = snapshotRow(row)
+  queueReview({
+    moduleKey: reviewModuleKey,
+    action: 'delete',
+    target: row,
+    previousData,
+    proposedData: previousData,
+  })
+}
+
 const openRoleBinding = (row: AdminTableRow) => {
   roleBindingUser.value = row
   roleBindingSelection.value = String(row.roleBindings ?? '')
@@ -4248,26 +4339,14 @@ const saveForm = () => {
     return
   }
   if (isRiverEditor.value) {
-    if (riverStep.value === 1) {
-      goToRiverStep(2)
-      return
-    }
     saveRiverForm()
     return
   }
   if (isLakeEditor.value) {
-    if (lakeStep.value === 1) {
-      goToLakeStep(2)
-      return
-    }
     saveLakeForm()
     return
   }
   if (isReservoirEditor.value) {
-    if (reservoirStep.value === 1) {
-      goToReservoirStep(2)
-      return
-    }
     saveReservoirForm()
     return
   }
@@ -4349,23 +4428,102 @@ watch(
 
 <template>
   <section class="admin-page">
-    <template v-if="isReviewModule">
-      <div class="stats-grid">
-        <article
-          v-for="stat in reviewStats"
-          :key="stat.label"
-          class="stat-card"
-          :class="`tone-${stat.tone}`"
-        >
-          <span class="stat-line"></span>
-          <div class="stat-copy">
-            <small>{{ stat.label }}</small>
-            <strong>{{ stat.value }}</strong>
-          </div>
-          <span class="stat-note">{{ stat.note }}</span>
-        </article>
-      </div>
+    <div
+      v-if="reviewDetailOpen && reviewDetailRequest"
+      class="dialog-backdrop"
+      @click.self="reviewDetailOpen = false"
+    >
+      <div class="admin-dialog app-dialog review-detail-dialog">
+      <header class="dialog-head">
+        <div>
+          <span>数据审核 / {{ reviewBusinessTypeLabel(reviewDetailRequest) }}</span>
+          <h2>审核详情</h2>
+        </div>
+        <button type="button" aria-label="关闭" @click="reviewDetailOpen = false">
+          <CloseIcon />
+        </button>
+      </header>
 
+      <div class="review-detail-dialog-body">
+        <section class="review-basic-section review-detail-page-basic">
+          <div class="review-basic-title">
+            <span></span>
+            <h3>基础信息</h3>
+          </div>
+          <dl class="review-basic-grid">
+            <div
+              v-for="entry in reviewDetailBaseInfoEntries"
+              :key="entry.key"
+              :class="{ wide: entry.wide }"
+            >
+              <dt>{{ entry.label }}</dt>
+              <dd>{{ entry.value }}</dd>
+            </div>
+            <div>
+              <dt>业务类型</dt>
+              <dd>{{ reviewBusinessTypeLabel(reviewDetailRequest) }}</dd>
+            </div>
+            <div>
+              <dt>申请人</dt>
+              <dd>{{ reviewDetailRequest.submitter }}</dd>
+            </div>
+            <div class="wide">
+              <dt>申请时间</dt>
+              <dd>{{ reviewDetailRequest.appliedAt }}</dd>
+            </div>
+            <div class="wide">
+              <dt>审核状态</dt>
+              <dd>
+                <span
+                  class="data-list-status"
+                  :class="`is-${statusTone(reviewDetailRequest.status)}`"
+                >
+                  {{ reviewDetailRequest.status }}
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="review-side-card review-history-card review-detail-page-history">
+          <header class="review-side-head">
+            <div>
+              <strong>审核记录流程</strong>
+              <small>申请提交及审核处理节点</small>
+            </div>
+            <span>{{ reviewDetailHistory.length }} 条</span>
+          </header>
+          <ol class="review-history-list">
+            <li
+              v-for="(entry, index) in reviewDetailHistory"
+              :key="`${entry.action}-${entry.operatedAt}-${index}`"
+              :class="{
+                'is-approved': entry.action === '审核通过',
+                'is-rejected': entry.action === '审核驳回',
+              }"
+            >
+              <i></i>
+              <div>
+                <header>
+                  <strong>{{ entry.action }}</strong>
+                  <time>{{ entry.operatedAt }}</time>
+                </header>
+                <span>操作人：{{ entry.operator }}</span>
+                <p>意见：{{ entry.comment || '无' }}</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+      </div>
+      <footer class="dialog-foot">
+        <button type="button" class="secondary-action" @click="reviewDetailOpen = false">
+          关闭
+        </button>
+      </footer>
+      </div>
+    </div>
+
+    <template v-if="isReviewModule">
       <div class="data-list-card review-list-card">
         <div class="data-list-toolbar">
           <div class="data-list-title">
@@ -4389,7 +4547,7 @@ watch(
             <label class="data-list-filter">
               <span class="sr-only">业务类型</span>
               <select v-model="reviewModuleFilter" aria-label="业务类型">
-                <option v-for="label in ['全部业务', '河流', '湖泊', '河段', '湖片', '水库']" :key="label" :value="label">
+                <option v-for="label in REVIEW_BUSINESS_TYPE_OPTIONS" :key="label" :value="label">
                   {{ label }}
                 </option>
               </select>
@@ -4418,13 +4576,12 @@ watch(
             <thead>
               <tr>
                 <th class="data-list-index">序号</th>
-                <th>申请类型</th>
                 <th>业务类型</th>
-                <th>数据编码</th>
+                <th>河段（片）名称</th>
+                <th>河段（片）编号</th>
                 <th>审核状态</th>
                 <th>申请人</th>
                 <th>申请时间</th>
-                <th>提交时间</th>
                 <th class="data-list-action-column review-action-column">操作</th>
               </tr>
             </thead>
@@ -4435,10 +4592,10 @@ watch(
                 </td>
                 <td>
                   <span class="review-action-label" :class="`is-${request.action}`">
-                    {{ request.action === 'create' ? '新增申请' : '编辑申请' }}
+                    {{ reviewBusinessTypeLabel(request) }}
                   </span>
                 </td>
-                <td><span class="review-module-label">{{ request.moduleLabel }}</span></td>
+                <td><span class="data-list-text" :title="request.name">{{ request.name }}</span></td>
                 <td><code class="data-list-mono">{{ request.code }}</code></td>
                 <td>
                   <span class="data-list-status" :class="`is-${statusTone(request.status)}`">
@@ -4447,7 +4604,6 @@ watch(
                 </td>
                 <td><span class="data-list-text" :title="request.submitter">{{ request.submitter }}</span></td>
                 <td><span class="data-list-time">{{ request.appliedAt }}</span></td>
-                <td><span class="data-list-time">{{ request.submittedAt }}</span></td>
                 <td class="data-list-action-column review-action-column">
                   <div class="data-list-row-actions review-row-actions">
                     <button type="button" class="data-list-row-action" @click="openReviewDetail(request)">
@@ -4457,7 +4613,7 @@ watch(
                       v-if="isReviewPending(request.status)"
                       type="button"
                       class="data-list-row-action is-review"
-                      @click="openReviewDetail(request)"
+                      @click="openReviewAudit(request)"
                     >
                       审核
                     </button>
@@ -4465,14 +4621,14 @@ watch(
                 </td>
               </tr>
               <tr v-if="!reviewPaginatedRequests.length">
-                <td colspan="9" class="data-list-empty">暂无匹配的审核申请</td>
+                <td colspan="8" class="data-list-empty">暂无匹配的审核申请</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <footer class="data-list-footer">
-          <span>审核范围：河流、湖泊、河段、湖片、水库的新增与编辑申请</span>
+          <span>审核范围：河段、湖片、水库的新增与删除申请</span>
           <div class="data-list-pagination" aria-label="审核申请分页">
             <span class="data-list-page-total">共 {{ reviewFilteredRequests.length }} 条</span>
             <button
@@ -4566,7 +4722,12 @@ watch(
             class="data-list-filter"
           >
             <span class="sr-only">{{ filter.label }}</span>
-            <select v-model="activeFilters[filter.key]" :aria-label="filter.label">
+            <select
+              v-model="activeFilters[filter.key]"
+              :class="{ 'is-placeholder': filter.placeholder && !activeFilters[filter.key] }"
+              :aria-label="filter.label"
+            >
+              <option v-if="filter.placeholder" value="">{{ filter.placeholder }}</option>
               <option v-for="option in filter.options" :key="option" :value="option">
                 {{ option }}
               </option>
@@ -4587,6 +4748,13 @@ watch(
             accept=".xlsx,.xls,.csv"
             @change="handleUserImport"
           />
+          <input
+            ref="riverImportInput"
+            class="user-import-input"
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            @change="handleRiverImport"
+          />
           <button
             v-if="isUserEditor"
             type="button"
@@ -4596,7 +4764,16 @@ watch(
             <UploadIcon />
             导入
           </button>
-          <button v-else type="button" class="secondary-action" @click="exportRows">
+          <button
+            v-if="isRiverLedgerEditor || isReservoirEditor"
+            type="button"
+            class="secondary-action"
+            @click="triggerRiverImport"
+          >
+            <UploadIcon />
+            导入
+          </button>
+          <button v-if="!isUserEditor" type="button" class="secondary-action" @click="exportRows">
             <ExportIcon />
             导出
           </button>
@@ -4617,6 +4794,7 @@ watch(
           class="data-list-table"
           :class="{
             'river-list-table': hasManagementRowActions,
+            'river-ledger-list-table': isRiverLedgerEditor || isLakeLedgerEditor,
             'user-list-table': isUserEditor,
           }"
         >
@@ -4638,6 +4816,7 @@ watch(
                 class="data-list-action-column"
                 :class="{
                   'river-action-column': hasManagementRowActions,
+                  'river-ledger-action-column': isRiverLedgerEditor || isLakeLedgerEditor,
                   'user-action-column': isUserEditor,
                 }"
               >
@@ -4673,6 +4852,7 @@ watch(
                 class="data-list-action-column"
                 :class="{
                   'river-action-column': hasManagementRowActions,
+                  'river-ledger-action-column': isRiverLedgerEditor || isLakeLedgerEditor,
                   'user-action-column': isUserEditor,
                 }"
               >
@@ -4680,10 +4860,12 @@ watch(
                   class="data-list-row-actions"
                   :class="{
                     'river-row-actions': hasManagementRowActions,
+                    'river-ledger-row-actions': isRiverLedgerEditor || isLakeLedgerEditor,
                     'user-row-actions': isUserEditor,
                   }"
                 >
                   <button
+                    v-if="!isReservoirEditor || !isReviewPending(row.reviewStatus)"
                     type="button"
                     class="data-list-row-action"
                     :disabled="isReviewWorkflowModule && isReviewPending(row.reviewStatus)"
@@ -4704,6 +4886,49 @@ watch(
                           : '编辑'
                     }}
                   </button>
+                  <Popconfirm
+                    v-if="isRiverLedgerEditor || isLakeLedgerEditor"
+                    placement="bottom"
+                    theme="danger"
+                    :content="`确认删除该${config.singular}信息？`"
+                    confirm-btn="删除"
+                    cancel-btn="取消"
+                    @confirm="deleteLedgerRow(row)"
+                  >
+                    <button
+                      type="button"
+                      class="data-list-row-action is-delete"
+                      :title="`删除${config.singular}`"
+                    >
+                      删除
+                    </button>
+                  </Popconfirm>
+                  <Popconfirm
+                    v-if="
+                      hasManagementRowActions &&
+                      (!isReservoirEditor || !isReviewPending(row.reviewStatus))
+                    "
+                    placement="bottom"
+                    theme="danger"
+                    :content="`确认提交删除审核申请？审核通过后该${config.singular}将被删除。`"
+                    confirm-btn="提交审核"
+                    cancel-btn="取消"
+                    :disabled="isReviewPending(row.reviewStatus)"
+                    @confirm="submitDeleteReview(row)"
+                  >
+                    <button
+                      type="button"
+                      class="data-list-row-action is-delete"
+                      :disabled="isReviewPending(row.reviewStatus)"
+                      :title="
+                        isReviewPending(row.reviewStatus)
+                          ? '正在审核中'
+                          : `提交删除${config.singular}审核`
+                      "
+                    >
+                      {{ isReviewPending(row.reviewStatus) ? '审核中' : '删除' }}
+                    </button>
+                  </Popconfirm>
                   <button
                     v-if="isUserEditor"
                     type="button"
@@ -4723,7 +4948,7 @@ watch(
                     重置密码
                   </button>
                   <button
-                    v-if="hasManagementRowActions"
+                    v-if="hasManagementRowActions && !isReservoirEditor"
                     type="button"
                     class="data-list-row-action is-utility"
                     title="绑定河湖长和巡河人员"
@@ -4803,8 +5028,8 @@ watch(
       >
         <header class="dialog-head">
           <div>
-            <span>数据审核 / {{ activeReview.moduleLabel }}</span>
-            <h2>{{ activeReviewActionLabel }}详情</h2>
+            <span>数据审核 / {{ reviewBusinessTypeLabel(activeReview) }}</span>
+            <h2>审核处理</h2>
           </div>
           <button type="button" aria-label="关闭" @click="reviewDialogOpen = false">
             <CloseIcon />
@@ -4844,39 +5069,6 @@ watch(
                   </dd>
                 </div>
               </dl>
-            </section>
-
-            <section class="review-detail-section review-data-section">
-              <header>
-                <div>
-                  <strong>{{ activeReview.action === 'create' ? '新增数据内容' : '编辑变更内容' }}</strong>
-                  <small>
-                    {{ activeReview.action === 'create' ? '审核通过后写入业务数据页面' : `共 ${reviewFieldEntries.length} 项字段发生变更` }}
-                  </small>
-                </div>
-              </header>
-              <div v-if="reviewFieldEntries.length" class="review-compare-table">
-                <div class="review-compare-row is-head">
-                  <span>字段</span>
-                  <span>{{ activeReview.action === 'create' ? '申请内容' : '变更前' }}</span>
-                  <span>{{ activeReview.action === 'create' ? '' : '变更后' }}</span>
-                </div>
-                <div
-                  v-for="field in reviewFieldEntries"
-                  :key="field.key"
-                  class="review-compare-row"
-                  :class="{ 'is-create': activeReview.action === 'create' }"
-                >
-                  <span>{{ field.label }}</span>
-                  <span :class="{ 'is-original': activeReview.action === 'edit' }">
-                    {{ activeReview.action === 'create' ? field.after : field.before }}
-                  </span>
-                  <span v-if="activeReview.action === 'edit'" class="is-updated">
-                    {{ field.after }}
-                  </span>
-                </div>
-              </div>
-              <div v-else class="review-no-change">本次申请未产生字段变更</div>
             </section>
           </div>
 
@@ -4928,36 +5120,6 @@ watch(
               </div>
             </section>
 
-            <section class="review-side-card review-history-card">
-              <header class="review-side-head">
-                <div>
-                  <strong>审核记录</strong>
-                  <small>申请提交及审核处理节点</small>
-                </div>
-                <span>{{ activeReviewHistory.length }} 条</span>
-              </header>
-
-              <ol class="review-history-list">
-                <li
-                  v-for="(entry, index) in activeReviewHistory"
-                  :key="`${entry.action}-${entry.operatedAt}-${index}`"
-                  :class="{
-                    'is-approved': entry.action === '审核通过',
-                    'is-rejected': entry.action === '审核驳回',
-                  }"
-                >
-                  <i></i>
-                  <div>
-                    <header>
-                      <strong>{{ entry.action }}</strong>
-                      <time>{{ entry.operatedAt }}</time>
-                    </header>
-                    <span>操作人：{{ entry.operator }}</span>
-                    <p>意见：{{ entry.comment || '无' }}</p>
-                  </div>
-                </li>
-              </ol>
-            </section>
           </aside>
         </div>
 
@@ -7727,31 +7889,16 @@ watch(
                 取消
               </button>
               <button
-                v-if="currentEditorStep === 2"
-                type="button"
-                class="lake-reference-footer-button is-draft"
-                @click="goToEditorStep(1)"
-              >
-                <ChevronLeftIcon />
-                上一步
-              </button>
-              <button
                 type="button"
                 class="lake-reference-footer-button is-draft"
                 @click="saveReferenceDraft"
               >
                 <SaveIcon />
-                暂存草稿
+                暂存
               </button>
               <button type="submit" class="lake-reference-footer-button is-primary">
-                <template v-if="currentEditorStep === 1">
-                  下一步
-                  <ChevronRightIcon />
-                </template>
-                <template v-else>
-                  <CheckCircleIcon />
-                  校验并提交填报
-                </template>
+                <CheckCircleIcon />
+                保存
               </button>
             </template>
           </div>
@@ -7759,7 +7906,7 @@ watch(
 
         <footer v-else class="dialog-foot">
           <span
-            v-if="isReviewWorkflowModule && (!isStructuredEditor || currentEditorStep === 2)"
+            v-if="isReviewWorkflowModule && !isStructuredEditor"
             class="dialog-review-hint"
           >
             提交后进入数据审核流程
@@ -7767,24 +7914,18 @@ watch(
           <button type="button" class="secondary-action" @click="modalOpen = false">
             {{ isReadonly ? '关闭' : '取消' }}
           </button>
-          <button
-            v-if="isStructuredEditor && currentEditorStep === 2"
-            type="button"
-            class="secondary-action river-back-action"
-            @click="goToEditorStep(1)"
-          >
-            <ChevronLeftIcon />
-            上一步
-          </button>
-          <button v-if="!isReadonly" type="submit" class="primary-action">
-            {{
-              isStructuredEditor && currentEditorStep === 1
-                ? '下一步'
-                : isReviewWorkflowModule
-                  ? '提交审核'
-                  : '保存'
-            }}
-            <ChevronRightIcon v-if="isStructuredEditor && currentEditorStep === 1" />
+          <template v-if="!isReadonly && isStructuredEditor">
+            <button type="button" class="secondary-action" @click="saveReferenceDraft">
+              <SaveIcon />
+              暂存
+            </button>
+            <button type="submit" class="primary-action">
+              <CheckCircleIcon />
+              保存
+            </button>
+          </template>
+          <button v-else-if="!isReadonly" type="submit" class="primary-action">
+            {{ isReviewWorkflowModule ? '提交审核' : '保存' }}
           </button>
         </footer>
       </form>
@@ -8306,7 +8447,11 @@ watch(
 }
 
 .river-list-table {
-  min-width: 1490px;
+  min-width: 1540px;
+}
+
+.river-ledger-list-table {
+  min-width: 1120px;
 }
 
 .user-list-table {
@@ -8318,8 +8463,13 @@ watch(
 }
 
 .river-action-column {
-  width: 240px !important;
-  min-width: 240px !important;
+  width: 290px !important;
+  min-width: 290px !important;
+}
+
+.river-ledger-action-column {
+  width: 108px !important;
+  min-width: 108px !important;
 }
 
 .user-action-column {
@@ -8330,6 +8480,11 @@ watch(
 .river-row-actions {
   justify-content: flex-start;
   gap: 4px;
+}
+
+.river-ledger-row-actions {
+  justify-content: center;
+  gap: 2px;
 }
 
 .user-row-actions {
@@ -8373,6 +8528,15 @@ watch(
   background: #fbf5ed;
 }
 
+.data-list-row-action.is-delete {
+  color: #b33d3d;
+}
+
+.data-list-row-action.is-delete:hover {
+  border-color: #edc5c5;
+  background: #fdf1f1;
+}
+
 .user-action-dialog {
   width: min(720px, calc(100vw - 36px));
 }
@@ -8382,7 +8546,7 @@ watch(
 }
 
 .review-table {
-  min-width: 980px;
+  min-width: 1080px;
   table-layout: fixed;
 }
 
@@ -8391,28 +8555,31 @@ watch(
 }
 
 .review-table th:nth-child(2) {
-  width: 86px;
+  width: 112px;
 }
 
 .review-table th:nth-child(3) {
-  width: 76px;
+  width: 210px;
 }
 
 .review-table th:nth-child(4) {
-  width: 132px;
+  width: 170px;
 }
 
 .review-table th:nth-child(5) {
-  width: 100px;
+  width: 108px;
 }
 
 .review-table th:nth-child(6) {
   width: 160px;
 }
 
-.review-table th:nth-child(7),
+.review-table th:nth-child(7) {
+  width: 138px;
+}
+
 .review-table th:nth-child(8) {
-  width: 135px;
+  width: 120px;
 }
 
 .review-table .data-list-time {
@@ -8452,6 +8619,11 @@ watch(
   background: #eaf3f9;
 }
 
+.review-action-label.is-delete {
+  color: #a43f3f;
+  background: #fbecec;
+}
+
 .review-module-label {
   min-width: 54px;
   color: #596e76;
@@ -8473,6 +8645,106 @@ watch(
 .data-list-row-action.is-review:hover {
   border-color: #b9ddcb;
   background: #e4f4eb;
+}
+
+.admin-dialog.review-detail-dialog {
+  width: min(1080px, calc(100vw - 40px));
+  max-height: calc(100vh - 42px);
+}
+
+.review-detail-dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  background: #f5fafb;
+}
+
+.review-detail-page-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 18px;
+  border: 1px solid #dce8eb;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.review-detail-page-head > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-detail-page-head > div > span {
+  color: #7c8e94;
+  font-size: 11px;
+}
+
+.review-detail-page-head h1 {
+  margin: 0;
+  color: #223d45;
+  font-size: 20px;
+}
+
+.review-detail-back {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border: 1px solid #d8e5e9;
+  border-radius: 4px;
+  color: #42616a;
+  background: #fff;
+  cursor: pointer;
+}
+
+.review-detail-back:hover {
+  border-color: var(--water-primary);
+  color: var(--water-primary);
+}
+
+.review-detail-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.review-detail-page-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 14px;
+}
+
+.review-detail-page-basic {
+  min-height: 280px;
+}
+
+.review-detail-page-history {
+  min-height: 280px;
+}
+
+.review-detail-missing {
+  display: flex;
+  min-height: 280px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid #dce8eb;
+  border-radius: 6px;
+  color: #6d8087;
+  background: #fff;
+}
+
+.review-detail-missing p {
+  margin: 0;
 }
 
 .admin-dialog.review-dialog {
@@ -8721,6 +8993,12 @@ watch(
 .review-compare-row .is-updated {
   color: #176c4d;
   background: #f1faf6;
+  font-weight: 600;
+}
+
+.review-compare-row .is-delete-result {
+  color: #a43f3f;
+  background: #fdf1f1;
   font-weight: 600;
 }
 
@@ -12723,7 +13001,9 @@ watch(
 }
 
 @media (max-width: 900px) {
-  .review-dialog-body {
+  .review-dialog-body,
+  .review-detail-dialog-body,
+  .review-detail-page-layout {
     grid-template-columns: 1fr;
   }
 
@@ -12742,6 +13022,14 @@ watch(
 }
 
 @media (max-width: 760px) {
+  .review-detail-page-head {
+    flex-wrap: wrap;
+  }
+
+  .review-detail-page-head > .data-list-status {
+    margin-left: auto;
+  }
+
   .review-context {
     grid-template-columns: 1fr;
   }

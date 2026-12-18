@@ -7,7 +7,6 @@ import {
 } from 'tdesign-icons-vue-next'
 import {
   BINGTUAN_CORPS,
-  formatAdministrativeDivision,
   parseAdministrativeDivision,
 } from '@/utils/administrativeDivision'
 
@@ -29,54 +28,40 @@ const panelElement = ref<HTMLElement | null>(null)
 const panelOpen = ref(false)
 const panelStyle = ref<Record<string, string>>({})
 const activeDivision = ref('')
-const activeRegiment = ref('')
 
 const sortValues = (values: Iterable<string>) =>
   [...new Set(values)]
     .filter(Boolean)
     .sort((left, right) => left.localeCompare(right, 'zh-CN', { numeric: true }))
 
-const divisionTree = computed(() => {
-  const tree = new Map<string, Map<string, Set<string>>>()
-  props.regions.forEach((region) => {
-    const parsed = parseAdministrativeDivision(region)
-    const division = parsed.division || '兵团直属'
-    if (!tree.has(division)) tree.set(division, new Map())
-    if (!parsed.regiment) return
-    const regiments = tree.get(division)!
-    if (!regiments.has(parsed.regiment)) regiments.set(parsed.regiment, new Set())
-    if (parsed.company) regiments.get(parsed.regiment)!.add(parsed.company)
-  })
-  return tree
-})
-
-const divisionOptions = computed(() => sortValues(divisionTree.value.keys()))
-const regimentOptions = computed(() =>
-  sortValues(divisionTree.value.get(activeDivision.value)?.keys() ?? []),
-)
-const companyOptions = computed(() =>
+const divisionOptions = computed(() =>
   sortValues(
-    divisionTree.value
-      .get(activeDivision.value)
-      ?.get(activeRegiment.value) ?? [],
+    props.regions.flatMap((region) =>
+      region
+        .split(/[、；;,，]/u)
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map(
+          (item) =>
+            parseAdministrativeDivision(item).division || '兵团直属',
+        ),
+    ),
   ),
 )
 
 const selectedLabel = computed(() => {
   if (!model.value.length) return props.placeholder
-  return model.value.map((value) => formatAdministrativeDivision(value)).join('、')
+  return model.value
+    .map((value) => parseAdministrativeDivision(value).division || value)
+    .join('、')
 })
 
-const pathValue = (division: string, regiment = '', company = '') =>
-  formatAdministrativeDivision(
-    [BINGTUAN_CORPS, division, regiment, company].filter(Boolean).join(' / '),
-  )
+const pathValue = (division: string) => division
 
-const isSelected = (division: string, regiment = '', company = '') =>
-  model.value.includes(pathValue(division, regiment, company))
+const isSelected = (division: string) => model.value.includes(pathValue(division))
 
-const togglePath = (division: string, regiment = '', company = '') => {
-  const value = pathValue(division, regiment, company)
+const togglePath = (division: string) => {
+  const value = pathValue(division)
   model.value = model.value.includes(value)
     ? model.value.filter((item) => item !== value)
     : [...model.value, value]
@@ -84,17 +69,7 @@ const togglePath = (division: string, regiment = '', company = '') => {
 
 const selectDivision = (division: string) => {
   activeDivision.value = division
-  activeRegiment.value = ''
   togglePath(division)
-}
-
-const selectRegiment = (regiment: string) => {
-  activeRegiment.value = regiment
-  togglePath(activeDivision.value, regiment)
-}
-
-const selectCompany = (company: string) => {
-  togglePath(activeDivision.value, activeRegiment.value, company)
 }
 
 const clearSelection = () => {
@@ -104,7 +79,7 @@ const clearSelection = () => {
 const updatePanelPosition = () => {
   if (!rootElement.value || !panelOpen.value) return
   const rect = rootElement.value.getBoundingClientRect()
-  const width = Math.min(Math.max(rect.width, 620), window.innerWidth - 24)
+  const width = Math.min(Math.max(rect.width, 440), window.innerWidth - 24)
   const estimatedHeight = 390
   const left = Math.min(
     Math.max(rect.left, 12),
@@ -199,7 +174,7 @@ onBeforeUnmount(() => {
       >
         <header class="division-multi-head">
           <span>流经行政区</span>
-          <small>按兵团 / 师 / 团 / 连级联多选</small>
+          <small>按兵团 / 师级多选</small>
         </header>
 
         <div class="division-multi-columns">
@@ -209,7 +184,7 @@ onBeforeUnmount(() => {
               type="button"
               class="division-multi-option"
               :class="{ 'is-active': !activeDivision }"
-              @click="activeDivision = ''; activeRegiment = ''"
+              @click="activeDivision = ''"
             >
               <span>{{ BINGTUAN_CORPS }}</span>
             </button>
@@ -228,42 +203,6 @@ onBeforeUnmount(() => {
               <span>{{ division }}</span>
               <CheckCircleIcon v-if="isSelected(division)" />
             </button>
-          </section>
-
-          <section class="division-multi-column" aria-label="团级行政区划">
-            <header>团</header>
-            <button
-              v-for="regiment in regimentOptions"
-              :key="regiment"
-              type="button"
-              class="division-multi-option"
-              :class="{ 'is-active': activeRegiment === regiment }"
-              @click="selectRegiment(regiment)"
-            >
-              <span>{{ regiment }}</span>
-              <CheckCircleIcon
-                v-if="isSelected(activeDivision, regiment)"
-              />
-            </button>
-            <p v-if="!regimentOptions.length">请选择师</p>
-          </section>
-
-          <section class="division-multi-column" aria-label="连级行政区划">
-            <header>连</header>
-            <button
-              v-for="company in companyOptions"
-              :key="company"
-              type="button"
-              class="division-multi-option"
-              :class="{ 'is-active': false }"
-              @click="selectCompany(company)"
-            >
-              <span>{{ company }}</span>
-              <CheckCircleIcon
-                v-if="isSelected(activeDivision, activeRegiment, company)"
-              />
-            </button>
-            <p v-if="!companyOptions.length">请选择团</p>
           </section>
         </div>
 
@@ -392,9 +331,9 @@ onBeforeUnmount(() => {
 
 .division-multi-columns {
   display: grid;
-  min-width: 560px;
+  min-width: 360px;
   max-height: 285px;
-  grid-template-columns: repeat(4, minmax(130px, 1fr));
+  grid-template-columns: repeat(2, minmax(160px, 1fr));
   overflow: auto;
 }
 
@@ -508,7 +447,7 @@ onBeforeUnmount(() => {
 
   .division-multi-columns {
     max-height: min(320px, calc(100vh - 140px));
-    grid-template-columns: repeat(4, 138px);
+    grid-template-columns: repeat(2, 160px);
   }
 }
 </style>

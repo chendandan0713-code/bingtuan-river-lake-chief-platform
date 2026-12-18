@@ -26,6 +26,7 @@ import {
   riverEntries,
   type LakeSection,
   type ManagementLevel,
+  type ReservoirStatEntry,
   type RiverSection,
   type WaterEntry,
 } from '@/data/platform'
@@ -161,8 +162,10 @@ const selectedNoticeBoard = ref<PublicNoticeBoard | null>(null)
 const selectedWaterId = ref('')
 const selectedWaterSectionId = ref('')
 const detailWaterId = ref('')
+const detailReservoirId = ref('')
 const riverArchiveOpen = ref(false)
 const riverRecordOpen = ref(false)
+const reservoirDetailOpen = ref(false)
 const chiefStatsOpen = ref(false)
 const patrolStatsOpen = ref(false)
 const patrolStatsPeriod = ref<PatrolStatsPeriod>('今日')
@@ -185,7 +188,7 @@ const riverChiefLevelClass: Record<ManagementLevel, string> = {
 
 const layerGroups = [
   { name: '河湖库', items: ['河流', '湖泊', '水库'] },
-  { name: '涉河建设项目', items: ['已建设', '待建设', '拟建设'] },
+  { name: '涉河建设项目', items: ['待建设', '建设中', '已建设'] },
   { name: '采砂管理', items: ['可采区', '禁采区', '保留区', '采砂点'] },
   { name: '清四乱', items: ['乱占', '乱堆', '乱建', '乱采'] },
   { name: '河湖管理范围', items: ['管理范围线', '临水边界线', '岸线功能区'] },
@@ -222,7 +225,6 @@ const chiefStatsRows = [
   { label: '副总河湖长（人）', values: ['10', '28', '52', '31'] },
   { label: '河长（人）', values: ['8', '35', '143', '749'] },
   { label: '湖长（人）', values: ['-', '2', '11', '23'] },
-  { label: '库长（人）', values: ['-', '14', '26', '52'] },
   { label: '河流（条）', values: ['-', '4', '30', '1'] },
   { label: '湖泊（个）', values: ['-', '-', '-', '2'] },
   { label: '水库（个）', values: ['-', '33', '110', '17'] },
@@ -236,7 +238,6 @@ const chiefStatsSummary = [
   { label: '副总河湖长', value: '121', unit: '人' },
   { label: '河长', value: '935', unit: '人' },
   { label: '湖长', value: '36', unit: '人' },
-  { label: '库长', value: '92', unit: '人' },
 ]
 
 type PatrolStatsPeriod = '今日' | '近7天' | '近15天' | '近一个月'
@@ -342,9 +343,9 @@ const mapFeatures: MapFeature[] = [
   { id: 'm11', name: '禁采区', category: '采砂管理', subType: '禁采区', x: 654, y: 560, shape: 'mining-area', detail: '禁采边界已落图' },
   { id: 'm12', name: '保留区', category: '采砂管理', subType: '保留区', x: 923, y: 550, shape: 'mining-area', detail: '生态涵养保留区' },
   { id: 'm13', name: '采砂点', category: '采砂管理', subType: '采砂点', x: 579, y: 350, shape: 'marker', detail: '3号合规采砂作业点' },
-  { id: 'm14', name: '已建设 · 生态护岸', category: '涉河建设项目', subType: '已建设', x: 617, y: 440, shape: 'dot', detail: '23.6 km 已完工' },
-  { id: 'm15', name: '待建设 · 取水改造', category: '涉河建设项目', subType: '待建设', x: 625, y: 617, shape: 'dot', detail: '计划 2027 年实施' },
-  { id: 'm16', name: '拟建设 · 跨河桥梁', category: '涉河建设项目', subType: '拟建设', x: 773, y: 486, shape: 'area', detail: '计划 2026-12-30 完工' },
+  { id: 'm14', name: '待建设 · 取水改造', category: '涉河建设项目', subType: '待建设', x: 625, y: 617, shape: 'dot', detail: '计划 2027 年实施' },
+  { id: 'm15', name: '建设中 · 跨河桥梁', category: '涉河建设项目', subType: '建设中', x: 773, y: 486, shape: 'area', detail: '计划 2026-12-30 完工' },
+  { id: 'm16', name: '已建设 · 生态护岸', category: '涉河建设项目', subType: '已建设', x: 617, y: 440, shape: 'dot', detail: '23.6 km 已完工' },
   { id: 'm17', name: '乱占', category: '清四乱', subType: '乱占', x: 449, y: 493, shape: 'issue', detail: '整改中 · 限期清理 0.8 亩' },
   { id: 'm18', name: '乱堆', category: '清四乱', subType: '乱堆', x: 689, y: 587, shape: 'issue', detail: '待销号 · 渣土清运' },
   { id: 'm19', name: '乱建', category: '清四乱', subType: '乱建', x: 886, y: 610, shape: 'issue', detail: '已立案 · 临河彩钢房' },
@@ -825,6 +826,12 @@ const pageDirectoryEntries = computed(() => {
 const activeWaterDetail = computed(
   () => waterEntries.find((entry) => entry.id === detailWaterId.value) ?? null,
 )
+const activeReservoirDetail = computed<ReservoirStatEntry | null>(
+  () => reservoirEntries.find((entry) => entry.id === detailReservoirId.value) ?? null,
+)
+const hasDirectoryDetail = computed(
+  () => Boolean(activeWaterDetail.value || activeReservoirDetail.value),
+)
 
 const riverSectionPage = ref(1)
 const riverSectionPageSize = 2
@@ -1011,9 +1018,9 @@ const riverRecordData = computed(() => {
       { id: 's3', code: 'YGTB-2026-126', location: '孔雀河库尔勒垦区段', type: '水域面积变化', status: '核查中', verified: '否' },
     ],
     projects: [
-      { id: 'pr1', name: '玛纳斯河生态护岸工程', category: '已建设', content: '岸线治理 23.6 km', progress: '100%', owner: '第八师水利局' },
-      { id: 'pr2', name: '阿拉尔段取水口改造', category: '待建设', content: '取水设施改造 2 处', progress: '前期审批', owner: '第一师水利局' },
-      { id: 'pr3', name: '跨河桥梁及巡河道路', category: '拟建设', content: '桥梁 1 座、巡河道路 6.8 km', progress: '方案设计', owner: '第二师交通局' },
+      { id: 'pr1', name: '阿拉尔段取水口改造', category: '待建设', content: '取水设施改造 2 处', progress: '前期审批', owner: '第一师水利局' },
+      { id: 'pr2', name: '跨河桥梁及巡河道路', category: '建设中', content: '桥梁 1 座、巡河道路 6.8 km', progress: '方案设计', owner: '第二师交通局' },
+      { id: 'pr3', name: '玛纳斯河生态护岸工程', category: '已建设', content: '岸线治理 23.6 km', progress: '100%', owner: '第八师水利局' },
       { id: 'pr4', name: '灌区生态补水通道', category: '已建设', content: '补水通道 12.4 km', progress: '100%', owner: '第六师水利局' },
     ],
   }
@@ -1141,6 +1148,8 @@ const updateZoom = (next: number) => {
 }
 
 const focusWater = (item: WaterEntry, sectionId = '') => {
+  detailReservoirId.value = ''
+  reservoirDetailOpen.value = false
   selectedWaterId.value = item.id
   const sections = item.type === '河流' ? item.profile?.sections ?? [] : item.lakeSections ?? []
   selectedWaterSectionId.value =
@@ -1154,6 +1163,8 @@ const focusWater = (item: WaterEntry, sectionId = '') => {
 }
 
 const selectWater = (item: WaterEntry) => {
+  detailReservoirId.value = ''
+  reservoirDetailOpen.value = false
   focusWater(item)
   detailWaterId.value = item.id
 }
@@ -1164,6 +1175,7 @@ const selectDirectoryEntry = (entry: DirectoryEntry) => {
     if (!reservoir) return
 
     closeWaterDetail()
+    detailReservoirId.value = reservoir.id
     selectedWaterId.value = reservoir.id
     selectedWaterSectionId.value = ''
     selectedFeature.value = {
@@ -1203,9 +1215,19 @@ const selectWaterSection = (section: RiverSection | LakeSection) => {
 const closeWaterDetail = () => {
   riverArchiveOpen.value = false
   riverRecordOpen.value = false
+  reservoirDetailOpen.value = false
   detailWaterId.value = ''
+  detailReservoirId.value = ''
   selectedNoticeBoard.value = null
   expandedRiverChiefIds.value = []
+}
+
+const openReservoirDetail = () => {
+  if (activeReservoirDetail.value) reservoirDetailOpen.value = true
+}
+
+const closeReservoirDetail = () => {
+  reservoirDetailOpen.value = false
 }
 
 const openRiverRecord = (scope: 'water' | 'section' = 'water') => {
@@ -1312,6 +1334,34 @@ const closeNoticeBoard = () => {
 }
 
 const visibleCount = computed(() => Object.values(visibleLayers).filter(Boolean).length)
+const layerLegendItems = computed(() =>
+  layerGroups.flatMap((group) =>
+    group.items.flatMap((item) =>
+      visibleLayers[item] ? [{ group: group.name, label: item }] : [],
+    ),
+  ),
+)
+
+const legendSymbolClass = (group: string, item: string) => {
+  if (group === '河湖库') return `is-${item}`
+  if (group === '涉河建设项目') {
+    if (item === '待建设') return 'is-project-pending'
+    if (item === '建设中') return 'is-project-building'
+    return 'is-project-complete'
+  }
+  if (group === '采砂管理') return 'is-sand'
+  if (group === '清四乱') return 'is-issue'
+  if (group === '河湖管理范围') return 'is-boundary'
+  if (group === '河湖长制标识') return 'is-notice'
+  return 'is-sensing'
+}
+
+const chiefStatsRowClass = (label: string) => {
+  if (label.startsWith('河流')) return 'chief-stats-river'
+  if (label.startsWith('湖泊')) return 'chief-stats-lake'
+  if (label.startsWith('水库')) return 'chief-stats-reservoir'
+  return ''
+}
 
 const fitMap = () => {
   zoom.value = 1
@@ -1319,6 +1369,7 @@ const fitMap = () => {
   selectedWaterSectionId.value = ''
   selectedFeature.value = null
   detailWaterId.value = ''
+  detailReservoirId.value = ''
   selectedNoticeBoard.value = null
 }
 
@@ -1590,10 +1641,10 @@ onMounted(() => {
 
     <div
       class="river-directory-stack"
-      :class="{ 'is-detail': activeWaterDetail }"
+      :class="{ 'is-detail': hasDirectoryDetail }"
     >
       <section
-        v-if="!activeWaterDetail"
+        v-if="!hasDirectoryDetail"
         class="hydro-overview-card floating-panel"
         aria-label="河湖长制综合概览"
       >
@@ -1645,10 +1696,106 @@ onMounted(() => {
 
       <aside
         class="river-panel floating-panel"
-        :class="{ 'detail-mode': activeWaterDetail }"
-        :aria-label="activeWaterDetail ? `${activeWaterDetail.type}档案` : '河湖名录'"
+        :class="{ 'detail-mode': hasDirectoryDetail }"
+        :aria-label="activeReservoirDetail ? '水库档案' : activeWaterDetail ? `${activeWaterDetail.type}档案` : '河湖名录'"
       >
-      <div v-if="activeWaterDetail" class="river-detail">
+      <div v-if="activeReservoirDetail" class="river-detail reservoir-detail">
+        <header class="river-detail-head">
+          <button type="button" class="river-detail-back" aria-label="返回水库列表" @click="closeWaterDetail">
+            <ChevronLeftIcon />
+          </button>
+          <div>
+            <span>水库档案</span>
+            <h2>{{ activeReservoirDetail.name }}</h2>
+          </div>
+          <em>{{ activeReservoirDetail.managementLevel }}</em>
+        </header>
+
+        <div class="river-detail-scroll">
+          <div class="river-detail-hero">
+            <img :src="reservoirMarker" :alt="activeReservoirDetail.name" />
+            <div>
+              <strong>{{ activeReservoirDetail.name }}</strong>
+              <span class="river-detail-code">{{ activeReservoirDetail.registrationNo }}</span>
+            </div>
+            <button type="button" class="river-detail-more" @click="openReservoirDetail">
+              水库详情
+              <ChevronRightIcon />
+            </button>
+          </div>
+
+          <dl class="river-detail-facts">
+            <div class="wide">
+              <dt>行政区划</dt>
+              <dd>{{ activeReservoirDetail.division }}</dd>
+            </div>
+            <div>
+              <dt>水库类型</dt>
+              <dd>{{ activeReservoirDetail.type }}</dd>
+            </div>
+            <div>
+              <dt>工程规模</dt>
+              <dd>{{ activeReservoirDetail.type }}</dd>
+            </div>
+            <div>
+              <dt>总库容</dt>
+              <dd>{{ activeReservoirDetail.capacity }}</dd>
+            </div>
+            <div>
+              <dt>地形地貌</dt>
+              <dd>{{ activeReservoirDetail.topography }}</dd>
+            </div>
+            <div>
+              <dt>防洪任务</dt>
+              <dd>{{ activeReservoirDetail.floodControlTask ? '是' : '否' }}</dd>
+            </div>
+            <div>
+              <dt>管理级别</dt>
+              <dd>{{ activeReservoirDetail.managementLevel }}</dd>
+            </div>
+          </dl>
+
+          <section class="reservoir-monitor-section" aria-labelledby="reservoir-monitor-title">
+            <div class="river-detail-section-title">
+              <h3 id="reservoir-monitor-title">监测信息</h3>
+              <span>实时监测</span>
+            </div>
+            <div class="reservoir-monitor-grid">
+              <div>
+                <span>当前水位</span>
+                <strong>{{ activeReservoirDetail.monitoring.waterLevel }}</strong>
+              </div>
+              <div>
+                <span>当前蓄量</span>
+                <strong>{{ activeReservoirDetail.monitoring.storage }}</strong>
+              </div>
+              <div>
+                <span>入库流量</span>
+                <strong>{{ activeReservoirDetail.monitoring.inflow }}</strong>
+              </div>
+              <div>
+                <span>出库流量</span>
+                <strong>{{ activeReservoirDetail.monitoring.outflow }}</strong>
+              </div>
+            </div>
+          </section>
+
+          <dl class="river-detail-facts reservoir-detail-links">
+            <div class="wide">
+              <dt>水源</dt>
+              <dd>{{ activeReservoirDetail.waterSupplySource }}</dd>
+            </div>
+            <div class="wide">
+              <dt>上下游关系</dt>
+              <dd>{{ activeReservoirDetail.linkedReservoir }}</dd>
+            </div>
+          </dl>
+
+          <footer class="river-detail-source">数据来源：兵团河湖长制基础信息库</footer>
+        </div>
+      </div>
+
+      <div v-else-if="activeWaterDetail" class="river-detail">
         <header class="river-detail-head">
           <button type="button" class="river-detail-back" aria-label="返回河湖列表" @click="closeWaterDetail">
             <ChevronLeftIcon />
@@ -1855,6 +2002,23 @@ onMounted(() => {
       </aside>
     </div>
 
+    <aside
+      v-if="layerLegendItems.length"
+      class="map-legend-panel floating-panel"
+      aria-label="当前图层图例"
+    >
+      <header>
+        <strong>图例</strong>
+        <span>{{ layerLegendItems.length }} 项</span>
+      </header>
+      <div class="map-legend-grid">
+        <div v-for="item in layerLegendItems" :key="`${item.group}-${item.label}`">
+          <i class="legend-symbol" :class="legendSymbolClass(item.group, item.label)"></i>
+          <span>{{ item.label }}</span>
+        </div>
+      </div>
+    </aside>
+
     <div class="right-dock">
       <aside v-if="rightPanel === 'layers'" class="layer-panel floating-panel" aria-label="专题图层展示">
         <div class="panel-heading compact">
@@ -2020,7 +2184,11 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in chiefStatsRows" :key="row.label">
+                <tr
+                  v-for="row in chiefStatsRows"
+                  :key="row.label"
+                  :class="chiefStatsRowClass(row.label)"
+                >
                   <th scope="row">{{ row.label }}</th>
                   <td v-for="(value, index) in row.values" :key="index">{{ value }}</td>
                 </tr>
@@ -2199,6 +2367,60 @@ onMounted(() => {
           modal
           @close="closeRiverArchive"
         />
+      </section>
+    </div>
+
+    <div
+      v-if="reservoirDetailOpen && activeReservoirDetail"
+      class="river-archive-overlay"
+      @click.self="closeReservoirDetail"
+    >
+      <section
+        class="reservoir-detail-modal app-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`${activeReservoirDetail.name}水库详情`"
+      >
+        <header class="reservoir-detail-head">
+          <div>
+            <small>水库基础档案</small>
+            <h2>{{ activeReservoirDetail.name }}</h2>
+          </div>
+          <button type="button" aria-label="关闭水库详情" @click="closeReservoirDetail">
+            <CloseIcon />
+          </button>
+        </header>
+        <div class="reservoir-detail-body">
+          <section>
+            <h3>基础信息</h3>
+            <dl>
+              <div><dt>水库名称</dt><dd>{{ activeReservoirDetail.name }}</dd></div>
+              <div><dt>注册登记号</dt><dd>{{ activeReservoirDetail.registrationNo }}</dd></div>
+              <div><dt>行政区划</dt><dd>{{ activeReservoirDetail.division }}</dd></div>
+              <div><dt>水库类型</dt><dd>{{ activeReservoirDetail.type }}</dd></div>
+              <div><dt>地形地貌</dt><dd>{{ activeReservoirDetail.topography }}</dd></div>
+              <div><dt>管理级别</dt><dd>{{ activeReservoirDetail.managementLevel }}</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h3>工程与调度</h3>
+            <dl>
+              <div><dt>总库容</dt><dd>{{ activeReservoirDetail.capacity }}</dd></div>
+              <div><dt>防洪任务</dt><dd>{{ activeReservoirDetail.floodControlTask ? '是' : '否' }}</dd></div>
+              <div class="wide"><dt>水源</dt><dd>{{ activeReservoirDetail.waterSupplySource }}</dd></div>
+              <div class="wide"><dt>上下游关系</dt><dd>{{ activeReservoirDetail.linkedReservoir }}</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h3>监测信息</h3>
+            <dl>
+              <div><dt>当前水位</dt><dd>{{ activeReservoirDetail.monitoring.waterLevel }}</dd></div>
+              <div><dt>当前蓄量</dt><dd>{{ activeReservoirDetail.monitoring.storage }}</dd></div>
+              <div><dt>入库流量</dt><dd>{{ activeReservoirDetail.monitoring.inflow }}</dd></div>
+              <div><dt>出库流量</dt><dd>{{ activeReservoirDetail.monitoring.outflow }}</dd></div>
+            </dl>
+          </section>
+        </div>
       </section>
     </div>
 
@@ -3899,6 +4121,47 @@ onMounted(() => {
   text-align: right;
 }
 
+.reservoir-monitor-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--water-line-soft);
+}
+
+.reservoir-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reservoir-monitor-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #d2e6ea;
+  border-radius: 4px;
+  background: #f2fafb;
+}
+
+.reservoir-monitor-grid span {
+  color: #72868c;
+  font-size: 9px;
+}
+
+.reservoir-monitor-grid strong {
+  overflow: hidden;
+  color: #176f82;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reservoir-detail-links {
+  margin-top: 10px;
+}
+
 .river-archive-overlay {
   position: absolute;
   inset: 12px;
@@ -3919,6 +4182,113 @@ onMounted(() => {
   border-radius: 5px;
   background: #f4f8f9;
   box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
+.reservoir-detail-modal {
+  display: grid;
+  width: min(760px, 100%);
+  max-height: min(720px, 100%);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #b8d2d9;
+  border-radius: 5px;
+  background: #f4f8f9;
+  box-shadow: 0 24px 70px rgba(7, 33, 42, 0.3);
+}
+
+.reservoir-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 15px 18px;
+  border-bottom: 1px solid #d1e2e6;
+  background: linear-gradient(108deg, #f8fcfd, #e7f5f8 58%, #f3fafb);
+}
+
+.reservoir-detail-head small {
+  display: block;
+  margin-bottom: 2px;
+  color: #6f868d;
+  font-size: 9px;
+}
+
+.reservoir-detail-head h2 {
+  margin: 0;
+  color: #173840;
+  font-size: 17px;
+}
+
+.reservoir-detail-head button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 1px solid #bcd3d8;
+  border-radius: 4px;
+  color: #49636a;
+  background: #fff;
+}
+
+.reservoir-detail-body {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #aac9d0 transparent;
+}
+
+.reservoir-detail-body > section {
+  padding: 12px 14px;
+  border: 1px solid #d6e5e8;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.reservoir-detail-body h3 {
+  margin: 0 0 9px;
+  padding-left: 8px;
+  border-left: 3px solid var(--water-primary);
+  color: #29464e;
+  font-size: 11px;
+}
+
+.reservoir-detail-body dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  margin: 0;
+}
+
+.reservoir-detail-body dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed #dce7e9;
+}
+
+.reservoir-detail-body dl > div:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+.reservoir-detail-body dl > div.wide {
+  grid-column: 1 / -1;
+}
+
+.reservoir-detail-body dt {
+  color: #7a8c92;
+  font-size: 10px;
+}
+
+.reservoir-detail-body dd {
+  margin: 0;
+  color: #304a52;
+  font-size: 10px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
 }
 
 .river-record-overlay {
@@ -3961,6 +4331,20 @@ onMounted(() => {
     width: 100%;
     height: 100%;
     border-radius: 0;
+  }
+
+  .reservoir-detail-modal {
+    width: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+
+  .reservoir-detail-body dl {
+    grid-template-columns: 1fr;
+  }
+
+  .reservoir-detail-body dl > div:nth-child(2) {
+    border-top: 1px dashed #dce7e9;
   }
 }
 
@@ -4623,6 +5007,126 @@ onMounted(() => {
   line-height: 16px;
 }
 
+.map-legend-panel {
+  position: absolute;
+  right: 72px;
+  bottom: 20px;
+  z-index: 10;
+  width: 250px;
+  max-height: 224px;
+  padding: 10px 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a9c7ce transparent;
+}
+
+.map-legend-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--water-line-soft);
+}
+
+.map-legend-panel > header strong {
+  color: #213a42;
+  font-size: 11px;
+}
+
+.map-legend-panel > header span {
+  color: #72848a;
+  font-size: 9px;
+}
+
+.map-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  padding-top: 8px;
+}
+
+.map-legend-grid > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: #43575e;
+  font-size: 9px;
+}
+
+.map-legend-grid > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-symbol {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border-radius: 50%;
+  background: #2b9bb1;
+}
+
+.legend-symbol.is-河流 {
+  height: 0;
+  border: 0;
+  border-top: 3px solid #188da6;
+  border-radius: 0;
+  background: transparent;
+}
+
+.legend-symbol.is-湖泊 {
+  background: #3d9bd1;
+}
+
+.legend-symbol.is-水库 {
+  border-radius: 3px 50% 50% 50%;
+  background: #35a796;
+}
+
+.legend-symbol.is-project-pending {
+  border: 2px dotted #e18b3c;
+  background: #fff4e8;
+}
+
+.legend-symbol.is-project-building {
+  border-radius: 2px;
+  background: #e4ad2d;
+}
+
+.legend-symbol.is-project-complete {
+  background: #3d9c69;
+}
+
+.legend-symbol.is-sand {
+  background: #d89c35;
+}
+
+.legend-symbol.is-issue {
+  border-radius: 2px;
+  background: #d55045;
+}
+
+.legend-symbol.is-boundary {
+  border-radius: 2px;
+  background: #54a9c2;
+}
+
+.legend-symbol.is-notice {
+  border: 2px solid #16758c;
+  background: #eef9fb;
+}
+
+.legend-symbol.is-sensing {
+  border-radius: 2px;
+  background:
+    linear-gradient(135deg, transparent 44%, #c05b44 45%, #c05b44 55%, transparent 56%),
+    #f2d8a4;
+}
+
 .basemap-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -5108,6 +5612,30 @@ onMounted(() => {
   font-weight: 650;
 }
 
+.chief-stats-table tbody tr.chief-stats-river > * {
+  background: #eaf8f5;
+}
+
+.chief-stats-table tbody tr.chief-stats-river td {
+  color: #0d766b;
+}
+
+.chief-stats-table tbody tr.chief-stats-lake > * {
+  background: #edf4ff;
+}
+
+.chief-stats-table tbody tr.chief-stats-lake td {
+  color: #2d66aa;
+}
+
+.chief-stats-table tbody tr.chief-stats-reservoir > * {
+  background: #fff7e5;
+}
+
+.chief-stats-table tbody tr.chief-stats-reservoir td {
+  color: #98620b;
+}
+
 .chief-stats-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5485,6 +6013,10 @@ onMounted(() => {
 }
 
 @media (max-width: 900px) {
+  .map-legend-panel {
+    display: none;
+  }
+
   .right-dock {
     top: auto;
     right: 12px;

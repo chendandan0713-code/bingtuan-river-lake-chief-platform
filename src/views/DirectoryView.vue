@@ -146,15 +146,7 @@ const filteredEntries = computed(() => {
       searchValues.some((value) => value.toLowerCase().includes(keyword))
     const matchLevel =
       appliedLevelFilter.value === '全部管理级别' ||
-      entry.managementLevel === appliedLevelFilter.value ||
-      (entry.type === '河流' &&
-        riverSections.some(
-          (section) => section.managementLevel === appliedLevelFilter.value,
-        )) ||
-      (entry.type === '湖泊' &&
-        lakeSections.some(
-          (section) => section.managementLevel === appliedLevelFilter.value,
-        ))
+      entry.managementLevel === appliedLevelFilter.value
     const matchAdministrative = matchesAdministrativeDivision(
       entry.division,
       appliedAdministrativeFilter.value,
@@ -170,14 +162,12 @@ const lakeStats = computed(() => {
   let sectionCount = 0
 
   lakes.value.forEach((lake) => {
-    levelCounts.set(lake.managementLevel, (levelCounts.get(lake.managementLevel) ?? 0) + 1)
-    ;(lake.lakeSections ?? []).forEach((section) => {
-      levelCounts.set(
-        section.managementLevel,
-        (levelCounts.get(section.managementLevel) ?? 0) + 1,
-      )
-      sectionCount += 1
-    })
+    const lakeSectionCount = lake.lakeSections?.length ?? 0
+    levelCounts.set(
+      lake.managementLevel,
+      (levelCounts.get(lake.managementLevel) ?? 0) + 1 + lakeSectionCount,
+    )
+    sectionCount += lakeSectionCount
   })
 
   const total = lakes.value.length + sectionCount
@@ -463,16 +453,26 @@ const getRiverSections = (entry: WaterEntry): RiverSection[] =>
 
 const getVisibleRiverSections = (entry: WaterEntry) => {
   const sections = getRiverSections(entry)
-  if (levelFilter.value === '全部管理级别') return sections
-  return sections.filter((section) => section.managementLevel === levelFilter.value)
+  if (
+    appliedLevelFilter.value === '全部管理级别' ||
+    entry.managementLevel === appliedLevelFilter.value
+  ) {
+    return sections
+  }
+  return []
 }
 
 const getLakeSections = (entry: WaterEntry): LakeSection[] => entry.lakeSections ?? []
 
 const getVisibleLakeSections = (entry: WaterEntry) => {
   const sections = getLakeSections(entry)
-  if (levelFilter.value === '全部管理级别') return sections
-  return sections.filter((section) => section.managementLevel === levelFilter.value)
+  if (
+    appliedLevelFilter.value === '全部管理级别' ||
+    entry.managementLevel === appliedLevelFilter.value
+  ) {
+    return sections
+  }
+  return []
 }
 
 const isRiverExpanded = (riverId: string) => expandedRiverIds.value.includes(riverId)
@@ -528,7 +528,7 @@ const exportDirectory = () => {
         entry.code,
         section.name,
         section.sectionCode,
-        section.managementLevel,
+        entry.managementLevel,
         section.length,
         formatAdministrativeDivision(entry.division),
         entry.imageName,
@@ -567,7 +567,7 @@ const exportDirectory = () => {
         entry.code,
         section.name,
         section.sectionCode,
-        section.managementLevel,
+        entry.managementLevel,
         section.area,
         formatAdministrativeDivision(entry.division),
         entry.imageName,
@@ -905,7 +905,7 @@ const exportDirectory = () => {
                         {{ getVisibleRiverSections(entry).length }} 个河段
                       </span>
                     </td>
-                    <td class="river-parent-placeholder">—</td>
+                    <td class="river-parent-placeholder"></td>
                     <td>
                       <span class="level-tag" :class="`level-${entry.managementLevel}`">
                         {{ entry.managementLevel }}
@@ -913,7 +913,7 @@ const exportDirectory = () => {
                     </td>
                     <td>{{ entry.profile?.totalLength ?? entry.length }}</td>
                     <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
-                    <td class="river-parent-placeholder">—</td>
+                    <td class="river-parent-placeholder"></td>
                   </tr>
 
                   <template v-if="isRiverExpanded(entry.id)">
@@ -941,9 +941,9 @@ const exportDirectory = () => {
                       <td>
                         <span
                           class="section-level-tag"
-                          :class="`level-${section.managementLevel}`"
+                          :class="`level-${entry.managementLevel}`"
                         >
-                          {{ section.managementLevel }}
+                          {{ entry.managementLevel }}
                         </span>
                       </td>
                       <td>{{ section.length }}</td>
@@ -958,7 +958,7 @@ const exportDirectory = () => {
                         >
                           <img :src="entry.image" :alt="`${entry.name}实景图片`" loading="lazy" />
                         </button>
-                        <span v-else class="river-parent-placeholder">—</span>
+                        <span v-else class="river-parent-placeholder"></span>
                       </td>
                     </tr>
                     <tr v-if="!getVisibleRiverSections(entry).length">
@@ -998,7 +998,7 @@ const exportDirectory = () => {
                         {{ getVisibleLakeSections(entry).length }} 个湖片
                       </span>
                     </td>
-                    <td class="lake-parent-placeholder">—</td>
+                    <td class="lake-parent-placeholder"></td>
                     <td>
                       <span class="level-tag" :class="`level-${entry.managementLevel}`">
                         {{ entry.managementLevel }}
@@ -1006,7 +1006,7 @@ const exportDirectory = () => {
                     </td>
                     <td>{{ formatLakeArea(entry.length) }}</td>
                     <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
-                    <td class="lake-parent-placeholder">—</td>
+                    <td class="lake-parent-placeholder"></td>
                   </tr>
 
                   <template v-if="isLakeExpanded(entry.id)">
@@ -1034,9 +1034,9 @@ const exportDirectory = () => {
                       <td>
                         <span
                           class="section-level-tag"
-                          :class="`level-${section.managementLevel}`"
+                          :class="`level-${entry.managementLevel}`"
                         >
-                          {{ section.managementLevel }}
+                          {{ entry.managementLevel }}
                         </span>
                       </td>
                       <td>{{ section.area }}</td>
@@ -1051,7 +1051,7 @@ const exportDirectory = () => {
                         >
                           <img :src="entry.image" :alt="`${entry.name}实景图片`" loading="lazy" />
                         </button>
-                        <span v-else class="lake-parent-placeholder">—</span>
+                        <span v-else class="lake-parent-placeholder"></span>
                       </td>
                     </tr>
                     <tr v-if="!getVisibleLakeSections(entry).length">
@@ -2511,23 +2511,23 @@ const exportDirectory = () => {
 }
 
 .level-兵团级 {
-  color: #fff;
-  background: var(--water-primary);
+  color: #9d3f58;
+  background: #ffe1e9;
 }
 
 .level-师级 {
-  color: #27679a;
-  background: #e8f2fb;
+  color: #286b9d;
+  background: #dff1ff;
 }
 
 .level-团级 {
-  color: #936514;
-  background: #fbf1dc;
+  color: #8a6520;
+  background: #fff0bd;
 }
 
 .level-连级 {
-  color: #347453;
-  background: #e8f5ee;
+  color: #27704f;
+  background: #dcf6e7;
 }
 
 .map-link {

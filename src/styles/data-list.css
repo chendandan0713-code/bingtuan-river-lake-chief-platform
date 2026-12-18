@@ -131,6 +131,10 @@
   font-size: 14px;
 }
 
+.data-list-filter select.is-placeholder {
+  color: #91a0a6;
+}
+
 .data-list-query {
   display: inline-flex;
   height: 34px;

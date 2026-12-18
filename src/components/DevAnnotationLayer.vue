@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
 .dev-annotation-toggle {
   position: fixed;
   z-index: 132;
-  top: 72px;
+  top: 62px;
   right: 16px;
   display: inline-flex;
   align-items: center;
@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 720px) {
   .dev-annotation-toggle {
-    top: 64px;
+    top: 62px;
     right: 10px;
   }
 
