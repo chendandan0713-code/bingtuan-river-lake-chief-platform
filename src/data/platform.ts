@@ -10,6 +10,7 @@ export interface RiverSection {
   sectionCode: string
   length: string
   chief: string
+  division?: string
   managementLevel: ManagementLevel
 }
 
@@ -60,6 +61,7 @@ export interface WaterEntry {
   sectionName?: string
   length: string
   division: string
+  administrativeDivisions?: string[]
   imageName: string
   managementLevel: ManagementLevel
   chief: string
@@ -118,6 +120,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '石河子段',
     length: '48.6 km',
     division: '第八师 / 143团 / 3连',
+    administrativeDivisions: ['第八师', '第六师'],
     imageName: 'MNS_143T_03L_断面实景.jpg',
     managementLevel: '兵团级',
     chief: '陈志远',
@@ -130,9 +133,9 @@ export const riverEntries: WaterEntry[] = [
       status: '玛纳斯河是准噶尔盆地南缘重要水系，石河子段承担灌区输水、生态补水和岸线保护等功能。',
       goal: '河畅、水清、岸绿、景美',
       sections: [
-        { id: 'mns-01', name: '玛纳斯河（红山嘴段）', sectionCode: 'BT-RS-659001-00', length: '54.2 km', chief: '陈志远', managementLevel: '兵团级' },
-        { id: 'mns-02', name: '玛纳斯河（石河子段）', sectionCode: 'BT-RS-659001-01', length: '48.6 km', chief: '陈志远', managementLevel: '师级' },
-        { id: 'mns-03', name: '玛纳斯河（下野地段）', sectionCode: 'BT-RS-659001-02', length: '29.9 km', chief: '周立强', managementLevel: '团级' },
+        { id: 'mns-01', name: '玛纳斯河（红山嘴段）', sectionCode: 'BT-RS-659001-00', length: '54.2 km', chief: '陈志远', division: '第八师 / 143团 / 3连', managementLevel: '兵团级' },
+        { id: 'mns-02', name: '玛纳斯河（石河子段）', sectionCode: 'BT-RS-659001-01', length: '48.6 km', chief: '陈志远', division: '第八师 / 144团 / 4连', managementLevel: '师级' },
+        { id: 'mns-03', name: '玛纳斯河（下野地段）', sectionCode: 'BT-RS-659001-02', length: '29.9 km', chief: '周立强', division: '第六师 / 102团 / 2连', managementLevel: '团级' },
       ],
     },
   },
@@ -145,6 +148,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '阿拉尔段',
     length: '72.4 km',
     division: '第一师 / 12团 / 8连',
+    administrativeDivisions: ['第一师', '第二师', '第三师'],
     imageName: 'TLM_12T_08L_岸线巡查.jpg',
     managementLevel: '兵团级',
     chief: '李建军',
@@ -157,9 +161,9 @@ export const riverEntries: WaterEntry[] = [
       status: '阿拉尔段位于塔里木河上游灌区，重点保障农业取水、河道行洪和两岸生态廊道安全。',
       goal: '防洪安澜、水系连通、生态健康',
       sections: [
-        { id: 'tlm-01', name: '塔里木河干流（上游段）', sectionCode: 'BT-RS-659002-02', length: '63.8 km', chief: '李建军', managementLevel: '兵团级' },
-        { id: 'tlm-02', name: '塔里木河干流（阿拉尔段）', sectionCode: 'BT-RS-659002-04', length: '72.4 km', chief: '李建军', managementLevel: '师级' },
-        { id: 'tlm-03', name: '塔里木河干流（下游段）', sectionCode: 'BT-RS-659002-07', length: '58.1 km', chief: '赵刚', managementLevel: '师级' },
+        { id: 'tlm-01', name: '塔里木河干流（上游段）', sectionCode: 'BT-RS-659002-02', length: '63.8 km', chief: '李建军', division: '第一师 / 1团 / 1连', managementLevel: '兵团级' },
+        { id: 'tlm-02', name: '塔里木河干流（阿拉尔段）', sectionCode: 'BT-RS-659002-04', length: '72.4 km', chief: '李建军', division: '第一师 / 12团 / 8连', managementLevel: '师级' },
+        { id: 'tlm-03', name: '塔里木河干流（下游段）', sectionCode: 'BT-RS-659002-07', length: '58.1 km', chief: '赵刚', division: '第三师 / 42团 / 6连', managementLevel: '师级' },
       ],
     },
   },
@@ -172,6 +176,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '库尔勒垦区段',
     length: '31.8 km',
     division: '第二师 / 29团 / 5连',
+    administrativeDivisions: ['第二师', '第一师'],
     imageName: 'KQH_29T_05L_生态护岸.jpg',
     managementLevel: '师级',
     chief: '王海涛',
@@ -184,9 +189,9 @@ export const riverEntries: WaterEntry[] = [
       status: '孔雀河流经库尔勒垦区，兼顾城市生态景观、灌区供水与博斯腾湖水系连通。',
       goal: '水量可控、水质稳定、岸线整洁',
       sections: [
-        { id: 'kqh-01', name: '孔雀河（铁门关段）', sectionCode: 'BT-RS-659005-00', length: '26.5 km', chief: '王海涛', managementLevel: '师级' },
-        { id: 'kqh-02', name: '孔雀河（库尔勒垦区段）', sectionCode: 'BT-RS-659005-02', length: '31.8 km', chief: '王海涛', managementLevel: '师级' },
-        { id: 'kqh-03', name: '孔雀河（普惠段）', sectionCode: 'BT-RS-659005-04', length: '35.6 km', chief: '赵刚', managementLevel: '团级' },
+        { id: 'kqh-01', name: '孔雀河（铁门关段）', sectionCode: 'BT-RS-659005-00', length: '26.5 km', chief: '王海涛', division: '第二师 / 29团 / 5连', managementLevel: '师级' },
+        { id: 'kqh-02', name: '孔雀河（库尔勒垦区段）', sectionCode: 'BT-RS-659005-02', length: '31.8 km', chief: '王海涛', division: '第二师 / 30团 / 3连', managementLevel: '师级' },
+        { id: 'kqh-03', name: '孔雀河（普惠段）', sectionCode: 'BT-RS-659005-04', length: '35.6 km', chief: '赵刚', division: '第一师 / 12团 / 8连', managementLevel: '团级' },
       ],
     },
   },
@@ -199,6 +204,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '五家渠西段',
     length: '22.5 km',
     division: '第六师 / 102团 / 2连',
+    administrativeDivisions: ['第六师', '第八师'],
     imageName: 'LLH_102T_02L_河道全景.jpg',
     managementLevel: '师级',
     chief: '张晓明',
@@ -210,9 +216,9 @@ export const riverEntries: WaterEntry[] = [
       status: '老龙河承担五家渠灌区排水与生态补水任务，西段岸线以农田防护和湿地修复为重点。',
       goal: '水系畅通、岸线稳固、水质达标',
       sections: [
-        { id: 'llh-01', name: '老龙河（城区段）', sectionCode: 'BT-RS-659008-00', length: '18.7 km', chief: '张晓明', managementLevel: '师级' },
-        { id: 'llh-02', name: '老龙河（五家渠西段）', sectionCode: 'BT-RS-659008-01', length: '22.5 km', chief: '张晓明', managementLevel: '师级' },
-        { id: 'llh-03', name: '老龙河（灌区尾段）', sectionCode: 'BT-RS-659008-03', length: '16.3 km', chief: '周立强', managementLevel: '团级' },
+        { id: 'llh-01', name: '老龙河（城区段）', sectionCode: 'BT-RS-659008-00', length: '18.7 km', chief: '张晓明', division: '第六师 / 101团 / 2连', managementLevel: '师级' },
+        { id: 'llh-02', name: '老龙河（五家渠西段）', sectionCode: 'BT-RS-659008-01', length: '22.5 km', chief: '张晓明', division: '第六师 / 102团 / 2连', managementLevel: '师级' },
+        { id: 'llh-03', name: '老龙河（灌区尾段）', sectionCode: 'BT-RS-659008-03', length: '16.3 km', chief: '周立强', division: '第八师 / 144团 / 4连', managementLevel: '团级' },
       ],
     },
   },
@@ -225,6 +231,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '安集海段',
     length: '14.2 km',
     division: '第八师 / 142团 / 6连',
+    administrativeDivisions: ['第八师', '第七师'],
     imageName: 'JGH_142T_06L_引水闸口.jpg',
     managementLevel: '团级',
     chief: '周立强',
@@ -236,9 +243,9 @@ export const riverEntries: WaterEntry[] = [
       status: '金沟河支渠承担安集海灌区输配水任务，重点河段已开展引水闸口和岸线环境整治。',
       goal: '输配水安全、渠岸整洁、监测覆盖',
       sections: [
-        { id: 'jgh-01', name: '金沟河支渠（渠首段）', sectionCode: 'BT-RS-659014-01', length: '20.4 km', chief: '周立强', managementLevel: '团级' },
-        { id: 'jgh-02', name: '金沟河支渠（安集海段）', sectionCode: 'BT-RS-659014-03', length: '14.2 km', chief: '周立强', managementLevel: '团级' },
-        { id: 'jgh-03', name: '金沟河支渠（灌区尾段）', sectionCode: 'BT-RS-659014-05', length: '18.6 km', chief: '赵刚', managementLevel: '连级' },
+        { id: 'jgh-01', name: '金沟河支渠（渠首段）', sectionCode: 'BT-RS-659014-01', length: '20.4 km', chief: '周立强', division: '第八师 / 142团 / 6连', managementLevel: '团级' },
+        { id: 'jgh-02', name: '金沟河支渠（安集海段）', sectionCode: 'BT-RS-659014-03', length: '14.2 km', chief: '周立强', division: '第八师 / 142团 / 6连', managementLevel: '团级' },
+        { id: 'jgh-03', name: '金沟河支渠（灌区尾段）', sectionCode: 'BT-RS-659014-05', length: '18.6 km', chief: '赵刚', division: '第七师 / 131团 / 4连', managementLevel: '连级' },
       ],
     },
   },
@@ -251,6 +258,7 @@ export const riverEntries: WaterEntry[] = [
     sectionName: '下游段',
     length: '6.9 km',
     division: '第二师 / 22团 / 11连',
+    administrativeDivisions: ['第二师', '第一师'],
     imageName: 'TJP_22T_11L_公示牌.jpg',
     managementLevel: '连级',
     chief: '赵刚',
@@ -262,9 +270,9 @@ export const riverEntries: WaterEntry[] = [
       status: '团结排碱沟主要承担22团灌区排盐排碱功能，下游段以沟道清淤和岸坡整治为重点。',
       goal: '排水通畅、岸坡安全、沿线无乱堆',
       sections: [
-        { id: 'tjp-01', name: '团结排碱沟（上游段）', sectionCode: 'BT-RS-659021-00', length: '9.8 km', chief: '赵刚', managementLevel: '连级' },
-        { id: 'tjp-02', name: '团结排碱沟（下游段）', sectionCode: 'BT-RS-659021-01', length: '6.9 km', chief: '赵刚', managementLevel: '连级' },
-        { id: 'tjp-03', name: '团结排碱沟（汇口段）', sectionCode: 'BT-RS-659021-02', length: '7.2 km', chief: '周立强', managementLevel: '连级' },
+        { id: 'tjp-01', name: '团结排碱沟（上游段）', sectionCode: 'BT-RS-659021-00', length: '9.8 km', chief: '赵刚', division: '第二师 / 22团 / 11连', managementLevel: '连级' },
+        { id: 'tjp-02', name: '团结排碱沟（下游段）', sectionCode: 'BT-RS-659021-01', length: '6.9 km', chief: '赵刚', division: '第二师 / 22团 / 11连', managementLevel: '连级' },
+        { id: 'tjp-03', name: '团结排碱沟（汇口段）', sectionCode: 'BT-RS-659021-02', length: '7.2 km', chief: '周立强', division: '第一师 / 12团 / 8连', managementLevel: '连级' },
       ],
     },
   },

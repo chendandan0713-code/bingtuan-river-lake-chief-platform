@@ -45,8 +45,8 @@ type PatrolModule = 'stats' | 'completion' | 'plans' | 'issues'
 type MetricTone = 'teal' | 'green' | 'amber' | 'red'
 type MetricIcon = 'chart' | 'check' | 'task' | 'issue'
 type PlanTaskType = '日常检查' | '临时检查'
-type PatrolFrequency = '每天' | '每周' | '每10天' | '每半个月' | '每月' | '每季度' | '每半年' | '每年'
-type PlanStatus = '执行中' | '已完成' | '生效中' | '草稿'
+type PatrolFrequency = '每天' | '每周' | '每月' | '每季度' | '每半年' | '每年'
+type PlanStatus = '待执行' | '执行中' | '已完成' | '生效中'
 type WorkOrderStatus = '已执行' | '待执行'
 type WorkOrderFilter = '全部' | WorkOrderStatus
 type ProblemCategory = '乱占' | '乱采' | '乱堆' | '乱建' | '其他'
@@ -136,6 +136,7 @@ interface PatrolPlan {
   startDate: string
   endDate: string
   frequency: PatrolFrequency
+  scheduleDay?: number
   status: PlanStatus
   description: string
   createdBy: string
@@ -246,6 +247,7 @@ interface PlanDraft {
   startDate: string
   endDate: string
   frequency: PatrolFrequency
+  scheduleDay?: number
   status: PlanStatus
   description: string
   createdBy: string
@@ -260,6 +262,7 @@ interface PlanForm {
   startDate: string
   endDate: string
   frequency: PatrolFrequency
+  scheduleDay: number
   description: string
 }
 
@@ -289,8 +292,6 @@ const planTaskTypes: PlanTaskType[] = ['日常检查', '临时检查']
 const patrolFrequencies: PatrolFrequency[] = [
   '每天',
   '每周',
-  '每10天',
-  '每半个月',
   '每月',
   '每季度',
   '每半年',
@@ -425,12 +426,57 @@ const addMonthsClamped = (date: Date, months: number) => {
   return target
 }
 
-const advanceScheduleDate = (date: Date, frequency: PatrolFrequency) => {
+const getDefaultScheduleDay = (frequency: PatrolFrequency, dateValue: string) => {
+  const date = parseDate(dateValue)
+  if (Number.isNaN(date.getTime())) return 1
+  if (frequency === '每周') return date.getDay() === 0 ? 7 : date.getDay()
+  if (frequency === '每月') return Math.min(date.getDate(), 30)
+  return 1
+}
+
+const alignScheduleStart = (
+  date: Date,
+  frequency: PatrolFrequency,
+  scheduleDay?: number,
+) => {
+  if (frequency === '每周' && scheduleDay) {
+    const currentDay = date.getDay() === 0 ? 7 : date.getDay()
+    const offset = (scheduleDay - currentDay + 7) % 7
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset)
+  }
+  if (frequency === '每月' && scheduleDay) {
+    const targetDay = Math.min(
+      scheduleDay,
+      new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(),
+    )
+    if (date.getDate() <= targetDay) {
+      return new Date(date.getFullYear(), date.getMonth(), targetDay)
+    }
+    return new Date(
+      date.getFullYear(),
+      date.getMonth() + 1,
+      Math.min(scheduleDay, new Date(date.getFullYear(), date.getMonth() + 2, 0).getDate()),
+    )
+  }
+  return date
+}
+
+const advanceScheduleDate = (
+  date: Date,
+  frequency: PatrolFrequency,
+  scheduleDay?: number,
+) => {
   if (frequency === '每天') return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
   if (frequency === '每周') return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7)
-  if (frequency === '每10天') return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 10)
-  if (frequency === '每半个月') return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 15)
-  if (frequency === '每月') return addMonthsClamped(date, 1)
+  if (frequency === '每月') {
+    if (!scheduleDay) return addMonthsClamped(date, 1)
+    const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1)
+    const targetDay = Math.min(
+      scheduleDay,
+      new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate(),
+    )
+    return new Date(nextMonth.getFullYear(), nextMonth.getMonth(), targetDay)
+  }
   if (frequency === '每季度') return addMonthsClamped(date, 3)
   if (frequency === '每半年') return addMonthsClamped(date, 6)
   return addMonthsClamped(date, 12)
@@ -440,6 +486,7 @@ const generateScheduleDates = (
   startDate: string,
   endDate: string,
   frequency: PatrolFrequency,
+  scheduleDay?: number,
 ) => {
   if (!startDate || !endDate) return []
   const start = parseDate(startDate)
@@ -447,10 +494,10 @@ const generateScheduleDates = (
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return []
 
   const dates: string[] = []
-  let current = start
+  let current = alignScheduleStart(start, frequency, scheduleDay)
   while (current <= end && dates.length < 366) {
     dates.push(formatDateValue(current))
-    current = advanceScheduleDate(current, frequency)
+    current = advanceScheduleDate(current, frequency, scheduleDay)
   }
   return dates
 }
@@ -477,7 +524,12 @@ const buildPlanWorkOrders = (
   draft: PlanDraft,
   statusMode: 'scheduled' | 'pending' = 'scheduled',
 ) => {
-  const scheduleDates = generateScheduleDates(draft.startDate, draft.endDate, draft.frequency)
+  const scheduleDates = generateScheduleDates(
+    draft.startDate,
+    draft.endDate,
+    draft.frequency,
+    draft.scheduleDay,
+  )
   const workUnits = resolvePlanWorkUnits(draft)
   return scheduleDates.flatMap((scheduledDate, dateIndex) =>
     workUnits.map((unit, unitIndex) => ({
@@ -505,7 +557,7 @@ const createPlanFromDraft = (
   const target = Array.from(new Set(workUnits.map((unit) => unit.target))).join('、')
   const owner = Array.from(new Set(workUnits.map((unit) => unit.division))).join('、')
   const workOrders =
-    draft.status === '草稿'
+    draft.status === '待执行'
       ? []
       : buildPlanWorkOrders(draft.id, draft, statusMode)
   return {
@@ -523,9 +575,10 @@ const createPlanFromDraft = (
     startDate: draft.startDate,
     endDate: draft.endDate,
     frequency: draft.frequency,
+    scheduleDay: draft.scheduleDay,
     status:
-      draft.status === '草稿'
-        ? '草稿'
+      draft.status === '待执行'
+        ? '待执行'
         : resolvePlanStatus(workOrders),
     description: draft.description,
     createdBy: draft.createdBy,
@@ -537,9 +590,11 @@ const createPlanFromDraft = (
 const route = useRoute()
 const searchText = ref('')
 const statusFilter = ref('全部状态')
+const planTypeFilter = ref<PlanTaskType | '全部任务类型'>('全部任务类型')
 const categoryFilter = ref<ProblemCategory | '全部类型'>('全部类型')
 const appliedSearchText = ref('')
 const appliedStatusFilter = ref('全部状态')
+const appliedPlanTypeFilter = ref<PlanTaskType | '全部任务类型'>('全部任务类型')
 const appliedCategoryFilter = ref<ProblemCategory | '全部类型'>('全部类型')
 const selectedDetail = ref<SelectedDetail | null>(null)
 const planCreatorOpen = ref(false)
@@ -580,6 +635,7 @@ const createPlanForm = (): PlanForm => ({
   startDate: '2026-12-10',
   endDate: '2026-12-31',
   frequency: '每周',
+  scheduleDay: getDefaultScheduleDay('每周', '2026-12-10'),
   description: '',
 })
 
@@ -1218,7 +1274,7 @@ const initialPlanDrafts: PlanDraft[] = [
     chiefIds: ['chief-001'],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
-    frequency: '每半个月',
+    frequency: '每月',
     status: '执行中',
     description: '重点检查岸线、取排水口和临河设施，发现问题即时登记并形成工单。',
     createdBy: '陈志远',
@@ -1285,8 +1341,8 @@ const initialPlanDrafts: PlanDraft[] = [
     chiefIds: [],
     startDate: '2026-12-01',
     endDate: '2026-12-31',
-    frequency: '每半个月',
-    status: '草稿',
+    frequency: '每月',
+    status: '待执行',
     description: '检查闸口、渠道及计量设施运行情况，核实是否存在违规取水。',
     createdBy: '周立强',
     createdAt: '2026-11-22 17:05',
@@ -1607,7 +1663,10 @@ const filteredPlans = computed(() => {
       )
     const matchesStatus =
       appliedStatusFilter.value === '全部状态' || plan.status === appliedStatusFilter.value
-    return matchesKeyword && matchesStatus
+    const matchesPlanType =
+      appliedPlanTypeFilter.value === '全部任务类型' ||
+      plan.type === appliedPlanTypeFilter.value
+    return matchesKeyword && matchesStatus && matchesPlanType
   })
 })
 
@@ -1667,14 +1726,56 @@ const chiefDraftEntries = computed(() =>
 )
 
 const planCreatorTitle = computed(() => (editingPlanId.value ? '编辑巡河计划' : '新增巡河计划'))
+const isEditingPlan = computed(() => Boolean(editingPlanId.value))
 
 const previewScheduleDates = computed(() =>
   generateScheduleDates(
     planForm.value.startDate,
     planForm.value.endDate,
     planForm.value.frequency,
+    planForm.value.scheduleDay,
   ),
 )
+
+const scheduleDayOptions = computed(() => {
+  if (planForm.value.frequency === '每周') {
+    return [
+      { value: 1, label: '周一' },
+      { value: 2, label: '周二' },
+      { value: 3, label: '周三' },
+      { value: 4, label: '周四' },
+      { value: 5, label: '周五' },
+      { value: 6, label: '周六' },
+      { value: 7, label: '周日' },
+    ]
+  }
+  if (planForm.value.frequency === '每月') {
+    return Array.from({ length: 30 }, (_, index) => ({
+      value: index + 1,
+      label: `${index + 1}号`,
+    }))
+  }
+  return []
+})
+
+const scheduleDayFieldLabel = computed(() =>
+  planForm.value.frequency === '每周' ? '选择星期' : '选择日期',
+)
+
+const handlePlanFrequencyChange = (frequency: PatrolFrequency) => {
+  planForm.value.scheduleDay = getDefaultScheduleDay(frequency, planForm.value.startDate)
+}
+
+const formatPlanFrequency = (plan: PatrolPlan) => {
+  const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  if (plan.frequency === '每周' && plan.scheduleDay) {
+    return `每周（${weekdayLabels[plan.scheduleDay % 7]}）`
+  }
+  if (plan.frequency === '每月' && plan.scheduleDay) {
+    return `每月（${plan.scheduleDay}号）`
+  }
+  return plan.frequency
+}
 
 const editingPlan = computed(
   () => plans.value.find((plan) => plan.id === editingPlanId.value),
@@ -1769,7 +1870,7 @@ const openPlanCreator = () => {
 }
 
 const openPlanEditor = (plan: PatrolPlan) => {
-  if (plan.createdBy !== currentUserName) return
+  if (!canManagePlan(plan)) return
   const firstPlanChief = chiefEntries.find((chief) => chief.id === plan.chiefIds[0])
   editingPlanId.value = plan.id
   planForm.value = {
@@ -1780,6 +1881,7 @@ const openPlanEditor = (plan: PatrolPlan) => {
     startDate: plan.startDate,
     endDate: plan.endDate,
     frequency: plan.frequency,
+    scheduleDay: plan.scheduleDay ?? getDefaultScheduleDay(plan.frequency, plan.startDate),
     description: plan.description,
   }
   planFormError.value = ''
@@ -1819,7 +1921,11 @@ const confirmChiefSelector = () => {
   chiefSelectorOpen.value = false
 }
 
-const canManagePlan = (plan: PatrolPlan) => plan.createdBy === currentUserName
+const canManagePlan = (plan: PatrolPlan) => (
+  plan.createdBy === currentUserName ||
+  plan.status === '待执行' ||
+  plan.status === '已完成'
+)
 
 const requestDeletePlan = (plan: PatrolPlan) => {
   if (canManagePlan(plan)) deletingPlan.value = plan
@@ -1880,6 +1986,7 @@ const submitPlan = () => {
     startDate: planForm.value.startDate,
     endDate: planForm.value.endDate,
     frequency: planForm.value.frequency,
+    scheduleDay: planForm.value.scheduleDay,
     status: '生效中',
     description: planForm.value.description.trim() || '按计划开展巡河（湖）检查，发现问题及时登记处置。',
     createdBy: existingPlan?.createdBy ?? currentUserName,
@@ -1935,6 +2042,7 @@ const selectWorkOrderFilter = (filter: WorkOrderFilter) => {
 const filteredIssues = computed(() => {
   const keyword = appliedSearchText.value.trim().toLowerCase()
   return issues.value.filter((issue) => {
+    if (issue.status === '待提交') return false
     const matchesKeyword =
       !keyword ||
       [issue.id, issue.name, issue.category, issue.target, issue.reporter].some((value) =>
@@ -2107,7 +2215,7 @@ const statusTone = (status: string) => {
   ) {
     return 'good'
   }
-  if (['待提交', '待执行', '待确认', '待河湖长复核', '草稿'].includes(status)) return 'warn'
+  if (['待提交', '待执行', '待确认', '待河湖长复核'].includes(status)) return 'warn'
   if (['已逾期', '逾期办结', '紧急', '确认是问题'].includes(status)) return 'danger'
   if (['执行中', '处置中', '较重'].includes(status)) return 'active'
   return 'neutral'
@@ -2116,6 +2224,7 @@ const statusTone = (status: string) => {
 const applyFilters = () => {
   appliedSearchText.value = searchText.value.trim()
   appliedStatusFilter.value = statusFilter.value
+  appliedPlanTypeFilter.value = planTypeFilter.value
   appliedCategoryFilter.value = categoryFilter.value
   resetPlanPage()
   resetIssuePage()
@@ -2124,6 +2233,7 @@ const applyFilters = () => {
 const resetFilters = () => {
   searchText.value = ''
   statusFilter.value = '全部状态'
+  planTypeFilter.value = '全部任务类型'
   categoryFilter.value = '全部类型'
   applyFilters()
 }
@@ -2151,7 +2261,7 @@ const issueWorkflow = computed<IssueWorkflowView | null>(() => {
 
   const submissionStep = (state: IssueWorkflowState): IssueWorkflowStep => ({
     key: 'submit',
-    title: '提交问题',
+    title: '提交',
     state,
     metas: [
       { label: '提交人', value: detail.patrolPerson },
@@ -2191,7 +2301,7 @@ const issueWorkflow = computed<IssueWorkflowView | null>(() => {
   })
   const disposalStep = (state: IssueWorkflowState): IssueWorkflowStep => ({
     key: 'disposal',
-    title: '处置问题',
+    title: '问题处置',
     state,
     metas: [
       { label: '处置人', value: disposalPerson },
@@ -2216,7 +2326,7 @@ const issueWorkflow = computed<IssueWorkflowView | null>(() => {
       tone: 'pending',
       steps: [
         submissionStep('complete'),
-        confirmationStep('确认问题', 'current'),
+        confirmationStep('确认是问题', 'current'),
       ],
     }
   }
@@ -2359,14 +2469,20 @@ const updateIssueStatus = (status: IssueStatus) => {
   const issue = issues.value.find((item) => item.id === selectedDetail.value?.issueId)
   if (!issue) return
   const canTransition =
-    (selectedDetail.value.status === '待确认' &&
-      (status === '确认是问题' || status === '待河湖长复核')) ||
+    (['待确认', '待河湖长复核'].includes(selectedDetail.value.status) &&
+      status === '确认是问题') ||
+    (selectedDetail.value.status === '待确认' && status === '待河湖长复核') ||
     (selectedDetail.value.status === '待河湖长复核' && status === '非问题办结')
   if (!canTransition) return
   issue.status = status
   selectedDetail.value.status = status
   showToast(`${issue.name}状态已更新为“${status}”`)
 }
+
+const confirmIssueAsProblem = () => updateIssueStatus('确认是问题')
+
+const confirmIssueAsNotProblem = () => updateIssueStatus('待河湖长复核')
+const confirmIssueReview = () => updateIssueStatus('非问题办结')
 
 const showToast = (message: string) => {
   toastText.value = message
@@ -2809,12 +2925,16 @@ onBeforeUnmount(() => {
             <SearchIcon />
             <input v-model="searchText" type="search" placeholder="搜索计划名称、下发范围或任务类型" />
           </label>
+          <select v-model="planTypeFilter" aria-label="按任务类型筛选">
+            <option>全部任务类型</option>
+            <option v-for="taskType in planTaskTypes" :key="taskType">{{ taskType }}</option>
+          </select>
           <select v-model="statusFilter" aria-label="按计划状态筛选">
             <option>全部状态</option>
+            <option>待执行</option>
             <option>执行中</option>
             <option>生效中</option>
             <option>已完成</option>
-            <option>草稿</option>
           </select>
           <button type="button" class="query-action" @click="applyFilters">查询</button>
           <button type="button" class="reset-action" @click="resetFilters">重置</button>
@@ -2872,7 +2992,7 @@ onBeforeUnmount(() => {
                   {{ plan.startDate }} 至 {{ plan.endDate }}
                 </span>
               </td>
-              <td>{{ plan.frequency }}</td>
+              <td>{{ formatPlanFrequency(plan) }}</td>
               <td>
                 <div class="work-order-counts">
                   <button type="button" @click="openWorkOrders(plan, '全部')">
@@ -2947,7 +3067,6 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="statusFilter" aria-label="按问题状态筛选">
             <option>全部状态</option>
-            <option>待提交</option>
             <option>待确认</option>
             <option>待河湖长复核</option>
             <option>确认是问题</option>
@@ -3016,7 +3135,7 @@ onBeforeUnmount(() => {
                     编辑
                   </button>
                   <button type="button" class="row-action" @click="openIssue(issue)">
-                    查看
+                    详情
                   </button>
                   <button
                     v-if="issue.status === '待确认'"
@@ -3024,15 +3143,7 @@ onBeforeUnmount(() => {
                     class="row-action row-action-confirm"
                     @click="openIssue(issue)"
                   >
-                    确认问题
-                  </button>
-                  <button
-                    v-if="issue.status === '待确认'"
-                    type="button"
-                    class="row-action row-action-confirm"
-                    @click="openIssue(issue)"
-                  >
-                    确认不是问题
+                    处理
                   </button>
                   <button
                     v-if="issue.status === '待河湖长复核'"
@@ -3052,7 +3163,7 @@ onBeforeUnmount(() => {
         </table>
       </div>
       <footer class="list-footer">
-        <span>状态流转：待提交 / 待确认 / 待河湖长复核 / 确认是问题 / 处置中 / 已完成 / 非问题办结</span>
+        <span>状态流转：待确认 / 待河湖长复核 / 确认是问题 / 处置中 / 已完成 / 非问题办结</span>
         <TablePagination
           v-model:page="issuePage"
           :total="filteredIssues.length"
@@ -3084,7 +3195,7 @@ onBeforeUnmount(() => {
             <input v-model="planForm.name" type="text" placeholder="请输入巡河任务名称" />
           </label>
 
-          <fieldset class="plan-field full-field">
+          <fieldset class="plan-field full-field" :disabled="isEditingPlan">
             <legend>任务类型 <b>*</b></legend>
             <div class="choice-group">
               <label
@@ -3093,14 +3204,23 @@ onBeforeUnmount(() => {
                 class="choice-pill"
                 :class="{ active: planForm.type === taskType }"
               >
-                <input v-model="planForm.type" type="radio" name="plan-task-type" :value="taskType" />
+                <input
+                  v-model="planForm.type"
+                  type="radio"
+                  name="plan-task-type"
+                  :value="taskType"
+                  :disabled="isEditingPlan"
+                />
                 <span>{{ taskType }}</span>
               </label>
             </div>
           </fieldset>
 
           <template v-if="isDailyPlan">
-            <fieldset class="plan-field full-field daily-level-field">
+            <fieldset
+              class="plan-field full-field daily-level-field"
+              :disabled="isEditingPlan"
+            >
               <legend>河湖长级别 <b>*</b></legend>
               <div class="choice-group">
                 <label
@@ -3114,6 +3234,7 @@ onBeforeUnmount(() => {
                     type="radio"
                     name="daily-chief-level"
                     :value="level"
+                    :disabled="isEditingPlan"
                   />
                   <span>{{ level }}</span>
                 </label>
@@ -3134,7 +3255,12 @@ onBeforeUnmount(() => {
           <template v-else>
             <div class="plan-field full-field">
               <span>选择河湖长 <b>*</b></span>
-              <button type="button" class="chief-select-trigger" @click="openChiefSelector">
+              <button
+                type="button"
+                class="chief-select-trigger"
+                :disabled="isEditingPlan"
+                @click="openChiefSelector"
+              >
                 <span v-if="!selectedPlanChiefs.length" class="chief-select-placeholder">
                   请选择河湖长
                 </span>
@@ -3172,9 +3298,25 @@ onBeforeUnmount(() => {
                   type="radio"
                   name="patrol-frequency"
                   :value="frequency"
+                  @change="handlePlanFrequencyChange(frequency)"
                 />
                 <span>{{ frequency }}</span>
               </label>
+            </div>
+            <div
+              v-if="planForm.frequency === '每周' || planForm.frequency === '每月'"
+              class="schedule-day-field"
+            >
+              <span>{{ scheduleDayFieldLabel }}</span>
+              <select v-model.number="planForm.scheduleDay" aria-label="选择巡河日期">
+                <option
+                  v-for="option in scheduleDayOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
             </div>
           </fieldset>
 
@@ -3671,16 +3813,16 @@ onBeforeUnmount(() => {
               v-if="selectedDetail.status === '待确认'"
               type="button"
               class="issue-confirm-action confirm-problem"
-              @click="updateIssueStatus('确认是问题')"
+              @click="confirmIssueAsProblem"
             >
               <ErrorCircleIcon />
-              确认问题
+              确认是问题
             </button>
             <button
               v-if="selectedDetail.status === '待确认'"
               type="button"
               class="issue-confirm-action confirm-not-problem"
-              @click="updateIssueStatus('待河湖长复核')"
+              @click="confirmIssueAsNotProblem"
             >
               <CheckCircleIcon />
               确认不是问题
@@ -3689,7 +3831,7 @@ onBeforeUnmount(() => {
               v-if="selectedDetail.status === '待河湖长复核'"
               type="button"
               class="issue-confirm-action confirm-review"
-              @click="updateIssueStatus('非问题办结')"
+              @click="confirmIssueReview"
             >
               <CheckCircleIcon />
               确认复核
@@ -6869,6 +7011,39 @@ onBeforeUnmount(() => {
   gap: 7px;
 }
 
+.schedule-day-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #dce7ea;
+}
+
+.schedule-day-field > span {
+  color: #52676f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-day-field select {
+  width: 128px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #c9dade;
+  border-radius: 4px;
+  color: #29474f;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.schedule-day-field select:focus {
+  border-color: var(--water-primary);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(0, 103, 125, 0.1);
+}
+
 .choice-pill,
 .frequency-pill {
   position: relative;
@@ -6899,6 +7074,32 @@ onBeforeUnmount(() => {
 .frequency-pill:hover {
   border-color: #8dbfc9;
   color: #24616c;
+}
+
+fieldset:disabled .choice-pill,
+fieldset:disabled .frequency-pill,
+.choice-pill:has(input:disabled),
+.frequency-pill:has(input:disabled) {
+  border-color: #d7e1e4;
+  color: #819399;
+  background: #f3f7f8;
+  cursor: not-allowed;
+}
+
+fieldset:disabled .choice-pill.active,
+fieldset:disabled .frequency-pill.active,
+.choice-pill:has(input:disabled).active,
+.frequency-pill:has(input:disabled).active {
+  border-color: #aebfc4;
+  color: #526b73;
+  background: #eaf0f2;
+  box-shadow: none;
+}
+
+.chief-select-trigger:disabled {
+  color: #819399;
+  background: #f3f7f8;
+  cursor: not-allowed;
 }
 
 .choice-pill.active,

@@ -10,9 +10,9 @@ import {
   Edit1Icon,
   LocationIcon,
   MicrophoneIcon,
+  PauseCircleIcon,
   PlayCircleIcon,
   StopCircleIcon,
-  TaskLocationIcon,
   VideoIcon,
 } from 'tdesign-icons-vue-next'
 import satelliteImage from '@/assets/xinjiang-satellite.png'
@@ -152,6 +152,7 @@ const patrolScreen = ref<PatrolScreen>(
 )
 const patrolMode = ref<PatrolMode>(isSelfPatrolPage.value ? 'self' : 'task')
 const isPatrolling = ref(false)
+const isPatrolPaused = ref(false)
 const elapsedSeconds = ref(0)
 const issues = ref<MobilePatrolIssue[]>(mobilePatrolIssues)
 const issueStatusFilter = ref<MobileIssueStatus | ''>('')
@@ -163,6 +164,8 @@ const activeIssueFilterPanel = ref<'status' | 'date' | null>(null)
 const editingIssueId = ref<number | null>(null)
 const selectedIssue = ref<MobilePatrolIssue | null>(null)
 const photoCount = ref(0)
+const voiceRecordCount = ref(0)
+const videoRecordCount = ref(0)
 const recordingMode = ref<RecordingMode>(null)
 const actionNotice = ref('')
 const lastSummary = ref<PatrolSummary | null>(null)
@@ -230,6 +233,10 @@ const createIssueRecordNumbers = (date: Date) => {
 const elapsedLabel = computed(() => formatDuration(elapsedSeconds.value))
 const distanceLabel = computed(() => (elapsedSeconds.value * 0.005).toFixed(2))
 const issueCount = computed(() => issues.value.length)
+const hasPatrolSession = computed(() => isPatrolling.value || isPatrolPaused.value)
+const patrolAttachmentCount = computed(
+  () => photoCount.value + voiceRecordCount.value + videoRecordCount.value,
+)
 const hasIssueFilters = computed(() => Boolean(
   issueStatusFilter.value || issueStartDate.value || issueEndDate.value,
 ))
@@ -293,13 +300,15 @@ const headerSubtitle = computed(() => {
   if (patrolScreen.value === 'issue-list') return '本次巡河问题记录'
   if (patrolScreen.value === 'history') return ''
   if (patrolScreen.value === 'history-detail') return '巡河轨迹与关联问题'
-  return isPatrolWorkspace.value ? '地图巡河与现场记录' : '任务接收与巡河办理'
+  return isPatrolWorkspace.value ? '地图巡河与现场记录' : ''
 })
 const headerActionText = computed(() => {
   if (isIssueRecordPage.value) return '巡河中'
+  if (isPatrolPaused.value) return '已暂停'
   return isPatrolling.value ? '巡河中' : '待开始'
 })
 const patrolTaskStatus = computed(() => {
+  if (isPatrolPaused.value) return '已暂停'
   if (isPatrolling.value) return '巡查中'
   return lastSummary.value ? '已巡查' : '待巡查'
 })
@@ -316,22 +325,41 @@ const setActionNotice = (message: string) => {
 }
 
 const startPatrol = () => {
+  const isResuming = isPatrolPaused.value
   stopPatrolTimer()
   isPatrolling.value = true
-  elapsedSeconds.value = 0
-  photoCount.value = 0
+  isPatrolPaused.value = false
   recordingMode.value = null
-  actionNotice.value = '巡河已开始，正在记录当前位置'
-  lastSummary.value = null
+  if (isResuming) {
+    actionNotice.value = '巡河已继续，正在恢复记录当前位置'
+  } else {
+    elapsedSeconds.value = 0
+    photoCount.value = 0
+    voiceRecordCount.value = 0
+    videoRecordCount.value = 0
+    actionNotice.value = '巡河已开始，正在记录当前位置'
+    lastSummary.value = null
+  }
   patrolTimer = window.setInterval(() => {
     elapsedSeconds.value += 1
   }, 1000)
+}
+
+const pausePatrol = () => {
+  if (!isPatrolling.value) return
+  recordingMode.value = null
+  stopPatrolTimer()
+  isPatrolling.value = false
+  isPatrolPaused.value = true
+  actionNotice.value = '巡河已暂停，当前轨迹和现场附件已保留'
 }
 
 const stopRecording = () => {
   if (!recordingMode.value) return
   const stoppedMode = recordingMode.value
   recordingMode.value = null
+  if (stoppedMode === 'voice') voiceRecordCount.value += 1
+  if (stoppedMode === 'video') videoRecordCount.value += 1
   setActionNotice(stoppedMode === 'voice' ? '语音记录已保存' : '视频记录已保存')
 }
 
@@ -343,6 +371,7 @@ const finishPatrol = () => {
     issues: issueCount.value,
   }
   isPatrolling.value = false
+  isPatrolPaused.value = false
   actionNotice.value = ''
   stopPatrolTimer()
 }
@@ -350,8 +379,11 @@ const finishPatrol = () => {
 const cancelPatrol = () => {
   recordingMode.value = null
   isPatrolling.value = false
+  isPatrolPaused.value = false
   elapsedSeconds.value = 0
   photoCount.value = 0
+  voiceRecordCount.value = 0
+  videoRecordCount.value = 0
   actionNotice.value = ''
   lastSummary.value = null
   stopPatrolTimer()
@@ -428,12 +460,12 @@ const handleHeaderBack = () => {
   }
 
   if (isSelfPatrolPage.value) {
-    if (isPatrolling.value) cancelPatrol()
+    if (hasPatrolSession.value) cancelPatrol()
     router.push('/mobile/patrol')
     return
   }
 
-  if (isPatrolling.value) {
+  if (hasPatrolSession.value) {
     cancelPatrol()
   }
 
@@ -663,17 +695,6 @@ onBeforeUnmount(stopPatrolTimer)
     </MobilePageHeader>
 
     <div v-if="patrolScreen === 'tasks'" class="mobile-page-scroll patrol-scroll">
-      <section class="patrol-placeholder-hero patrol-task-hero">
-        <span class="patrol-hero-icon">
-          <TaskLocationIcon />
-        </span>
-        <span class="section-kicker">巡河任务</span>
-        <h1>今日巡河任务</h1>
-        <p>接收任务后进入地图巡河，沿途记录轨迹、现场问题和影像资料。</p>
-        <div class="patrol-hero-line"></div>
-        <span><i class="is-active"></i> 1 项任务巡河中 · 1 项待开始</span>
-      </section>
-
       <section class="patrol-self-entry">
         <button type="button" @click="enterPatrolWorkspace('self')">
           <span class="patrol-self-entry-icon">
@@ -1037,7 +1058,10 @@ onBeforeUnmount(stopPatrolTimer)
         </div>
       </section>
 
-      <section class="patrol-map-shell" :class="{ 'is-patrolling': isPatrolling }">
+      <section
+        class="patrol-map-shell"
+        :class="{ 'is-patrolling': isPatrolling, 'is-paused': isPatrolPaused }"
+      >
         <div class="patrol-map">
           <img :src="satelliteImage" :alt="`${currentRiver.name}卫星地图`" />
           <div class="patrol-map-shade"></div>
@@ -1112,7 +1136,7 @@ onBeforeUnmount(stopPatrolTimer)
           <div class="patrol-map-scale">100 m</div>
         </div>
 
-        <div v-if="isPatrolling" class="patrol-live-stats">
+        <div v-if="hasPatrolSession" class="patrol-live-stats">
           <div>
             <span>巡河时长</span>
             <strong>{{ elapsedLabel }}</strong>
@@ -1127,16 +1151,44 @@ onBeforeUnmount(stopPatrolTimer)
           </button>
         </div>
 
-        <p v-if="isPatrolling && actionNotice" class="patrol-action-notice">
+        <p v-if="hasPatrolSession && actionNotice" class="patrol-action-notice">
           {{ actionNotice }}
         </p>
 
+        <section
+          v-if="hasPatrolSession"
+          class="issue-media-card patrol-live-media-card"
+        >
+          <header>
+            <strong>现场附件</strong>
+            <span>共 {{ patrolAttachmentCount }} 个</span>
+          </header>
+          <div v-if="patrolAttachmentCount" class="issue-detail-media-grid">
+            <div v-if="photoCount" class="is-photo">
+              <CameraIcon />
+              <strong>现场照片</strong>
+              <small>{{ photoCount }} 张</small>
+            </div>
+            <div v-if="voiceRecordCount" class="is-voice">
+              <MicrophoneIcon />
+              <strong>语音记录</strong>
+              <small>{{ voiceRecordCount }} 条</small>
+            </div>
+            <div v-if="videoRecordCount" class="is-video">
+              <VideoIcon />
+              <strong>视频记录</strong>
+              <small>{{ videoRecordCount }} 条</small>
+            </div>
+          </div>
+          <p v-else class="issue-detail-media-empty">语音、视频和照片保存后将在这里展示</p>
+        </section>
+
         <div
           class="patrol-bottom-actions"
-          :class="{ 'is-running': isPatrolling }"
+          :class="{ 'is-running': hasPatrolSession }"
         >
           <button
-            v-if="!isPatrolling"
+            v-if="!hasPatrolSession"
             type="button"
             class="patrol-start-button"
             @click="startPatrol"
@@ -1145,9 +1197,23 @@ onBeforeUnmount(stopPatrolTimer)
             开始巡河
           </button>
           <template v-else>
-            <button type="button" class="patrol-cancel-button" @click="cancelPatrol">
-              <CloseCircleIcon />
-              取消巡河
+            <button
+              v-if="isPatrolling"
+              type="button"
+              class="patrol-pause-button"
+              @click="pausePatrol"
+            >
+              <PauseCircleIcon />
+              暂停巡河
+            </button>
+            <button
+              v-else
+              type="button"
+              class="patrol-start-button"
+              @click="startPatrol"
+            >
+              <PlayCircleIcon />
+              继续巡河
             </button>
             <button type="button" class="patrol-finish-button" @click="finishPatrol">
               <StopCircleIcon />

@@ -247,6 +247,7 @@ interface LakeFormState {
   name: string
   code: string
   sectionName: string
+  sectionCode: string
   classification: string
   region: string
   grade: string
@@ -832,7 +833,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     description: '维护湖泊划片、湖片编码、面积、最高管理级别和湖长责任信息。',
     icon: EarthIcon,
     nameKey: 'sectionName',
-    codeKey: 'code',
+    codeKey: 'sectionCode',
     searchPlaceholder: '搜索湖片、所属湖泊、编码或湖长...',
     listSummary: '湖片 6 个 · 湖泊 5 个',
     filters: [
@@ -841,7 +842,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     ],
     columns: [
       { key: 'sectionName', label: '湖片名称', kind: 'name', minWidth: 190 },
-      { key: 'code', label: '湖片编码', kind: 'mono', minWidth: 145 },
+      { key: 'sectionCode', label: '湖片编码', kind: 'mono', minWidth: 145 },
       { key: 'name', label: '所属湖泊', minWidth: 150 },
       { key: 'area', label: '湖片面积', minWidth: 110 },
       { key: 'chief', label: '湖长', minWidth: 100 },
@@ -856,11 +857,11 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { label: '待补充湖片', value: '1', note: '湖片边界信息待复核', tone: 'amber' },
     ],
     rows: [
-      { id: 'lk-001', name: '博斯腾湖', code: 'BT-LK-659101', sectionName: '博斯腾湖主湖片', area: '988 km²', chief: '陈志远', division: '第二师 / 27团 / 1连', level: '兵团级' },
-      { id: 'lk-002', name: '乌伦古湖', code: 'BT-LK-659102', sectionName: '乌伦古湖主湖片', area: '827 km²', chief: '李建军', division: '第十师 / 188团 / 1连', level: '师级' },
-      { id: 'lk-003', name: '台特玛湖', code: 'BT-LK-659103', sectionName: '台特玛湖主湖片', area: '320 km²', chief: '王海涛', division: '第二师 / 36团 / 2连', level: '师级' },
-      { id: 'lk-004', name: '艾比湖', code: 'BT-LK-659104', sectionName: '艾比湖主湖片', area: '650 km²', chief: '张晓明', division: '第五师 / 90团 / 1连', level: '兵团级' },
-      { id: 'lk-005', name: '青格达湖', code: 'BT-LK-659105', sectionName: '青格达湖主湖片', area: '36 km²', chief: '周立强', division: '第六师 / 101团 / 1连', level: '师级' },
+      { id: 'lk-001', name: '博斯腾湖', code: 'BT-LK-659101', sectionName: '博斯腾湖主湖片', sectionCode: 'BT-LS-659101-00', area: '988 km²', chief: '陈志远', division: '第二师 / 27团 / 1连', level: '兵团级' },
+      { id: 'lk-002', name: '乌伦古湖', code: 'BT-LK-659102', sectionName: '乌伦古湖主湖片', sectionCode: 'BT-LS-659102-00', area: '827 km²', chief: '李建军', division: '第十师 / 188团 / 1连', level: '师级' },
+      { id: 'lk-003', name: '台特玛湖', code: 'BT-LK-659103', sectionName: '台特玛湖主湖片', sectionCode: 'BT-LS-659103-00', area: '320 km²', chief: '王海涛', division: '第二师 / 36团 / 2连', level: '师级' },
+      { id: 'lk-004', name: '艾比湖', code: 'BT-LK-659104', sectionName: '艾比湖主湖片', sectionCode: 'BT-LS-659104-00', area: '650 km²', chief: '张晓明', division: '第五师 / 90团 / 1连', level: '兵团级' },
+      { id: 'lk-005', name: '青格达湖', code: 'BT-LK-659105', sectionName: '青格达湖主湖片', sectionCode: 'BT-LS-659105-00', area: '36 km²', chief: '周立强', division: '第六师 / 101团 / 1连', level: '师级' },
     ],
   },
   reservoirs: {
@@ -1326,6 +1327,7 @@ const lakeSectionLakeOptions = computed<RiverPickerOption[]>(() =>
     name: String(row.name ?? ''),
     code: String(row.code ?? ''),
     waterSystem: String(row.waterSystem ?? ''),
+    level: String(row.level ?? ''),
   })),
 )
 
@@ -1343,6 +1345,7 @@ const createDefaultLakeForm = (): LakeFormState => ({
   name: '',
   code: '',
   sectionName: '',
+  sectionCode: '',
   classification: '兵团级',
   region: '第二师 / 27团 / 1连',
   grade: '大型',
@@ -2587,7 +2590,7 @@ const resetRiverForm = (row?: AdminTableRow) => {
 }
 
 const openRiverPicker = () => {
-  if (isReadonly.value) return
+  if (isReadonly.value || modalMode.value === 'edit') return
   riverPickerOpen.value = !riverPickerOpen.value
   if (riverPickerOpen.value) riverPickerSearch.value = ''
 }
@@ -2625,6 +2628,7 @@ const closeLakePickerOnFocusOut = (event: FocusEvent) => {
 const selectLakeSectionLake = (option: RiverPickerOption) => {
   lakeForm.name = option.name
   lakeForm.code = option.code
+  lakeForm.classification = option.level || lakeForm.classification
   lakePickerOpen.value = false
   lakePickerSearch.value = ''
 }
@@ -2644,6 +2648,7 @@ const resetLakeForm = (row?: AdminTableRow) => {
   lakeForm.name = String(row.name ?? '')
   lakeForm.code = String(row.code ?? '')
   lakeForm.sectionName = String(row.sectionName ?? '')
+  lakeForm.sectionCode = String(row.sectionCode ?? '')
   lakeForm.classification = String(row.level ?? '兵团级')
   lakeForm.region = String(row.division ?? '')
   syncLakeDivisionFromRegion(lakeForm.region)
@@ -3524,6 +3529,13 @@ const validateLakeBasics = () => {
     showToast('请填写湖泊名称和湖泊编码')
     return false
   }
+  if (
+    isLakeSectionEditor.value &&
+    (!lakeForm.sectionName.trim() || !lakeForm.sectionCode.trim())
+  ) {
+    showToast('请填写湖片名称和湖片编号')
+    return false
+  }
   if (isLakeLedgerEditor.value) {
     if (
       !lakeForm.crossBoundaryType.trim() ||
@@ -3740,7 +3752,8 @@ const saveLakeForm = () => {
       id: rowId,
       name: lakeForm.name.trim(),
       code: lakeForm.code.trim(),
-      sectionName: `${lakeForm.name.trim()}主湖片`,
+      sectionName: lakeForm.sectionName.trim(),
+      sectionCode: lakeForm.sectionCode.trim(),
       area: `${lakeForm.waterArea || '0'} km²`,
       chief: '待落实',
       division: lakeForm.region || '待完善',
@@ -3819,6 +3832,8 @@ const saveLakeForm = () => {
       }
       target.name = lakeForm.name.trim()
       target.code = lakeForm.code.trim()
+      target.sectionName = lakeForm.sectionName.trim()
+      target.sectionCode = lakeForm.sectionCode.trim()
       target.area = `${lakeForm.waterArea || '0'} km²`
       target.division = lakeForm.region || '待完善'
       target.level = lakeForm.classification
@@ -5366,7 +5381,7 @@ watch(
                       type="button"
                       class="river-picker-trigger"
                       :class="{ 'is-placeholder': !riverForm.name }"
-                      :disabled="isReadonly"
+                      :disabled="isReadonly || modalMode === 'edit'"
                       @click="openRiverPicker"
                     >
                       <SearchIcon />
@@ -5406,7 +5421,7 @@ watch(
                   <span>河段名称</span>
                   <input
                     v-model="riverForm.sectionName"
-                    :disabled="isReadonly"
+                    :disabled="isReadonly || modalMode === 'edit'"
                     placeholder="请输入河段名称"
                   />
                 </label>
@@ -5414,7 +5429,7 @@ watch(
                   <span>河段编码</span>
                   <input
                     v-model="riverForm.sectionCode"
-                    :disabled="isReadonly"
+                    :disabled="isReadonly || modalMode === 'edit'"
                     placeholder="请输入河段编码"
                   />
                 </label>
@@ -6538,7 +6553,7 @@ watch(
               <div v-if="isLakeSectionEditor" class="lake-section-editor-form">
                 <div class="river-form-grid">
                                     <div class="river-field">
-                    <span>湖泊名称 <b>*</b></span>
+                    <span>所属湖泊 <b>*</b></span>
                     <div class="river-picker" @focusout="closeLakePickerOnFocusOut">
                       <button
                         type="button"
@@ -6581,16 +6596,32 @@ watch(
                     />
                   </label>
                   <label class="river-field">
-                    <span>湖泊分类 <b>*</b></span>
+                    <span>最高管理级别</span>
                     <select
                       v-model="lakeForm.classification"
-                      :disabled="isReadonly"
+                      disabled
                     >
                       <option>兵团级</option>
                       <option>师级</option>
                       <option>团级</option>
                       <option>连级</option>
                     </select>
+                  </label>
+                  <label class="river-field">
+                    <span>湖片名称 <b>*</b></span>
+                    <input
+                      v-model="lakeForm.sectionName"
+                      :disabled="isReadonly || modalMode === 'edit'"
+                      placeholder="请输入湖片名称"
+                    />
+                  </label>
+                  <label class="river-field">
+                    <span>湖片编号 <b>*</b></span>
+                    <input
+                      v-model="lakeForm.sectionCode"
+                      :disabled="isReadonly || modalMode === 'edit'"
+                      placeholder="请输入湖片编号"
+                    />
                   </label>
                   <label class="river-field">
                     <span>行政区划 <b>*</b></span>

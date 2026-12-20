@@ -36,6 +36,40 @@ export const mobileAnnouncements = reactive<MobileAnnouncement[]>([
   },
 ])
 
+export interface MobileMaterialAttachment {
+  id: string
+  title: string
+  description: string
+  fileName: string
+  fileType: string
+  fileSize: string
+  updatedAt: string
+  category: string
+}
+
+export const mobileMaterialAttachments: MobileMaterialAttachment[] = [
+  {
+    id: 'material-001',
+    title: '冬季河湖岸线专项巡查工作资料',
+    description: '包含巡查范围、冰面安全、岸线乱堆和入河排口异常情况检查要求，以及首轮巡查记录表。',
+    fileName: '冬季河湖岸线专项巡查工作资料.pdf',
+    fileType: 'PDF',
+    fileSize: '2.4 MB',
+    updatedAt: '2026-12-10',
+    category: '巡查资料',
+  },
+  {
+    id: 'material-002',
+    title: '河湖长巡河问题分类与上报指引',
+    description: '用于现场问题分类、附件拍摄和事件上报，明确乱占、乱采、乱堆、乱建等问题记录口径。',
+    fileName: '河湖长巡河问题分类与上报指引.pdf',
+    fileType: 'PDF',
+    fileSize: '1.8 MB',
+    updatedAt: '2026-12-09',
+    category: '业务指引',
+  },
+]
+
 export interface PatrolSummary {
   label: string
   value: string

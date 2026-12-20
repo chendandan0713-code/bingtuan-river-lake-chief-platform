@@ -5,13 +5,18 @@ import {
   ChartBarIcon,
   ChevronRightIcon,
   ChatBubbleErrorIcon,
+  CloseIcon,
   ClearIcon,
   DesktopIcon,
+  FilePdfIcon,
   MapIcon,
   ScanIcon,
   TaskLocationIcon,
 } from 'tdesign-icons-vue-next'
-import { mobileAnnouncements } from '@/data/mobile'
+import {
+  mobileMaterialAttachments,
+  type MobileMaterialAttachment,
+} from '@/data/mobile'
 
 interface WorkItem {
   key: string
@@ -23,6 +28,7 @@ interface WorkItem {
 
 const router = useRouter()
 const notice = ref('')
+const selectedAttachment = ref<MobileMaterialAttachment | null>(null)
 let noticeTimer: number | undefined
 
 const workItems: WorkItem[] = [
@@ -69,13 +75,6 @@ const workItems: WorkItem[] = [
     tone: 'blue',
   },
 ]
-
-const openMessages = (category?: string) => {
-  router.push({
-    path: '/mobile/messages',
-    query: category ? { category } : undefined,
-  })
-}
 
 const openWorkItem = (item: WorkItem) => {
   if (item.path) {
@@ -179,42 +178,113 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <section class="mobile-section announcement-section">
+      <section class="mobile-section material-attachment-section">
         <div class="mobile-section-head">
           <div>
-            <h2>公告</h2>
+            <h2>资料附件</h2>
           </div>
-          <button type="button" class="section-link" @click="openMessages()">
-            查看全部
-            <ChevronRightIcon />
-          </button>
+          <span>{{ mobileMaterialAttachments.length }} 份资料</span>
         </div>
 
-        <div class="announcement-list">
+        <div class="material-attachment-list">
           <button
-            v-for="item in mobileAnnouncements.slice(0, 2)"
-            :key="item.id"
+            v-for="attachment in mobileMaterialAttachments.slice(0, 2)"
+            :key="attachment.id"
             type="button"
-            class="announcement-item"
-            @click="openMessages(item.category)"
+            class="material-attachment-item"
+            @click="selectedAttachment = attachment"
           >
-            <span class="announcement-date">
-              <strong>{{ item.date.split('-')[1] }}</strong>
-              <small>12月</small>
+            <span class="material-attachment-icon">
+              <FilePdfIcon />
             </span>
-            <span class="announcement-copy">
-              <span>
-                <i>{{ item.category }}</i>
-                <em v-if="item.unread">未读</em>
-              </span>
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.summary }}</small>
+            <span class="material-attachment-copy">
+              <span>{{ attachment.category }} · {{ attachment.updatedAt }}</span>
+              <strong>{{ attachment.title }}</strong>
+              <small>
+                {{ attachment.fileType }} · {{ attachment.fileSize }} ·
+                {{ attachment.fileName }}
+              </small>
             </span>
-            <ChevronRightIcon />
+            <span class="material-attachment-view">
+              查看
+              <ChevronRightIcon />
+            </span>
           </button>
         </div>
       </section>
     </div>
+
+    <Transition name="mobile-sheet">
+      <div
+        v-if="selectedAttachment"
+        class="mobile-sheet-layer material-preview-layer"
+        @click.self="selectedAttachment = null"
+      >
+        <section
+          class="mobile-detail-sheet material-preview-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="资料附件详情"
+        >
+          <div class="mobile-sheet-handle"></div>
+          <header>
+            <div>
+              <span>资料附件</span>
+              <h2>{{ selectedAttachment.title }}</h2>
+              <p>{{ selectedAttachment.fileName }}</p>
+            </div>
+            <button
+              type="button"
+              aria-label="关闭资料附件"
+              @click="selectedAttachment = null"
+            >
+              <CloseIcon />
+            </button>
+          </header>
+
+          <div class="material-preview-scroll">
+            <div class="material-preview-file">
+              <span><FilePdfIcon /></span>
+              <div>
+                <strong>{{ selectedAttachment.category }}</strong>
+                <small>
+                  {{ selectedAttachment.fileType }} · {{ selectedAttachment.fileSize }} ·
+                  更新于 {{ selectedAttachment.updatedAt }}
+                </small>
+              </div>
+            </div>
+
+            <article class="material-preview-document">
+              <span>资料内容</span>
+              <h3>{{ selectedAttachment.title }}</h3>
+              <p>{{ selectedAttachment.description }}</p>
+              <dl>
+                <div>
+                  <dt>资料类型</dt>
+                  <dd>{{ selectedAttachment.category }}</dd>
+                </div>
+                <div>
+                  <dt>文件格式</dt>
+                  <dd>{{ selectedAttachment.fileType }}</dd>
+                </div>
+                <div>
+                  <dt>文件大小</dt>
+                  <dd>{{ selectedAttachment.fileSize }}</dd>
+                </div>
+                <div>
+                  <dt>更新时间</dt>
+                  <dd>{{ selectedAttachment.updatedAt }}</dd>
+                </div>
+              </dl>
+            </article>
+          </div>
+
+          <footer class="material-preview-footer">
+            <button type="button" @click="selectedAttachment = null">关闭</button>
+          </footer>
+        </section>
+      </div>
+    </Transition>
 
     <Transition name="mobile-toast">
       <div v-if="notice" class="mobile-toast">{{ notice }}</div>

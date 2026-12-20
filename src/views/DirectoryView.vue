@@ -97,9 +97,17 @@ const currentEntries = computed<WaterEntry[]>(() =>
   currentTab.value === 'river' ? rivers.value : lakes.value,
 )
 const currentAdministrativeRegions = computed(() =>
-  (currentTab.value === 'reservoir' ? reservoirEntries : currentEntries.value).map(
-    (entry) => entry.division,
-  ),
+  currentTab.value === 'reservoir'
+    ? reservoirEntries.map((entry) => entry.division)
+    : currentEntries.value.flatMap((entry) => {
+        if (entry.type !== '河流') return [entry.division]
+        return [
+          ...(entry.administrativeDivisions?.length
+            ? entry.administrativeDivisions
+            : [entry.division]),
+          ...(entry.profile?.sections ?? []).map((section) => section.division ?? entry.division),
+        ]
+      }),
 )
 const currentPage = ref(1)
 const pageSize = 5
@@ -130,7 +138,12 @@ const filteredEntries = computed(() => {
         ? [
             entry.name,
             entry.code,
-            ...riverSections.flatMap((section) => [section.name, section.sectionCode]),
+            ...(entry.administrativeDivisions ?? []),
+            ...riverSections.flatMap((section) => [
+              section.name,
+              section.sectionCode,
+              section.division ?? '',
+            ]),
           ]
         : [
             entry.name,
@@ -147,9 +160,16 @@ const filteredEntries = computed(() => {
     const matchLevel =
       appliedLevelFilter.value === '全部管理级别' ||
       entry.managementLevel === appliedLevelFilter.value
-    const matchAdministrative = matchesAdministrativeDivision(
-      entry.division,
-      appliedAdministrativeFilter.value,
+    const administrativeValues =
+      entry.type === '河流'
+        ? [
+            entry.division,
+            ...(entry.administrativeDivisions ?? []),
+            ...riverSections.map((section) => section.division ?? entry.division),
+          ]
+        : [entry.division]
+    const matchAdministrative = administrativeValues.some((value) =>
+      matchesAdministrativeDivision(value, appliedAdministrativeFilter.value),
     )
     return matchText && matchLevel && matchAdministrative
   })
@@ -448,6 +468,24 @@ const formatAdministrativeDivisionLeaf = (value: string) => {
   return parsed.company || parsed.regiment || parsed.division || value
 }
 
+const getRiverAdministrativeDivisions = (entry: WaterEntry) => {
+  if (entry.administrativeDivisions?.length) return entry.administrativeDivisions
+  const parsed = parseAdministrativeDivision(entry.division)
+  return [parsed.division || entry.division]
+}
+
+const formatRiverAdministrativeDivisions = (entry: WaterEntry) =>
+  getRiverAdministrativeDivisions(entry).join('、')
+
+const formatRiverSectionAdministrativeDivision = (
+  entry: WaterEntry,
+  section: RiverSection,
+) => {
+  const value = section.division ?? entry.division
+  const parsed = parseAdministrativeDivision(value)
+  return [parsed.division, parsed.regiment, parsed.company].filter(Boolean).join(' / ') || value
+}
+
 const getRiverSections = (entry: WaterEntry): RiverSection[] =>
   entry.profile?.sections ?? []
 
@@ -518,7 +556,7 @@ const exportDirectory = () => {
             '',
             entry.managementLevel,
             entry.profile?.totalLength ?? entry.length,
-            formatAdministrativeDivision(entry.division),
+            formatRiverAdministrativeDivisions(entry),
             entry.imageName,
           ],
         ]
@@ -530,7 +568,7 @@ const exportDirectory = () => {
         section.sectionCode,
         entry.managementLevel,
         section.length,
-        formatAdministrativeDivision(entry.division),
+        formatRiverSectionAdministrativeDivision(entry, section),
         entry.imageName,
       ])
     })
@@ -912,7 +950,16 @@ const exportDirectory = () => {
                       </span>
                     </td>
                     <td>{{ entry.profile?.totalLength ?? entry.length }}</td>
-                    <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                    <td>
+                      <span class="river-administrative-divisions">
+                        <span
+                          v-for="division in getRiverAdministrativeDivisions(entry)"
+                          :key="`${entry.id}-${division}`"
+                        >
+                          {{ division }}
+                        </span>
+                      </span>
+                    </td>
                     <td class="river-parent-placeholder"></td>
                   </tr>
 
@@ -947,7 +994,9 @@ const exportDirectory = () => {
                         </span>
                       </td>
                       <td>{{ section.length }}</td>
-                      <td>{{ formatAdministrativeDivisionLeaf(entry.division) }}</td>
+                      <td class="river-section-administrative-division">
+                        {{ formatRiverSectionAdministrativeDivision(entry, section) }}
+                      </td>
                       <td>
                         <button
                           v-if="entry.image"
@@ -1819,6 +1868,25 @@ const exportDirectory = () => {
 
 .directory-table.river-table th:nth-child(8) {
   width: 140px;
+}
+
+.river-administrative-divisions {
+  display: inline;
+  color: #40545b;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.river-administrative-divisions > span + span::before {
+  content: "、";
+}
+
+.river-section-administrative-division {
+  color: #40545b;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .directory-table th {
