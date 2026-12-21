@@ -218,7 +218,7 @@ export const devAnnotationPages: DevAnnotationPage[] = [
         id: 'patrol-metrics',
         title: '状态统计卡',
         selector: '.patrol-page .status-metrics',
-        source: '待执行、执行中、已完成和已逾期数量由工单数组计算。',
+        source: '待巡查、巡查中和已完成数量由工单数组计算。',
         points: [
           '统计卡点击后同时作为状态筛选项使用。',
           '状态变更需要服务端时间戳，不能依赖浏览器本地时间。',
@@ -234,7 +234,7 @@ export const devAnnotationPages: DevAnnotationPage[] = [
           '2、自主巡河（湖）仅允许兵团级、师级人员发起。',
           '3、下发巡河任务由兵团、师、团、连四级河湖长根据分配给自己的工单执行。',
           '4、工单数据支持 Web 端和移动 App 端执行，执行轨迹、照片、问题单和整改结果进入同一工单链路。',
-          '5、工单列表中的待执行工单，仅在当前时间达到或超过工单计划执行时间后展示。',
+          '5、工单列表中的待巡查工单，仅在当前时间达到或超过工单计划执行时间后展示。',
         ],
       },
       {

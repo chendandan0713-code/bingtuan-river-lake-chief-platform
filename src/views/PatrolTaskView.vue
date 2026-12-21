@@ -25,7 +25,7 @@ import { useTablePagination } from '@/composables/useTablePagination'
 import { lakeEntries, riverEntries } from '@/data/platform'
 
 type PatrolType = '巡河' | '巡湖'
-type TaskStatus = '待执行' | '执行中' | '已完成' | '已逾期'
+type TaskStatus = '待巡查' | '巡查中' | '已完成'
 type PatrolMethod = '自主巡河' | '日常工单' | '临时工单'
 type RiverLakeResult = '发现问题' | '正常'
 type PatrolIssue = '未发现异常' | '岸线环境问题' | '水域秩序问题' | '设施损坏' | '其他问题'
@@ -252,7 +252,7 @@ const createInitialTasks = (): PatrolTask[] => [
     distance: 4.8,
     riverLakeResult: '发现问题',
     deadline: '2026-12-11 18:00',
-    status: '执行中',
+    status: '巡查中',
     progress: 65,
     issuedAt: '2026-12-08 09:30',
     requirement: '重点检查石河子段岸线、取排水口和临河设施，发现问题及时定位并上传现场照片。',
@@ -329,7 +329,7 @@ const createInitialTasks = (): PatrolTask[] => [
     distance: 0,
     riverLakeResult: '正常',
     deadline: '2026-12-13 18:00',
-    status: '待执行',
+    status: '待巡查',
     progress: 0,
     issuedAt: '2026-12-08 16:10',
     requirement: '巡查入湖口周边水域、岸线及生态保护设施，核验前期问题整改保持情况。',
@@ -356,7 +356,7 @@ const createInitialTasks = (): PatrolTask[] => [
     distance: 3.9,
     riverLakeResult: '正常',
     deadline: '2026-12-10 17:30',
-    status: '执行中',
+    status: '巡查中',
     progress: 40,
     issuedAt: '2026-12-07 11:45',
     requirement: '检查河道行洪通道、沿河警示标识和重点取水口，关注冬季河道管理范围内堆弃物。',
@@ -468,7 +468,7 @@ const createInitialTasks = (): PatrolTask[] => [
     distance: 1.6,
     riverLakeResult: '发现问题',
     deadline: '2026-12-08 18:00',
-    status: '已逾期',
+    status: '巡查中',
     progress: 20,
     issuedAt: '2026-12-05 10:00',
     requirement: '巡查湖岸重点区域、入湖排口和水面环境，关注冬季冰面安全警示设施。',
@@ -702,7 +702,7 @@ const parseTaskDateTime = (value: string) => {
 
 const visibleTasks = computed(() =>
   tasks.value.filter((task) => {
-    if (task.status !== '待执行') return true
+    if (task.status !== '待巡查') return true
     return parseTaskDateTime(task.plannedExecutionAt ?? task.deadline) <= Date.now()
   }),
 )
@@ -744,11 +744,10 @@ const {
 } = useTablePagination(filteredTasks, taskPageSize)
 
 const statusCards = computed(() => {
-  const definitions: Array<{ status: TaskStatus; note: string; icon: 'task' | 'mobile' | 'check' | 'history' }> = [
-    { status: '待执行', note: '已下发待开始', icon: 'task' },
-    { status: '执行中', note: '移动端持续更新', icon: 'mobile' },
+  const definitions: Array<{ status: TaskStatus; note: string; icon: 'task' | 'mobile' | 'check' }> = [
+    { status: '待巡查', note: '已下发待巡查', icon: 'task' },
+    { status: '巡查中', note: '现场巡查进行中', icon: 'mobile' },
     { status: '已完成', note: '已形成工单闭环', icon: 'check' },
-    { status: '已逾期', note: '超过执行期限', icon: 'history' },
   ]
   return definitions.map((item) => ({
     ...item,
@@ -934,7 +933,7 @@ const openSelfPatrolDialog = () => {
     distance: 0,
     riverLakeResult: '正常',
     deadline: now,
-    status: '执行中',
+    status: '巡查中',
     progress: 0,
     issuedAt: now,
     requirement: '河湖长自主发起巡河（湖），记录轨迹、问题及现场附件。',
@@ -1010,7 +1009,7 @@ const issueTask = () => {
     riverLakeResult: '正常',
     deadline: formatDeadline(issueForm.deadline),
     plannedExecutionAt: formatDeadline(issueForm.deadline),
-    status: '待执行',
+    status: '待巡查',
     progress: 0,
     issuedAt: now,
     requirement: issueForm.requirement.trim(),
@@ -1205,7 +1204,7 @@ const submitReport = (mode: 'draft' | 'complete') => {
     : '本次巡河未记录问题。'
   const progress = mode === 'complete' ? 100 : Math.max(task.progress, 40)
   const now = formatDateTime()
-  const nextStatus: TaskStatus = mode === 'complete' ? '已完成' : '执行中'
+  const nextStatus: TaskStatus = mode === 'complete' ? '已完成' : '巡查中'
   task.patrolMethod = reportForm.workOrderType as PatrolMethod
   task.patrolTime = formatRecordDateTime(reportForm.startTime)
   task.distance = Number(reportForm.distance) || 0
@@ -1346,8 +1345,7 @@ const selectStatus = (status: TaskStatus) => {
         <span class="metric-icon">
           <TaskIcon v-if="card.icon === 'task'" />
           <MobileIcon v-else-if="card.icon === 'mobile'" />
-          <CheckCircleIcon v-else-if="card.icon === 'check'" />
-          <HistoryIcon v-else />
+          <CheckCircleIcon v-else />
         </span>
         <span class="metric-copy">
           <small>{{ card.status }}</small>
@@ -1384,10 +1382,9 @@ const selectStatus = (status: TaskStatus) => {
           </select>
           <select v-model="statusFilter" aria-label="按工单状态筛选">
             <option>全部状态</option>
-            <option>待执行</option>
-            <option>执行中</option>
+            <option>待巡查</option>
+            <option>巡查中</option>
             <option>已完成</option>
-            <option>已逾期</option>
           </select>
           <select v-model="resultFilter" aria-label="按河湖结果筛选">
             <option>全部结果</option>
@@ -1588,7 +1585,7 @@ const selectStatus = (status: TaskStatus) => {
             <div class="detail-tags">
               <span class="type-tag" :class="{ lake: activeTask.type === '巡湖' }">{{ activeTask.type }}</span>
               <span class="status-tag" :class="`status-${activeTask.status}`">{{ activeTask.status }}</span>
-              <span>{{ activeTask.progress }}% 已执行</span>
+              <span>{{ activeTask.progress }}% 已巡查</span>
             </div>
           </div>
           <button type="button" aria-label="关闭" @click="closeDialog('detail')"><CloseIcon /></button>
@@ -2708,7 +2705,7 @@ const selectStatus = (status: TaskStatus) => {
 
 .status-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px;
   margin-bottom: 12px;
 }
@@ -2792,20 +2789,20 @@ const selectStatus = (status: TaskStatus) => {
   white-space: nowrap;
 }
 
-.metric-待执行::before {
+.metric-待巡查::before {
   background: #b88927;
 }
 
-.metric-待执行 .metric-icon {
+.metric-待巡查 .metric-icon {
   color: #9b711c;
   background: #fbf4e5;
 }
 
-.metric-执行中::before {
+.metric-巡查中::before {
   background: #168aa0;
 }
 
-.metric-执行中 .metric-icon {
+.metric-巡查中 .metric-icon {
   color: var(--water-primary);
   background: #e8f5f8;
 }
@@ -2817,15 +2814,6 @@ const selectStatus = (status: TaskStatus) => {
 .metric-已完成 .metric-icon {
   color: var(--water-green);
   background: #eaf7f0;
-}
-
-.metric-已逾期::before {
-  background: #c34a3d;
-}
-
-.metric-已逾期 .metric-icon {
-  color: #b14438;
-  background: #fbeeec;
 }
 
 .task-card {
@@ -3280,7 +3268,7 @@ const selectStatus = (status: TaskStatus) => {
   background: #fff0ee;
 }
 
-.status-待执行 {
+.status-待巡查 {
   border-color: #ead8b3;
   color: #926817;
   background: #fbf5e9;
@@ -3292,7 +3280,7 @@ const selectStatus = (status: TaskStatus) => {
   background: #fbf5e9;
 }
 
-.status-执行中 {
+.status-巡查中 {
   border-color: #b9dce4;
   color: #00677d;
   background: #eaf6f8;
@@ -3302,12 +3290,6 @@ const selectStatus = (status: TaskStatus) => {
   border-color: #c2e4d2;
   color: #237a53;
   background: #edf8f2;
-}
-
-.status-已逾期 {
-  border-color: #efc7c1;
-  color: #ad3e33;
-  background: #fceeed;
 }
 
 .row-actions {
