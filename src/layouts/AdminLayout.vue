@@ -12,7 +12,6 @@ import {
   DataBaseIcon,
   DataDisplayIcon,
   EarthIcon,
-  InstitutionIcon,
   LayersIcon,
   LoginIcon,
   MapIcon,
@@ -114,12 +113,6 @@ const navGroups: AdminNavGroup[] = [
     children: [
       { key: 'users', label: '用户管理', path: '/admin/system/users', icon: UserIcon },
       { key: 'roles', label: '角色管理', path: '/admin/system/roles', icon: UsergroupIcon },
-      {
-        key: 'organizations',
-        label: '机构管理',
-        path: '/admin/system/organizations',
-        icon: InstitutionIcon,
-      },
       {
         key: 'dictionaries',
         label: '字典管理',

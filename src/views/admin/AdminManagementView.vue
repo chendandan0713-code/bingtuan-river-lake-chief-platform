@@ -498,9 +498,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     columns: [
       { key: 'roleName', label: '角色名称', kind: 'name', minWidth: 150 },
       { key: 'roleCode', label: '角色编码', kind: 'mono', minWidth: 145 },
-      { key: 'dataScope', label: '数据范围', minWidth: 160 },
       { key: 'userCount', label: '关联用户', minWidth: 100 },
-      { key: 'permissionCount', label: '权限项', minWidth: 100 },
       { key: 'status', label: '状态', kind: 'status', minWidth: 88 },
       { key: 'updateTime', label: '更新时间', kind: 'time', minWidth: 144 },
     ],
