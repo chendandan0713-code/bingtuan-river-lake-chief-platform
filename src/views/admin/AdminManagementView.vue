@@ -384,7 +384,7 @@ const USER_ASSOCIATED_ROLE_OPTIONS = [
   '其他',
 ]
 const USER_LEVEL_OPTIONS = ['兵团级', '师级', '团级', '连级']
-const USER_TYPE_OPTIONS = ['总河湖长', '副总河湖长', '河长', '湖长']
+const USER_TYPE_OPTIONS = ['总河湖长', '副总河湖长', '河湖长', '河长', '湖长']
 const RIVER_NAME_SOURCE_OPTIONS = [
   '国家地名信息库',
   '标准地名出版物',
