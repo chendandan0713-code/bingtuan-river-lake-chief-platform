@@ -2463,6 +2463,28 @@
   font-weight: 500;
 }
 
+.mobile-archive-field.is-image > dd {
+  overflow: hidden;
+  border-radius: 4px;
+  background: #eff5f6;
+}
+
+.mobile-archive-field.is-image img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.mobile-archive-field.is-image span {
+  display: grid;
+  min-height: 54px;
+  place-items: center;
+  color: #8b999e;
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .mobile-archive-people {
   display: grid;
   gap: 8px;

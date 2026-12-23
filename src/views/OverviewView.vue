@@ -47,7 +47,7 @@ const waterImageById = new Map(
 
 const waterEntries: WaterEntry[] = [...riverEntries, ...lakeEntries].map((entry) => ({
   ...entry,
-  image: waterVisualIcon(entry.type),
+  image: entry.image || waterVisualIcon(entry.type),
 }))
 
 type RightPanel = 'layers' | 'basemap' | 'stats' | null
@@ -848,6 +848,7 @@ const activeWaterSection = computed(
 )
 const waterSectionDimension = (section: RiverSection | LakeSection) =>
   'length' in section ? section.length : section.area
+const stripDimensionUnit = (value: string) => value.replace(/\s*(?:km²|km)$/u, '')
 const riverSectionPageCount = computed(() =>
   Math.max(1, Math.ceil(activeWaterSections.value.length / riverSectionPageSize)),
 )
@@ -970,10 +971,7 @@ const riverRecordData = computed(() => {
       waterName: water.name,
       sectionName: selectedSection?.name ?? water.sectionName ?? water.name,
       waterType: water.type,
-      waterLevel:
-        water.managementLevel === '兵团级'
-          ? `兵团级重点${isLake ? '湖泊' : '河流'}`
-          : `${water.managementLevel}重点${isLake ? '湖泊' : '河流'}`,
+      division: selectedSection?.division ?? water.division,
       length: isLake ? waterArea : profile?.totalLength ?? water.length,
       sectionDimension: selectedSection ? waterSectionDimension(selectedSection) : waterArea,
       basinArea: isLake ? `${activeWaterSections.value.length} 个湖片` : profile?.basinArea ?? '待复核',
@@ -982,7 +980,9 @@ const riverRecordData = computed(() => {
       contact: water.chief,
       status: profile?.status ?? '湖泊水域及岸线纳入日常巡查管理。',
       goal: profile?.goal ?? '水域空间完整、岸线稳定、湖片管理责任清晰。',
-      note: `已纳入兵团河湖长制“${isLake ? '一湖一档' : '一河一档'}”管理。`,
+      note:
+        selectedSection?.note ??
+        `已纳入兵团河湖长制“${isLake ? '一湖一档' : '一河一档'}”管理。`,
     },
     chiefs: chiefHierarchy,
     patrols,
@@ -1731,27 +1731,35 @@ onMounted(() => {
             </div>
             <div>
               <dt>水库类型</dt>
-              <dd>{{ activeReservoirDetail.type }}</dd>
+              <dd>{{ activeReservoirDetail.reservoirType }}</dd>
             </div>
             <div>
-              <dt>工程规模</dt>
-              <dd>{{ activeReservoirDetail.type }}</dd>
+              <dt>所在流域</dt>
+              <dd>{{ activeReservoirDetail.basin }}</dd>
             </div>
             <div>
-              <dt>总库容</dt>
-              <dd>{{ activeReservoirDetail.capacity }}</dd>
+              <dt>所在水系</dt>
+              <dd>{{ activeReservoirDetail.waterSystem }}</dd>
             </div>
             <div>
-              <dt>地形地貌</dt>
-              <dd>{{ activeReservoirDetail.topography }}</dd>
+              <dt>所在河流</dt>
+              <dd>{{ activeReservoirDetail.relatedRiver }}</dd>
             </div>
             <div>
-              <dt>防洪任务</dt>
-              <dd>{{ activeReservoirDetail.floodControlTask ? '是' : '否' }}</dd>
+              <dt>水库登记</dt>
+              <dd>{{ activeReservoirDetail.registrationNo }}</dd>
             </div>
             <div>
-              <dt>管理级别</dt>
-              <dd>{{ activeReservoirDetail.managementLevel }}</dd>
+              <dt>水库规模</dt>
+              <dd>{{ activeReservoirDetail.scale }}</dd>
+            </div>
+            <div>
+              <dt>水库等别</dt>
+              <dd>{{ activeReservoirDetail.reservoirGrade }}等</dd>
+            </div>
+            <div class="wide">
+              <dt>水库功能</dt>
+              <dd>{{ activeReservoirDetail.reservoirFunction }}</dd>
             </div>
           </dl>
 
@@ -1779,17 +1787,6 @@ onMounted(() => {
               </div>
             </div>
           </section>
-
-          <dl class="river-detail-facts reservoir-detail-links">
-            <div class="wide">
-              <dt>水源</dt>
-              <dd>{{ activeReservoirDetail.waterSupplySource }}</dd>
-            </div>
-            <div class="wide">
-              <dt>上下游关系</dt>
-              <dd>{{ activeReservoirDetail.linkedReservoir }}</dd>
-            </div>
-          </dl>
 
           <footer class="river-detail-source">数据来源：兵团河湖长制基础信息库</footer>
         </div>
@@ -2518,30 +2515,13 @@ onMounted(() => {
                 <dd>{{ riverRecordData.basic.waterName }}</dd>
               </div>
               <div>
-                <dt>{{ riverRecordData.basic.waterType }}等级</dt>
-                <dd>{{ riverRecordData.basic.waterLevel }}</dd>
+                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片面积（km²）' : '河段长度（km）' }}</dt>
+                <dd>{{ stripDimensionUnit(riverRecordData.basic.sectionDimension) }}</dd>
               </div>
               <div>
-                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片面积' : '河道长度' }}</dt>
-                <dd>
-                  {{
-                    riverRecordData.basic.waterType === '湖泊'
-                      ? riverRecordData.basic.sectionDimension
-                      : riverRecordData.basic.length
-                  }}
-                </dd>
+                <dt>所在行政区划</dt>
+                <dd>{{ riverRecordData.basic.division }}</dd>
               </div>
-              <div>
-                <dt>{{ riverRecordData.basic.waterType === '湖泊' ? '湖片数量' : '流域面积' }}</dt>
-                <dd>{{ riverRecordData.basic.basinArea }}</dd>
-              </div>
-              <div v-if="riverRecordData.basic.waterType === '河流'">
-                <dt>河道起点</dt><dd>{{ riverRecordData.basic.startPoint }}</dd>
-              </div>
-              <div v-if="riverRecordData.basic.waterType === '河流'">
-                <dt>河道终点</dt><dd>{{ riverRecordData.basic.endPoint }}</dd>
-              </div>
-              <div><dt>联系人</dt><dd>{{ riverRecordData.basic.contact }}</dd></div>
               <div class="wide"><dt>备注</dt><dd>{{ riverRecordData.basic.note }}</dd></div>
             </dl>
           </section>
@@ -4158,10 +4138,6 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.reservoir-detail-links {
-  margin-top: 10px;
-}
-
 .river-archive-overlay {
   position: absolute;
   inset: 12px;
@@ -4589,7 +4565,7 @@ onMounted(() => {
 
 .river-record-basic-grid > div {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 152px minmax(0, 1fr);
   min-height: 34px;
   border: 0;
   border-bottom: 1px dashed #d5e1e5;
@@ -4621,6 +4597,7 @@ onMounted(() => {
   justify-content: flex-end;
   color: #74858b;
   background: transparent;
+  white-space: nowrap;
 }
 
 .river-record-basic-grid dd {

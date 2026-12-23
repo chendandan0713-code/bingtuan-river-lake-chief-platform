@@ -12,6 +12,8 @@ export interface RiverSection {
   chief: string
   division?: string
   managementLevel: ManagementLevel
+  note?: string
+  image?: string
 }
 
 export interface LakeSection {
@@ -20,7 +22,10 @@ export interface LakeSection {
   sectionCode: string
   area: string
   chief: string
+  division?: string
   managementLevel: ManagementLevel
+  note?: string
+  image?: string
 }
 
 export interface RiverProfile {
@@ -94,9 +99,16 @@ export interface ReservoirStatEntry {
   id: string
   name: string
   type: '大型水库' | '中型水库' | '小型水库'
+  reservoirType: '山区水库' | '平原水库' | '地下水库'
   registrationNo: string
   capacity: string
   division: string
+  basin: string
+  waterSystem: string
+  relatedRiver: string
+  scale: string
+  reservoirGrade: 'Ⅰ' | 'Ⅱ' | 'Ⅲ' | 'Ⅳ' | 'Ⅴ'
+  reservoirFunction: string
   floodControlTask: boolean
   waterSupplySource: string
   linkedReservoir: string
@@ -291,6 +303,7 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'BSTH_27T_01L_湖面全景.jpg',
     managementLevel: '兵团级',
     chief: '陈志远',
+    image: kongqueImage,
     lakeProfile: {
       nameSource: '1. 国家地名信息库',
       aliases: '巴格拉什湖',
@@ -310,8 +323,8 @@ export const lakeEntries: WaterEntry[] = [
       outflowRivers: '孔雀河',
     },
     lakeSections: [
-      { id: 'bsth-01', name: '博斯腾湖大湖片区', sectionCode: 'BT-LS-659101-00', area: '968 km²', chief: '陈志远', managementLevel: '兵团级' },
-      { id: 'bsth-02', name: '博斯腾湖小湖片区', sectionCode: 'BT-LS-659101-02', area: '20 km²', chief: '王海涛', managementLevel: '师级' },
+      { id: 'bsth-01', name: '博斯腾湖大湖片区', sectionCode: 'BT-LS-659101-00', area: '968 km²', chief: '陈志远', division: '第二师 / 27团 / 1连', managementLevel: '兵团级' },
+      { id: 'bsth-02', name: '博斯腾湖小湖片区', sectionCode: 'BT-LS-659101-02', area: '20 km²', chief: '王海涛', division: '第二师 / 27团 / 3连', managementLevel: '师级' },
     ],
   },
   {
@@ -326,6 +339,7 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'WLGH_188T_01L_湖滨带.jpg',
     managementLevel: '师级',
     chief: '李建军',
+    image: kongqueImage,
     lakeProfile: {
       nameSource: '1. 国家地名信息库',
       aliases: '布伦托海',
@@ -345,8 +359,8 @@ export const lakeEntries: WaterEntry[] = [
       outflowRivers: '乌伦古河',
     },
     lakeSections: [
-      { id: 'wlgh-01', name: '乌伦古湖大海子', sectionCode: 'BT-LS-659102-00', area: '711 km²', chief: '李建军', managementLevel: '师级' },
-      { id: 'wlgh-02', name: '乌伦古湖中海子', sectionCode: 'BT-LS-659102-02', area: '116 km²', chief: '周立强', managementLevel: '团级' },
+      { id: 'wlgh-01', name: '乌伦古湖大海子', sectionCode: 'BT-LS-659102-00', area: '711 km²', chief: '李建军', division: '第十师 / 188团 / 1连', managementLevel: '师级' },
+      { id: 'wlgh-02', name: '乌伦古湖中海子', sectionCode: 'BT-LS-659102-02', area: '116 km²', chief: '周立强', division: '第十师 / 188团 / 4连', managementLevel: '团级' },
     ],
   },
   {
@@ -361,6 +375,7 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'TTMH_36T_02L_生态补水.jpg',
     managementLevel: '师级',
     chief: '王海涛',
+    image: kongqueImage,
     lakeProfile: {
       nameSource: '3. 第一次全国水利普查',
       aliases: '台特马湖',
@@ -380,8 +395,8 @@ export const lakeEntries: WaterEntry[] = [
       outflowRivers: '无',
     },
     lakeSections: [
-      { id: 'ttmh-01', name: '台特玛湖主湖区', sectionCode: 'BT-LS-659103-00', area: '286 km²', chief: '王海涛', managementLevel: '师级' },
-      { id: 'ttmh-02', name: '台特玛湖入湖湿地', sectionCode: 'BT-LS-659103-02', area: '34 km²', chief: '赵刚', managementLevel: '团级' },
+      { id: 'ttmh-01', name: '台特玛湖主湖区', sectionCode: 'BT-LS-659103-00', area: '286 km²', chief: '王海涛', division: '第二师 / 36团 / 2连', managementLevel: '师级' },
+      { id: 'ttmh-02', name: '台特玛湖入湖湿地', sectionCode: 'BT-LS-659103-02', area: '34 km²', chief: '赵刚', division: '第二师 / 36团 / 4连', managementLevel: '团级' },
     ],
   },
   {
@@ -396,6 +411,7 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'ABH_90T_01L_湿地监测.jpg',
     managementLevel: '兵团级',
     chief: '张晓明',
+    image: kongqueImage,
     lakeProfile: {
       nameSource: '1. 国家地名信息库',
       aliases: '艾比淖尔',
@@ -415,8 +431,8 @@ export const lakeEntries: WaterEntry[] = [
       outflowRivers: '无',
     },
     lakeSections: [
-      { id: 'abh-01', name: '艾比湖主湖面', sectionCode: 'BT-LS-659104-00', area: '610 km²', chief: '张晓明', managementLevel: '兵团级' },
-      { id: 'abh-02', name: '艾比湖东岸湖湾', sectionCode: 'BT-LS-659104-02', area: '40 km²', chief: '李建军', managementLevel: '师级' },
+      { id: 'abh-01', name: '艾比湖主湖面', sectionCode: 'BT-LS-659104-00', area: '610 km²', chief: '张晓明', division: '第五师 / 90团 / 1连', managementLevel: '兵团级' },
+      { id: 'abh-02', name: '艾比湖东岸湖湾', sectionCode: 'BT-LS-659104-02', area: '40 km²', chief: '李建军', division: '第五师 / 90团 / 3连', managementLevel: '师级' },
     ],
   },
   {
@@ -431,6 +447,7 @@ export const lakeEntries: WaterEntry[] = [
     imageName: 'QGDH_101T_01L_水源地.jpg',
     managementLevel: '师级',
     chief: '周立强',
+    image: kongqueImage,
     lakeProfile: {
       nameSource: '1. 国家地名信息库',
       aliases: '猛进水库',
@@ -450,8 +467,8 @@ export const lakeEntries: WaterEntry[] = [
       outflowRivers: '猛进干渠',
     },
     lakeSections: [
-      { id: 'qgdh-01', name: '青格达湖主湖面', sectionCode: 'BT-LS-659105-00', area: '29 km²', chief: '周立强', managementLevel: '师级' },
-      { id: 'qgdh-02', name: '青格达湖水源涵养区', sectionCode: 'BT-LS-659105-02', area: '7 km²', chief: '赵刚', managementLevel: '团级' },
+      { id: 'qgdh-01', name: '青格达湖主湖面', sectionCode: 'BT-LS-659105-00', area: '29 km²', chief: '周立强', division: '第六师 / 101团 / 1连', managementLevel: '师级' },
+      { id: 'qgdh-02', name: '青格达湖水源涵养区', sectionCode: 'BT-LS-659105-02', area: '7 km²', chief: '赵刚', division: '第六师 / 101团 / 2连', managementLevel: '团级' },
     ],
   },
 ]
@@ -474,6 +491,24 @@ export const reservoirDivisions = [
 ]
 
 const reservoirSupplySources = ['玛纳斯河', '开都河', '塔里木河', '孔雀河', '艾比湖', '地下水']
+const reservoirSourceMeta: Record<
+  string,
+  Pick<ReservoirStatEntry, 'basin' | 'waterSystem' | 'relatedRiver'>
+> = {
+  玛纳斯河: { basin: '玛纳斯河流域', waterSystem: '玛纳斯河水系', relatedRiver: '玛纳斯河' },
+  开都河: { basin: '开都河流域', waterSystem: '开都河水系', relatedRiver: '开都河' },
+  塔里木河: { basin: '塔里木河流域', waterSystem: '塔里木河水系', relatedRiver: '塔里木河干流' },
+  孔雀河: { basin: '塔里木河流域', waterSystem: '塔里木河水系', relatedRiver: '孔雀河' },
+  艾比湖: { basin: '艾比湖流域', waterSystem: '艾比湖水系', relatedRiver: '博尔塔拉河' },
+  地下水: { basin: '准噶尔盆地南缘流域', waterSystem: '准噶尔盆地地下水系统', relatedRiver: '无' },
+}
+const reservoirFunctions = [
+  '灌溉、防洪、生态补水',
+  '灌溉、供水、防洪',
+  '供水、灌溉、生态补水',
+  '防洪、灌溉',
+  '供水、生态补水',
+]
 
 export const reservoirEntries: ReservoirStatEntry[] = Array.from({ length: 160 }, (_, index) => {
   const managementLevel: ReservoirStatEntry['managementLevel'] =
@@ -506,16 +541,45 @@ export const reservoirEntries: ReservoirStatEntry[] = Array.from({ length: 160 }
   const inflow = 7.5 + (index % 19) * 1.15
   const outflow = Math.max(2.4, inflow - (index % 5) * 0.9)
   const topography: ReservoirStatEntry['topography'] = index % 3 === 0 ? '山区' : '平原'
+  const waterSupplySource = reservoirSupplySources[index % reservoirSupplySources.length]
+  const sourceMeta = reservoirSourceMeta[waterSupplySource] ?? reservoirSourceMeta['玛纳斯河']
+  const reservoirType: ReservoirStatEntry['reservoirType'] =
+    index % 19 === 18 ? '地下水库' : `${topography}水库`
+  const scale =
+    type === '大型水库'
+      ? index % 2 === 0
+        ? '大（2）型'
+        : '大（1）型'
+      : type === '中型水库'
+        ? '中型'
+        : index % 2 === 0
+          ? '小（1）型'
+          : '小（2）型'
+  const reservoirGrade: ReservoirStatEntry['reservoirGrade'] =
+    scale === '大（1）型'
+      ? 'Ⅰ'
+      : scale === '大（2）型'
+        ? 'Ⅱ'
+        : scale === '中型'
+          ? 'Ⅲ'
+          : scale === '小（1）型'
+            ? 'Ⅳ'
+            : 'Ⅴ'
 
   return {
     id: `reservoir-stat-${String(index + 1).padStart(3, '0')}`,
     name: `${divisionName}${type.replace('水库', '')}水库${index + 1}`,
     type,
+    reservoirType,
     registrationNo: `BT-SK-2026-${String(index + 1).padStart(4, '0')}`,
     capacity: `${capacityWan.toLocaleString('zh-CN')} 万m³`,
     division,
+    ...sourceMeta,
+    scale,
+    reservoirGrade,
+    reservoirFunction: reservoirFunctions[index % reservoirFunctions.length],
     floodControlTask: index % 4 !== 0,
-    waterSupplySource: reservoirSupplySources[index % reservoirSupplySources.length],
+    waterSupplySource,
     linkedReservoir:
       index === 0
         ? `上游：无 / 下游：${division}灌区调节水库`

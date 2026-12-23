@@ -34,6 +34,8 @@ interface DirectoryItem {
   chief: string
   description: string
   parentRiver?: string
+  note?: string
+  image?: string
 }
 
 interface MobileArchiveField {
@@ -41,6 +43,8 @@ interface MobileArchiveField {
   value: string
   wide?: boolean
   muted?: boolean
+  type?: 'text' | 'image'
+  image?: string
 }
 
 interface MobileArchivePerson {
@@ -90,6 +94,7 @@ const directoryItems = computed<DirectoryItem[]>(() => {
           chief: item.chief,
           description: `${item.name}${item.sectionName || ''}责任河段。`,
           parentRiver: item.name,
+          image: item.image,
         }]
       }
 
@@ -99,12 +104,14 @@ const directoryItems = computed<DirectoryItem[]>(() => {
         name: section.name,
         code: section.sectionCode,
         level: section.managementLevel,
-        division: item.division,
+        division: section.division || item.division,
         metricLabel: '河段长度',
         metricValue: section.length,
         chief: section.chief,
         description: `所属河流为${item.name}，${item.profile?.status || `${item.name}纳入兵团河湖长制管理。`}`,
         parentRiver: item.name,
+        note: section.note,
+        image: section.image || item.image,
       }))
     })
   }
@@ -177,20 +184,21 @@ const selectedRiverSource = computed(() => {
 const selectedArchiveFields = computed<MobileArchiveField[]>(() => {
   const item = selectedItem.value
   if (!item || item.type !== '河流') return []
-  const divisionRoot = item.division.split(' / ')[0] || item.division
-  const profile = selectedRiverSource.value?.profile
   return [
     { label: '河段名称', value: item.name },
     { label: '所属河流', value: item.parentRiver || selectedRiverSource.value?.name || '—' },
-    { label: '河流等级', value: `${item.level}重点河流` },
-    { label: '河道长度', value: profile?.totalLength || item.metricValue },
-    { label: '流域面积', value: profile?.basinArea || '—' },
-    { label: '河道起点', value: `${divisionRoot}上游河源控制段` },
-    { label: '河道终点', value: `${divisionRoot}下游生态控制断面` },
-    { label: '联系人', value: item.chief },
+    { label: '最高管理级别', value: item.level },
+    { label: '行政区划', value: item.division || '—' },
+    { label: '河段长度', value: item.metricValue || '—' },
+    {
+      label: '图片',
+      value: '',
+      type: 'image',
+      image: item.image || selectedRiverSource.value?.image,
+    },
     {
       label: '备注',
-      value: '已纳入兵团河湖长制“一河一档”管理。',
+      value: item.note || '已纳入兵团河湖长制“一河一档”管理。',
       wide: true,
       muted: true,
     },
@@ -384,7 +392,7 @@ onBeforeUnmount(() => {
             </button>
           </header>
 
-          <div class="mobile-detail-level">
+          <div v-if="selectedItem.type !== '河流'" class="mobile-detail-level">
             <span class="mobile-level-badge" :class="levelClass(selectedItem.level)">
               {{ selectedItem.level }}
             </span>
@@ -421,10 +429,22 @@ onBeforeUnmount(() => {
                   v-for="field in selectedArchiveFields"
                   :key="field.label"
                   class="mobile-archive-field"
-                  :class="{ 'is-wide': field.wide, 'is-muted': field.muted }"
+                  :class="{
+                    'is-wide': field.wide,
+                    'is-muted': field.muted,
+                    'is-image': field.type === 'image',
+                  }"
                 >
                   <dt>{{ field.label }}</dt>
-                  <dd>{{ field.value }}</dd>
+                  <dd v-if="field.type === 'image'">
+                    <img
+                      v-if="field.image"
+                      :src="field.image"
+                      :alt="`${selectedItem.name}河段图片`"
+                    />
+                    <span v-else>暂无图片</span>
+                  </dd>
+                  <dd v-else>{{ field.value }}</dd>
                 </div>
               </dl>
             </section>

@@ -308,9 +308,15 @@ interface LakeRiverEntry {
 interface ReservoirFormState {
   name: string
   registrationNo: string
+  formerName: string
   region: string
   relatedRiver: string
-  address: string
+  basin: string
+  waterSystem: string
+  reservoirFunction: string
+  reservoirGrade: string
+  longitude: string
+  latitude: string
   builtAt: string
   scale: string
   classification: string
@@ -583,7 +589,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       { id: 'd-001', dictName: '行政区划层级', dictCode: 'division_level', itemCount: 4, description: '兵团、师、团、连四级行政区划', status: '正常', updateTime: '2026-12-08 09:30' },
       { id: 'd-002', dictName: '河湖库类型', dictCode: 'water_type', itemCount: 3, description: '河流、湖泊、水库业务分类', status: '正常', updateTime: '2026-12-07 14:20' },
       { id: 'd-003', dictName: '管理级别', dictCode: 'management_level', itemCount: 4, description: '兵团级、师级、团级、连级', status: '正常', updateTime: '2026-12-05 11:46' },
-      { id: 'd-004', dictName: '水库类型', dictCode: 'reservoir_type', itemCount: 2, description: '山区水库、平原水库', status: '正常', updateTime: '2026-12-04 16:12' },
+      { id: 'd-004', dictName: '水库类型', dictCode: 'reservoir_type', itemCount: 3, description: '山区水库、平原水库、地下水库', status: '正常', updateTime: '2026-12-04 16:12' },
       { id: 'd-005', dictName: '任务状态', dictCode: 'task_status', itemCount: 5, description: '巡河巡湖任务流转状态', status: '正常', updateTime: '2026-12-02 10:05' },
       { id: 'd-006', dictName: '历史问题类型', dictCode: 'legacy_issue_type', itemCount: 8, description: '旧版业务问题分类，保留查询', status: '停用', updateTime: '2026-10-18 08:32' },
     ],
@@ -866,7 +872,7 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
     title: '水库管理',
     singular: '水库',
     eyebrow: '基础信息 / 水库管理',
-    description: '维护水库注册登记、工程规模、库容与监测基础信息。',
+    description: '维护水库注册登记、类型规模、流域水系和基础档案信息。',
     icon: DataBaseIcon,
     nameKey: 'name',
     codeKey: 'registrationNo',
@@ -876,8 +882,8 @@ const moduleConfigs: Record<AdminModule, AdminModuleConfig> = {
       {
         key: 'topography',
         label: '水库类型',
-        placeholder: '山区/平原',
-        options: ['山区', '平原'],
+        placeholder: '全部类型',
+        options: ['山区', '平原', '地下'],
       },
       {
         key: 'reviewStatus',
@@ -1423,9 +1429,15 @@ const lakeRiverStore = reactive<Record<string, LakeRiverEntry[]>>({})
 const createDefaultReservoirForm = (): ReservoirFormState => ({
   name: '',
   registrationNo: '',
+  formerName: '',
   region: '第二师 / 31团 / 2连',
   relatedRiver: '',
-  address: '',
+  basin: '',
+  waterSystem: '',
+  reservoirFunction: '',
+  reservoirGrade: 'Ⅲ',
+  longitude: '',
+  latitude: '',
   builtAt: '',
   scale: '中型',
   classification: '师级',
@@ -1476,9 +1488,13 @@ const applyReservoirDivisionSelection = (value: AdministrativeDivision) => {
 
 const normalizeReservoirScale = (value: string) => {
   const legacyMap: Record<string, string> = {
-    '大型水库': '大（一）型',
+    '大型水库': '大（1）型',
     '中型水库': '中型',
-    '小型水库': '小（一）型',
+    '小型水库': '小（1）型',
+    '大（一）型': '大（1）型',
+    '大（二）型': '大（2）型',
+    '小（一）型': '小（1）型',
+    '小（二）型': '小（2）型',
   }
   return legacyMap[value] ?? (value || '中型')
 }
@@ -2051,14 +2067,18 @@ const reviewDataLabels: Record<string, string> = {
   name: '名称',
   code: '编码',
   registrationNo: '注册登记号',
+  formerName: '曾用名',
   sectionName: '河段名称',
   sectionCode: '河段编码',
   area: '面积',
   capacity: '库容',
   division: '行政区划',
-  relatedRiver: '关联河流',
+  relatedRiver: '所在河流',
+  basin: '所在流域',
   level: '管理级别',
   waterSystem: '所在水系',
+  reservoirFunction: '水库功能',
+  reservoirGrade: '水库等级',
   primaryBasin: '所属流域',
   plainRiverNetwork: '平原河网区河流',
   nameSource: '河流名称来源',
@@ -2074,7 +2094,7 @@ const reviewDataLabels: Record<string, string> = {
   length: '长度',
   basinArea: '流域面积',
   chief: '河湖长',
-  scale: '工程规模',
+  scale: '水库规模',
   topography: '水库类型',
   floodControl: '防洪任务',
   grade: '级别',
@@ -2101,7 +2121,8 @@ const reviewDataLabels: Record<string, string> = {
   fillingUnit: '填报单位',
   operationStatus: '运行状态',
   managementUnit: '管理单位',
-  address: '工程地址',
+  longitude: '经度',
+  latitude: '纬度',
   builtAt: '建成年份',
   supplyRange: '供水范围',
   designFloodLevel: '设计洪水位（m）',
@@ -2742,7 +2763,13 @@ const resetLakeForm = (row?: AdminTableRow) => {
 const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   'rs-001': {
     relatedRiver: '塔里木河干流',
-    address: '第二师31团',
+    formerName: '恰拉调节水库',
+    basin: '塔里木河流域',
+    waterSystem: '塔里木河水系',
+    reservoirFunction: '灌溉、防洪、生态补水',
+    reservoirGrade: 'Ⅱ',
+    longitude: '86.6012',
+    latitude: '40.8426',
     builtAt: '1960-08',
     scale: '大型水库',
     crossBoundary: '否',
@@ -2762,7 +2789,13 @@ const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   },
   'rs-002': {
     relatedRiver: '塔里木河干流',
-    address: '第二师34团',
+    formerName: '大西海子平原水库',
+    basin: '塔里木河流域',
+    waterSystem: '塔里木河水系',
+    reservoirFunction: '灌溉、防洪、生态输水',
+    reservoirGrade: 'Ⅱ',
+    longitude: '87.2735',
+    latitude: '40.6258',
     builtAt: '1972-05',
     scale: '大型水库',
     crossBoundary: '是',
@@ -2782,7 +2815,13 @@ const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   },
   'rs-003': {
     relatedRiver: '玛纳斯河',
-    address: '第六师五家渠市',
+    formerName: '猛进平原水库',
+    basin: '玛纳斯河流域',
+    waterSystem: '玛纳斯河水系',
+    reservoirFunction: '灌溉、供水、防洪',
+    reservoirGrade: 'Ⅲ',
+    longitude: '87.5418',
+    latitude: '44.1669',
     builtAt: '1953-06',
     scale: '中型水库',
     crossBoundary: '否',
@@ -2802,7 +2841,13 @@ const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   },
   'rs-004': {
     relatedRiver: '玛纳斯河',
-    address: '博乐市',
+    formerName: '八一农垦水库',
+    basin: '博尔塔拉河流域',
+    waterSystem: '博尔塔拉河水系',
+    reservoirFunction: '灌溉、供水',
+    reservoirGrade: 'Ⅲ',
+    longitude: '86.0714',
+    latitude: '44.3126',
     builtAt: '1963-10',
     scale: '小（一）型',
     crossBoundary: '否',
@@ -2822,7 +2867,13 @@ const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   },
   'rs-005': {
     relatedRiver: '乌伦古河',
-    address: '第十师188团',
+    formerName: '北塔山调节水库',
+    basin: '乌伦古河流域',
+    waterSystem: '乌伦古河水系',
+    reservoirFunction: '供水、防洪',
+    reservoirGrade: 'Ⅳ',
+    longitude: '90.0326',
+    latitude: '46.7841',
     builtAt: '1988-09',
     scale: '小型水库',
     crossBoundary: '否',
@@ -2842,7 +2893,13 @@ const reservoirSeedDetails: Record<string, Partial<ReservoirFormState>> = {
   },
   'rs-006': {
     relatedRiver: '塔里木河干流',
-    address: '第一师12团',
+    formerName: '托喀依平原水库',
+    basin: '塔里木河流域',
+    waterSystem: '塔里木河水系',
+    reservoirFunction: '灌溉、防洪',
+    reservoirGrade: 'Ⅴ',
+    longitude: '81.2854',
+    latitude: '40.5487',
     builtAt: '1999-04',
     scale: '小型水库',
     crossBoundary: '否',
@@ -2892,9 +2949,18 @@ const resetReservoirForm = (row?: AdminTableRow) => {
   Object.assign(reservoirForm, reservoirSeedDetails[row.id] ?? {})
   reservoirForm.name = String(row.name ?? '')
   reservoirForm.registrationNo = String(row.registrationNo ?? '')
+  reservoirForm.formerName = String(row.formerName ?? reservoirForm.formerName ?? '')
   reservoirForm.region = String(row.division ?? '')
   syncReservoirDivisionFromRegion(reservoirForm.region)
   reservoirForm.relatedRiver = String(row.relatedRiver ?? reservoirForm.relatedRiver ?? '')
+  reservoirForm.basin = String(row.basin ?? reservoirForm.basin ?? '')
+  reservoirForm.waterSystem = String(row.waterSystem ?? reservoirForm.waterSystem ?? '')
+  reservoirForm.reservoirFunction = String(
+    row.reservoirFunction ?? reservoirForm.reservoirFunction ?? '',
+  )
+  reservoirForm.reservoirGrade = String(row.reservoirGrade ?? reservoirForm.reservoirGrade ?? 'Ⅲ')
+  reservoirForm.longitude = String(row.longitude ?? reservoirForm.longitude ?? '')
+  reservoirForm.latitude = String(row.latitude ?? reservoirForm.latitude ?? '')
   reservoirForm.scale = normalizeReservoirScale(String(row.scale ?? reservoirForm.scale))
   reservoirForm.classification = String(row.level ?? '师级')
   reservoirForm.reservoirType = `${String(row.topography ?? '山区')}水库`
@@ -3246,6 +3312,10 @@ const validateRiverBasics = () => {
     showToast('请填写河段名称和河段编码')
     return false
   }
+  if (isRiverSectionEditor.value && !riverForm.length.trim()) {
+    showToast('请填写河段长度')
+    return false
+  }
   return true
 }
 
@@ -3532,6 +3602,10 @@ const validateLakeBasics = () => {
     (!lakeForm.sectionName.trim() || !lakeForm.sectionCode.trim())
   ) {
     showToast('请填写湖片名称和湖片编号')
+    return false
+  }
+  if (isLakeSectionEditor.value && !lakeForm.waterArea.trim()) {
+    showToast('请填写湖片面积')
     return false
   }
   if (isLakeLedgerEditor.value) {
@@ -3898,11 +3972,31 @@ const validateReservoirBasics = () => {
     !reservoirForm.name.trim() ||
     !reservoirForm.registrationNo.trim() ||
     !reservoirForm.region.trim() ||
-    !reservoirForm.reservoirType.trim() ||
-    !reservoirForm.floodControl.trim()
+    !reservoirForm.reservoirType.trim()
   ) {
-    showToast('请完整填写水库名称、注册登记号、行政区划、水库类型和防洪任务')
+    showToast('请完整填写水库名称、注册登记号、行政区划和水库类型')
     return false
+  }
+  const hasLongitude = reservoirForm.longitude.trim() !== ''
+  const hasLatitude = reservoirForm.latitude.trim() !== ''
+  if (hasLongitude !== hasLatitude) {
+    showToast('请同时填写经度和纬度')
+    return false
+  }
+  if (hasLongitude) {
+    const longitude = Number(reservoirForm.longitude)
+    const latitude = Number(reservoirForm.latitude)
+    if (
+      !Number.isFinite(longitude) ||
+      !Number.isFinite(latitude) ||
+      longitude < 73.5 ||
+      longitude > 96 ||
+      latitude < 34.7 ||
+      latitude > 48.4
+    ) {
+      showToast('请输入有效的经度和纬度')
+      return false
+    }
   }
   return true
 }
@@ -3986,6 +4080,12 @@ const saveReservoirForm = () => {
     latitude: Number(point.latitude),
   }))
   const capacitySummary = formatReservoirCapacity(reservoirForm.totalCapacity)
+  const longitude = reservoirForm.longitude.trim()
+    ? formatCoordinate(reservoirForm.longitude)
+    : ''
+  const latitude = reservoirForm.latitude.trim()
+    ? formatCoordinate(reservoirForm.latitude)
+    : ''
 
   if (modalMode.value === 'create') {
     const rowId = `reservoirs-${Date.now()}`
@@ -3993,32 +4093,20 @@ const saveReservoirForm = () => {
       id: rowId,
       name: reservoirForm.name.trim(),
       registrationNo: reservoirForm.registrationNo.trim(),
+      formerName: reservoirForm.formerName.trim(),
       topography: reservoirForm.reservoirType.replace(/水库$/u, ''),
       scale: reservoirForm.scale,
       capacity: capacitySummary,
       division: reservoirForm.region,
       relatedRiver: reservoirForm.relatedRiver,
+      basin: reservoirForm.basin.trim(),
+      waterSystem: reservoirForm.waterSystem.trim(),
+      reservoirFunction: reservoirForm.reservoirFunction.trim(),
+      reservoirGrade: reservoirForm.reservoirGrade,
       floodControl: reservoirForm.floodControl,
       level: reservoirForm.classification,
-      address: reservoirForm.address,
-      builtAt: reservoirForm.builtAt,
-      crossBoundary: reservoirForm.crossBoundary,
-      designFloodLevel: reservoirForm.designFloodLevel,
-      checkFloodLevel: reservoirForm.checkFloodLevel,
-      totalCapacity: reservoirForm.totalCapacity,
-      floodCapacity: reservoirForm.floodCapacity,
-      normalLevel: reservoirForm.normalLevel,
-      benefitCapacity: reservoirForm.benefitCapacity,
-      deadLevel: reservoirForm.deadLevel,
-      deadCapacity: reservoirForm.deadCapacity,
-      regulationMode: reservoirForm.regulationMode,
-      minimumDischarge: reservoirForm.minimumDischarge,
-      catchmentArea: reservoirForm.catchmentArea,
-      managementUnit: reservoirForm.managementUnit,
-      supplyRange: reservoirForm.supplyRange,
-      operationStatus: reservoirForm.operationStatus,
-      treatmentTarget: reservoirForm.treatmentTarget,
-      currentStatus: reservoirForm.currentStatus,
+      longitude,
+      latitude,
       note: reservoirForm.note,
     }
     rows[moduleKey.value].unshift(nextRow)
@@ -4048,32 +4136,17 @@ const saveReservoirForm = () => {
       }
       target.name = reservoirForm.name.trim()
       target.registrationNo = reservoirForm.registrationNo.trim()
+      target.formerName = reservoirForm.formerName.trim()
       target.topography = reservoirForm.reservoirType.replace(/水库$/u, '')
       target.scale = reservoirForm.scale
-      target.capacity = capacitySummary
       target.division = reservoirForm.region
       target.relatedRiver = reservoirForm.relatedRiver
-      target.floodControl = reservoirForm.floodControl
-      target.level = reservoirForm.classification
-      target.address = reservoirForm.address
-      target.builtAt = reservoirForm.builtAt
-      target.crossBoundary = reservoirForm.crossBoundary
-      target.designFloodLevel = reservoirForm.designFloodLevel
-      target.checkFloodLevel = reservoirForm.checkFloodLevel
-      target.totalCapacity = reservoirForm.totalCapacity
-      target.floodCapacity = reservoirForm.floodCapacity
-      target.normalLevel = reservoirForm.normalLevel
-      target.benefitCapacity = reservoirForm.benefitCapacity
-      target.deadLevel = reservoirForm.deadLevel
-      target.deadCapacity = reservoirForm.deadCapacity
-      target.regulationMode = reservoirForm.regulationMode
-      target.minimumDischarge = reservoirForm.minimumDischarge
-      target.catchmentArea = reservoirForm.catchmentArea
-      target.managementUnit = reservoirForm.managementUnit
-      target.supplyRange = reservoirForm.supplyRange
-      target.operationStatus = reservoirForm.operationStatus
-      target.treatmentTarget = reservoirForm.treatmentTarget
-      target.currentStatus = reservoirForm.currentStatus
+      target.basin = reservoirForm.basin.trim()
+      target.waterSystem = reservoirForm.waterSystem.trim()
+      target.reservoirFunction = reservoirForm.reservoirFunction.trim()
+      target.reservoirGrade = reservoirForm.reservoirGrade
+      target.longitude = longitude
+      target.latitude = latitude
       target.note = reservoirForm.note
       const proposedData = snapshotRow(target)
       Object.assign(target, previousData)
@@ -5211,7 +5284,7 @@ watch(
             <span>1</span>
             <div>
               <strong>基本信息</strong>
-              <small>{{ isRiverEditor ? (isRiverSectionEditor ? '河段档案与责任信息' : '河流基础档案与调查信息') : isLakeEditor ? (isLakeSectionEditor ? '湖片档案与范围信息' : '湖泊基础档案与调查信息') : '水库注册、工程与调度信息' }}</small>
+              <small>{{ isRiverEditor ? (isRiverSectionEditor ? '河段档案与责任信息' : '河流基础档案与调查信息') : isLakeEditor ? (isLakeSectionEditor ? '湖片档案与范围信息' : '湖泊基础档案与调查信息') : '水库注册与档案信息' }}</small>
             </div>
           </button>
           <i></i>
@@ -5432,18 +5505,6 @@ watch(
                   />
                 </label>
 
-                <label class="river-field">
-                  <span>{{ isRiverSectionEditor ? '河段管理级别' : '河流管理级别' }} <b>*</b></span>
-                  <select
-                    v-model="riverForm.classification"
-                    :disabled="isReadonly"
-                  >
-                    <option>兵团级</option>
-                    <option>师级</option>
-                    <option>团级</option>
-                    <option>连级</option>
-                  </select>
-                </label>
                 <label v-if="isRiverSectionEditor" class="river-field">
                   <span>最高管理级别</span>
                   <select v-model="riverForm.highestLevel" disabled>
@@ -5453,7 +5514,7 @@ watch(
                     <option>连级</option>
                   </select>
                 </label>
-                <div class="river-field river-field-wide-2">
+                <div class="river-field">
                   <span>行政区划 <b>*</b></span>
                   <AdministrativeDivisionTreeSelect
                     :model-value="riverDivision"
@@ -5463,151 +5524,8 @@ watch(
                   />
                 </div>
                 <label class="river-field">
-                  <span>所在水系</span>
-                  <input v-model="riverForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
-                </label>
-                <label class="river-field">
-                  <span>河段长度（km）</span>
+                  <span>河段长度（km） <b>*</b></span>
                   <input v-model="riverForm.length" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                </label>
-                <label class="river-field">
-                  <span>流域面积（km²）</span>
-                  <input v-model="riverForm.basinArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>起点</span>
-                  <input v-model="riverForm.start" :disabled="isReadonly" placeholder="请输入起点" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>终点</span>
-                  <input v-model="riverForm.end" :disabled="isReadonly" placeholder="请输入终点" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>{{ isRiverSectionEditor ? '河段跨界类型' : '跨界方式' }}</span>
-                  <select v-model="riverForm.crossType" :disabled="isReadonly">
-                    <option>上下游</option>
-                    <option>左右岸</option>
-                    <option>两者都有</option>
-                  </select>
-                </label>
-                <label class="river-field">
-                  <span>日常管理部门</span>
-                  <input v-model="riverForm.department" :disabled="isReadonly" placeholder="请输入管理部门" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>联系人</span>
-                  <input v-model="riverForm.contact" :disabled="isReadonly" placeholder="请输入联系人" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>联系电话</span>
-                  <input v-model="riverForm.phone" :disabled="isReadonly" placeholder="请输入联系电话" />
-                </label>
-
-                <label class="river-field">
-                  <span>河流等级</span>
-                  <select v-model="riverForm.grade" :disabled="isReadonly">
-                    <option>干流</option>
-                    <option>一级河流</option>
-                    <option>二级河流</option>
-                    <option>三级河流</option>
-                    <option>四级河流</option>
-                    <option>五级河流</option>
-                    <option>六级河流</option>
-                    <option>平原区、区间河流</option>
-                  </select>
-                </label>
-                <label class="river-field">
-                  <span>行政区划与河流（段）位置关系</span>
-                  <input
-                    v-model="riverForm.positionRelation"
-                    :disabled="isReadonly"
-                    placeholder="请输入位置关系"
-                  />
-                </label>
-                <label class="river-field">
-                  <span>水文站（个）</span>
-                  <input v-model="riverForm.gaugeCount" :disabled="isReadonly" inputmode="numeric" placeholder="0" />
-                </label>
-
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>多年平均径流量（m³）</span>
-                  <input v-model="riverForm.annualRunoff" :disabled="isReadonly" placeholder="请输入平均径流量" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>多年平均枯水期流量（m³/s）</span>
-                  <input v-model="riverForm.drySeasonRunoff" :disabled="isReadonly" placeholder="请输入枯水期流量" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>左岸支流数量（条）</span>
-                  <input v-model="riverForm.leftTributaries" :disabled="isReadonly" inputmode="numeric" placeholder="0" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field">
-                  <span>右岸支流数量（条）</span>
-                  <input v-model="riverForm.rightTributaries" :disabled="isReadonly" inputmode="numeric" placeholder="0" />
-                </label>
-                <label v-if="!isRiverSectionEditor" class="river-field">
-                  <span>河流终止类型</span>
-                  <select v-model="riverForm.terminationType" :disabled="isReadonly">
-                    <option>汇入上一级河流</option>
-                    <option>汇入湖泊</option>
-                    <option>消失于沙漠</option>
-                    <option>流入地下</option>
-                    <option>流出兵团辖区</option>
-                    <option>其他</option>
-                  </select>
-                </label>
-                <label v-if="!isRiverLedgerEditor && !isRiverSectionEditor" class="river-field">
-                  <span>河源类型</span>
-                  <select v-model="riverForm.sourceType" :disabled="isReadonly">
-                    <option>山区地表水</option>
-                    <option>冰川融水</option>
-                    <option>季节性积雪融水</option>
-                    <option>地下水</option>
-                    <option>湖泊沼泽汇流</option>
-                    <option>其他</option>
-                  </select>
-                </label>
-                <label v-if="!isRiverSectionEditor" class="river-field">
-                  <span>河源经度</span>
-                  <input v-model="riverForm.sourceLongitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" />
-                </label>
-                <label v-if="!isRiverSectionEditor" class="river-field">
-                  <span>河源纬度</span>
-                  <input v-model="riverForm.sourceLatitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" />
-                </label>
-                <label v-if="!isRiverLedgerEditor && !isRiverSectionEditor" class="river-field">
-                  <span>河口经度</span>
-                  <input v-model="riverForm.mouthLongitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" />
-                </label>
-                <label v-if="!isRiverLedgerEditor && !isRiverSectionEditor" class="river-field">
-                  <span>河口纬度</span>
-                  <input v-model="riverForm.mouthLatitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" />
-                </label>
-                <label v-if="!isRiverSectionEditor" class="river-field">
-                  <span>填报单位</span>
-                  <input v-model="riverForm.fillingUnit" :disabled="isReadonly" placeholder="请输入填报单位" />
-                </label>
-                <label v-if="!isRiverLedgerEditor && !isRiverSectionEditor" class="river-field">
-                  <span>审核人</span>
-                  <input v-model="riverForm.reviewer" :disabled="isReadonly" placeholder="请输入审核人" />
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field river-field-wide">
-                  <span>治理目标</span>
-                  <textarea
-                    v-model="riverForm.treatmentTarget"
-                    :disabled="isReadonly"
-                    rows="2"
-                    placeholder="请输入治理目标"
-                  ></textarea>
-                </label>
-                <label v-if="!isRiverLedgerEditor" class="river-field river-field-wide">
-                  <span>河流现状</span>
-                  <textarea
-                    v-model="riverForm.currentStatus"
-                    :disabled="isReadonly"
-                    rows="3"
-                    placeholder="请输入河流现状"
-                  ></textarea>
                 </label>
                 <label class="river-field river-field-wide-2">
                   <span>备注</span>
@@ -6550,8 +6468,8 @@ watch(
 
               <div v-if="isLakeSectionEditor" class="lake-section-editor-form">
                 <div class="river-form-grid">
-                                    <div class="river-field">
-                    <span>所属湖泊 <b>*</b></span>
+                  <div class="river-field">
+                    <span>所属湖泊 <b v-if="!isReadonly">*</b></span>
                     <div class="river-picker" @focusout="closeLakePickerOnFocusOut">
                       <button
                         type="button"
@@ -6586,7 +6504,7 @@ watch(
                     </div>
                   </div>
                   <label class="river-field">
-                    <span>湖泊编码 <b>*</b></span>
+                    <span>湖泊编码 <b v-if="modalMode === 'create'">*</b></span>
                     <input
                       v-model="lakeForm.code"
                       :disabled="isReadonly || modalMode === 'edit'"
@@ -6606,7 +6524,7 @@ watch(
                     </select>
                   </label>
                   <label class="river-field">
-                    <span>湖片名称 <b>*</b></span>
+                    <span>湖片名称 <b v-if="modalMode === 'create'">*</b></span>
                     <input
                       v-model="lakeForm.sectionName"
                       :disabled="isReadonly || modalMode === 'edit'"
@@ -6614,7 +6532,7 @@ watch(
                     />
                   </label>
                   <label class="river-field">
-                    <span>湖片编号 <b>*</b></span>
+                    <span>湖片编号 <b v-if="modalMode === 'create'">*</b></span>
                     <input
                       v-model="lakeForm.sectionCode"
                       :disabled="isReadonly || modalMode === 'edit'"
@@ -6622,7 +6540,7 @@ watch(
                     />
                   </label>
                   <label class="river-field">
-                    <span>行政区划 <b>*</b></span>
+                    <span>行政区划 <b v-if="modalMode === 'create'">*</b></span>
                     <input
                       v-model="lakeForm.region"
                       :disabled="isReadonly || modalMode === 'edit'"
@@ -6630,99 +6548,8 @@ watch(
                     />
                   </label>
                   <label class="river-field">
-                    <span>湖泊等级</span>
-                    <select v-model="lakeForm.grade" :disabled="isReadonly">
-                      <option>大型</option>
-                      <option>小型</option>
-                    </select>
-                  </label>
-                  <label class="river-field">
-                    <span>所在水系</span>
-                    <input v-model="lakeForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
-                  </label>
-                  <div class="river-field river-field-wide-2">
-                    <span>中心位置</span>
-                    <div class="lake-coordinate-editor">
-                      <label>
-                        <span>经度</span>
-                        <input
-                          v-model="lakeForm.centerLongitude"
-                          type="number"
-                          min="73.5"
-                          max="96"
-                          step="0.0001"
-                          :disabled="isReadonly"
-                        />
-                      </label>
-                      <label>
-                        <span>纬度</span>
-                        <input
-                          v-model="lakeForm.centerLatitude"
-                          type="number"
-                          min="34.7"
-                          max="48.4"
-                          step="0.0001"
-                          :disabled="isReadonly"
-                        />
-                      </label>
-                      <button type="button" :disabled="isReadonly" @click="goToLakeStep(2)">
-                        <LocationIcon />
-                        选择位置
-                      </button>
-                    </div>
-                  </div>
-                  <label class="river-field">
-                    <span>正常蓄水位（m）</span>
-                    <input v-model="lakeForm.normalLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>最低调蓄水位（m）</span>
-                    <input v-model="lakeForm.minimumLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>集水面积（km²）</span>
-                    <input v-model="lakeForm.catchmentArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>湖片面积（km²）</span>
+                    <span>湖片面积（km²） <b v-if="!isReadonly">*</b></span>
                     <input v-model="lakeForm.waterArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>平均水深（m）</span>
-                    <input v-model="lakeForm.averageDepth" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>最大水深（m）</span>
-                    <input v-model="lakeForm.maximumDepth" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>湖片容积（万 m³）</span>
-                    <input v-model="lakeForm.volume" :disabled="isReadonly" inputmode="decimal" placeholder="0.0" />
-                  </label>
-                  <label class="river-field">
-                    <span>是否跨界</span>
-                    <select v-model="lakeForm.crossBoundary" :disabled="isReadonly">
-                      <option>否</option>
-                      <option>是</option>
-                    </select>
-                  </label>
-                  <label class="river-field river-field-wide">
-                    <span>治理目标</span>
-                    <textarea
-                      v-model="lakeForm.treatmentTarget"
-                      :disabled="isReadonly"
-                      rows="2"
-                      placeholder="请输入治理目标"
-                    ></textarea>
-                  </label>
-                  <label class="river-field river-field-wide">
-                    <span>湖泊现状</span>
-                    <textarea
-                      v-model="lakeForm.currentStatus"
-                      :disabled="isReadonly"
-                      rows="3"
-                      placeholder="请输入湖泊现状"
-                    ></textarea>
                   </label>
                   <label class="river-field river-field-wide-2">
                     <span>备注</span>
@@ -6759,62 +6586,6 @@ watch(
                   </div>
                 </div>
 
-                <section class="lake-river-section">
-                  <header>
-                    <div>
-                      <strong>主要出入湖河流</strong>
-                      <small>维护与湖片存在水力联系的入湖、出湖河流</small>
-                    </div>
-                    <button type="button" :disabled="isReadonly" @click="addLakeRiverEntry">
-                      <AddIcon />
-                      新增一行
-                    </button>
-                  </header>
-                  <div class="lake-river-table-wrap">
-                    <table class="lake-river-table">
-                      <thead>
-                        <tr>
-                          <th>河流名称</th>
-                          <th>类型</th>
-                          <th>河流编码</th>
-                          <th>交会位置经度</th>
-                          <th>交会位置纬度</th>
-                          <th>多年平均入湖/出湖水量（万 m³）</th>
-                          <th>操作</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr v-for="entry in lakeRiverEntries" :key="entry.id">
-                          <td><input v-model="entry.name" :disabled="isReadonly" placeholder="请输入河流名称" /></td>
-                          <td>
-                            <select v-model="entry.type" :disabled="isReadonly">
-                              <option>入湖</option>
-                              <option>出湖</option>
-                            </select>
-                          </td>
-                          <td><input v-model="entry.code" :disabled="isReadonly" placeholder="请输入河流编码" /></td>
-                          <td><input v-model="entry.longitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" /></td>
-                          <td><input v-model="entry.latitude" :disabled="isReadonly" inputmode="decimal" placeholder="0.0000" /></td>
-                          <td><input v-model="entry.volume" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" /></td>
-                          <td>
-                            <button
-                              type="button"
-                              class="lake-river-remove"
-                              title="删除该行"
-                              :disabled="isReadonly"
-                              @click="removeLakeRiverEntry(entry.id)"
-                            >
-                              <DeleteIcon />
-                            </button>
-                          </td>
-                        </tr>
-                        <tr v-if="!lakeRiverEntries.length">
-                          <td colspan="7" class="lake-river-empty">暂无主要出入湖河流，请点击“新增一行”添加</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
               </div>
 
               <div v-else class="lake-reference-form">
@@ -7408,7 +7179,11 @@ watch(
                         placeholder="请输入注册登记号"
                       />
                     </label>
-                                        <div class="river-field">
+                    <label class="river-field">
+                      <span>曾用名</span>
+                      <input v-model="reservoirForm.formerName" :disabled="isReadonly" placeholder="请输入曾用名" />
+                    </label>
+                    <div class="river-field">
                       <span>行政区划 <b>*</b></span>
                       <AdministrativeDivisionTreeSelect
                         :model-value="reservoirDivision"
@@ -7422,158 +7197,78 @@ watch(
                       <select v-model="reservoirForm.reservoirType" :disabled="isReadonly">
                         <option>山区水库</option>
                         <option>平原水库</option>
+                        <option>地下水库</option>
                       </select>
                     </label>
                     <label class="river-field">
-                      <span>关联河流</span>
+                      <span>所在河流</span>
                       <select v-model="reservoirForm.relatedRiver" :disabled="isReadonly">
-                        <option value="">请选择关联河流</option>
+                        <option value="">请选择所在河流</option>
                         <option v-for="river in reservoirRiverOptions" :key="river" :value="river">
                           {{ river }}
                         </option>
                       </select>
                     </label>
-                    <label class="river-field river-field-wide">
-                      <span>水库地址</span>
-                      <input v-model="reservoirForm.address" :disabled="isReadonly" placeholder="请输入水库地址" />
+                    <label class="river-field">
+                      <span>所在流域</span>
+                      <input v-model="reservoirForm.basin" :disabled="isReadonly" placeholder="请输入所在流域" />
                     </label>
                     <label class="river-field">
-                      <span>建成年月</span>
-                      <input v-model="reservoirForm.builtAt" type="month" :disabled="isReadonly" />
+                      <span>所在水系</span>
+                      <input v-model="reservoirForm.waterSystem" :disabled="isReadonly" placeholder="请输入所在水系" />
                     </label>
                     <label class="river-field">
-                      <span>工程规模</span>
+                      <span>水库功能</span>
+                      <input
+                        v-model="reservoirForm.reservoirFunction"
+                        :disabled="isReadonly"
+                        placeholder="请输入水库功能"
+                      />
+                    </label>
+                    <label class="river-field">
+                      <span>水库等级</span>
+                      <select v-model="reservoirForm.reservoirGrade" :disabled="isReadonly">
+                        <option>Ⅰ</option>
+                        <option>Ⅱ</option>
+                        <option>Ⅲ</option>
+                        <option>Ⅳ</option>
+                        <option>Ⅴ</option>
+                      </select>
+                    </label>
+                    <label class="river-field">
+                      <span>水库规模</span>
                       <select v-model="reservoirForm.scale" :disabled="isReadonly">
-                        <option>大（一）型</option>
-                        <option>大（二）型</option>
+                        <option>大（1）型</option>
+                        <option>大（2）型</option>
                         <option>中型</option>
-                        <option>小（一）型</option>
-                        <option>小（二）型</option>
+                        <option>小（1）型</option>
+                        <option>小（2）型</option>
                       </select>
                     </label>
-                    <label class="river-field">
-                      <span>管理级别 <b>*</b></span>
-                      <select v-model="reservoirForm.classification" :disabled="isReadonly">
-                        <option>兵团级</option>
-                        <option>师级</option>
-                        <option>团级</option>
-                        <option>连级</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>是否跨界</span>
-                      <select v-model="reservoirForm.crossBoundary" :disabled="isReadonly">
-                        <option>否</option>
-                        <option>是</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>是否具备防洪任务 <b>*</b></span>
-                      <select v-model="reservoirForm.floodControl" :disabled="isReadonly">
-                        <option>是</option>
-                        <option>否</option>
-                      </select>
-                    </label>
-                  </div>
-                </section>
-
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>水位、库容与调度</strong>
-                  </header>
-                  <div class="river-form-group-grid">
-                    <label class="river-field">
-                      <span>设计洪水位（m）</span>
-                      <input v-model="reservoirForm.designFloodLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>校核洪水位（m）</span>
-                      <input v-model="reservoirForm.checkFloodLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>总库容（万 m³）</span>
-                      <input v-model="reservoirForm.totalCapacity" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>调洪库容（万 m³）</span>
-                      <input v-model="reservoirForm.floodCapacity" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>正常蓄水位（m）</span>
-                      <input v-model="reservoirForm.normalLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>兴利库容（万 m³）</span>
-                      <input v-model="reservoirForm.benefitCapacity" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>死水位（m）</span>
-                      <input v-model="reservoirForm.deadLevel" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>死库容（万 m³）</span>
-                      <input v-model="reservoirForm.deadCapacity" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>水库调节方式</span>
-                      <select v-model="reservoirForm.regulationMode" :disabled="isReadonly">
-                        <option>拦河式水库</option>
-                        <option>引水注入式</option>
-                        <option>平原水库</option>
-                        <option>其他</option>
-                      </select>
-                    </label>
-                    <label class="river-field">
-                      <span>最小下泄流量（m³/s）</span>
-                      <input v-model="reservoirForm.minimumDischarge" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                    <label class="river-field">
-                      <span>集水面积（km²）</span>
-                      <input v-model="reservoirForm.catchmentArea" :disabled="isReadonly" inputmode="decimal" placeholder="0.00" />
-                    </label>
-                  </div>
-                </section>
-
-                <section class="river-form-group">
-                  <header class="river-form-group-head">
-                    <strong>运行管理与补充档案</strong>
-                  </header>
-                  <div class="river-form-group-grid">
-                    <label class="river-field river-field-wide">
-                      <span>管理单位</span>
-                      <input v-model="reservoirForm.managementUnit" :disabled="isReadonly" placeholder="请输入管理单位" />
-                    </label>
-                    <label class="river-field">
-                      <span>运行状况</span>
-                      <select v-model="reservoirForm.operationStatus" :disabled="isReadonly">
-                        <option>良好</option>
-                        <option>正常</option>
-                        <option>待维修</option>
-                        <option>停用</option>
-                      </select>
-                    </label>
-                    <label class="river-field river-field-wide-2">
-                      <span>供水范围</span>
-                      <input v-model="reservoirForm.supplyRange" :disabled="isReadonly" placeholder="请输入供水范围" />
-                    </label>
-                    <label class="river-field river-field-wide">
-                      <span>治理目标</span>
-                      <textarea
-                        v-model="reservoirForm.treatmentTarget"
-                        :disabled="isReadonly"
-                        rows="3"
-                        placeholder="请输入治理目标"
-                      ></textarea>
-                    </label>
-                    <label class="river-field river-field-wide">
-                      <span>水库现状</span>
-                      <textarea
-                        v-model="reservoirForm.currentStatus"
-                        :disabled="isReadonly"
-                        rows="3"
-                        placeholder="请输入水库现状"
-                      ></textarea>
-                    </label>
+                    <div class="river-field reservoir-coordinate-field" aria-label="经纬度">
+                      <div class="reservoir-coordinate-inputs">
+                        <label class="reservoir-coordinate-input">
+                          <span>经度</span>
+                          <input
+                            v-model="reservoirForm.longitude"
+                            :disabled="isReadonly"
+                            inputmode="decimal"
+                            aria-label="经度"
+                            placeholder="请输入"
+                          />
+                        </label>
+                        <label class="reservoir-coordinate-input">
+                          <span>纬度</span>
+                          <input
+                            v-model="reservoirForm.latitude"
+                            :disabled="isReadonly"
+                            inputmode="decimal"
+                            aria-label="纬度"
+                            placeholder="请输入"
+                          />
+                        </label>
+                      </div>
+                    </div>
                     <label class="river-field river-field-wide-2">
                       <span>备注</span>
                       <textarea
@@ -10372,6 +10067,30 @@ watch(
   color: #53666d;
   font-size: 10px;
   font-weight: 600;
+}
+
+.reservoir-coordinate-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reservoir-coordinate-input {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.reservoir-coordinate-input > span {
+  min-height: 15px;
+  color: #53666d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.reservoir-coordinate-inputs input {
+  min-width: 0;
 }
 
 .river-field b {
