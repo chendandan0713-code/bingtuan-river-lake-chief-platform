@@ -2509,7 +2509,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="patrol-ops-page">
-    <header v-if="module !== 'stats'" class="page-head page-head--actions">
+    <header
+      v-if="module !== 'stats' && module !== 'plans'"
+      class="page-head page-head--actions"
+    >
       <div class="head-actions">
         <button v-if="module !== 'completion'" type="button" class="date-range">
           <CalendarIcon />

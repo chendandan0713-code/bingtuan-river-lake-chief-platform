@@ -207,16 +207,6 @@ export const devAnnotationPages: DevAnnotationPage[] = [
     title: '巡河（湖）工单',
     items: [
       {
-        id: 'patrol-header',
-        title: '工单调度入口',
-        selector: '.patrol-page .page-head',
-        source: '工单完成率和下发入口由 PatrolTaskView.vue 本地工单状态计算。',
-        points: [
-          '下发工单当前只更新前端状态，未与移动端进行真实同步。',
-          '正式接入应明确工单编号生成规则、签收超时和撤回机制。',
-        ],
-      },
-      {
         id: 'patrol-metrics',
         title: '状态统计卡',
         selector: '.patrol-page .status-metrics',

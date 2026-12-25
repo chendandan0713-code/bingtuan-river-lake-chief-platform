@@ -1320,19 +1320,6 @@ const selectStatus = (status: TaskStatus) => {
 
 <template>
   <section class="patrol-page">
-    <header class="page-head page-head--actions">
-      <div class="head-actions">
-        <span class="completion-note">
-          <CheckCircleIcon />
-          工单完成率 <strong>{{ completionRate }}%</strong>
-        </span>
-        <button type="button" class="primary-action" @click="openIssueDialog">
-          <TaskAddIcon />
-          下发工单
-        </button>
-      </div>
-    </header>
-
     <div class="status-metrics">
       <button
         v-for="card in statusCards"
