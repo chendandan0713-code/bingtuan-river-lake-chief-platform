@@ -98,6 +98,7 @@ export interface ChiefEntry {
 export interface ReservoirStatEntry {
   id: string
   name: string
+  formerName: string
   type: '大型水库' | '中型水库' | '小型水库'
   reservoirType: '山区水库' | '平原水库' | '地下水库'
   registrationNo: string
@@ -112,6 +113,10 @@ export interface ReservoirStatEntry {
   floodControlTask: boolean
   waterSupplySource: string
   linkedReservoir: string
+  longitude: string
+  latitude: string
+  note: string
+  image?: string
   monitoring: {
     waterLevel: string
     storage: string
@@ -565,10 +570,24 @@ export const reservoirEntries: ReservoirStatEntry[] = Array.from({ length: 160 }
           : scale === '小（1）型'
             ? 'Ⅳ'
             : 'Ⅴ'
+  const name = `${divisionName}${type.replace('水库', '')}水库${index + 1}`
+  const formerName = `${divisionName}原${topography}${type}`
+  const longitude = (
+    79.2 +
+    (index % 17) * 1.02 +
+    ((index * 7) % 9) * 0.018
+  ).toFixed(4)
+  const latitude = (
+    37.4 +
+    (index % 13) * 0.88 +
+    ((index * 5) % 8) * 0.021
+  ).toFixed(4)
+  const reservoirFunction = reservoirFunctions[index % reservoirFunctions.length]
 
   return {
     id: `reservoir-stat-${String(index + 1).padStart(3, '0')}`,
-    name: `${divisionName}${type.replace('水库', '')}水库${index + 1}`,
+    name,
+    formerName,
     type,
     reservoirType,
     registrationNo: `BT-SK-2026-${String(index + 1).padStart(4, '0')}`,
@@ -577,13 +596,17 @@ export const reservoirEntries: ReservoirStatEntry[] = Array.from({ length: 160 }
     ...sourceMeta,
     scale,
     reservoirGrade,
-    reservoirFunction: reservoirFunctions[index % reservoirFunctions.length],
+    reservoirFunction,
     floodControlTask: index % 4 !== 0,
     waterSupplySource,
     linkedReservoir:
       index === 0
         ? `上游：无 / 下游：${division}灌区调节水库`
         : `上游：${division}${String(index).padStart(2, '0')}号水库 / 下游：${division}${String(index + 2).padStart(2, '0')}号水库`,
+    longitude,
+    latitude,
+    note: `已纳入兵团水库工程基础档案管理，承担${reservoirFunction}任务。`,
+    image: manasImage,
     monitoring: {
       waterLevel: `${(520 + (index % 180) * 1.7).toFixed(2)} m`,
       storage: `${storageWan.toLocaleString('zh-CN')} 万m³`,

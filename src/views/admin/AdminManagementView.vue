@@ -1835,6 +1835,10 @@ const isReservoirEditor = computed(() => moduleKey.value === 'reservoirs')
 const isReviewWorkflowModule = computed(() => isReviewWorkflowModuleKey(moduleKey.value))
 const isRiverEditor = computed(() => isRiverSectionEditor.value || isRiverLedgerEditor.value)
 const isLakeEditor = computed(() => isLakeSectionEditor.value || isLakeLedgerEditor.value)
+const isLedgerPersonnelMode = computed(
+  () => isRiverLedgerEditor.value || isLakeLedgerEditor.value,
+)
+const ledgerTargetLabel = computed(() => (isRiverLedgerEditor.value ? '河流' : '湖泊'))
 const hasManagementRowActions = computed(
   () => isRiverSectionEditor.value || isLakeSectionEditor.value || isReservoirEditor.value,
 )
@@ -1889,6 +1893,9 @@ const selectedPatrolUsers = computed(() =>
 )
 const personnelAvailableChiefUsers = computed(() =>
   personnelFilteredUsers(personnelChiefSearch.value)
+    .filter((user) =>
+      USER_TYPE_OPTIONS.includes(String(user.userType ?? user.role ?? '')),
+    )
     .filter(
       (user) =>
         personnelChiefLevelFilter.value === '全部级别' ||
@@ -3113,17 +3120,25 @@ const managementTargetType = (_row: AdminTableRow | null) => {
 const managementTargetCode = (row: AdminTableRow | null) =>
   String(row?.sectionCode || row?.registrationNo || row?.code || '')
 
-const personnelBindingFor = (rowId: string): PersonnelBinding =>
-  personnelBindings[rowId] ?? { chiefs: [], patrols: [] }
-
 const openPersonnel = (row: AdminTableRow) => {
   personnelRiver.value = row
   personnelChiefSearch.value = ''
   personnelChiefLevelFilter.value = '全部级别'
   personnelPatrolSearch.value = ''
-  const binding = personnelBindingFor(row.id)
-  selectedChiefIds.value = [...binding.chiefs]
-  selectedPatrolIds.value = [...binding.patrols]
+  const binding = personnelBindings[row.id]
+  if (binding) {
+    selectedChiefIds.value = [...binding.chiefs]
+    selectedPatrolIds.value = [...binding.patrols]
+  } else {
+    const currentChiefNames = String(row.chief ?? '')
+      .split(/[、,，]/u)
+      .map((name) => name.trim())
+      .filter(Boolean)
+    selectedChiefIds.value = rows.users
+      .filter((user) => currentChiefNames.includes(String(user.name)))
+      .map((user) => String(user.id))
+    selectedPatrolIds.value = []
+  }
   personnelOpen.value = true
 }
 
@@ -3158,7 +3173,7 @@ const savePersonnelBinding = () => {
   }
   row.chief =
     selectedChiefUsers.value.map((user) => String(user.name)).join('、') || '待落实'
-  showToast('河湖长和巡河人员绑定已保存')
+  showToast(isLedgerPersonnelMode.value ? '河湖长设置已保存' : '河湖长和巡河人员绑定已保存')
   personnelOpen.value = false
 }
 
@@ -4971,6 +4986,15 @@ watch(
                           ? '查看'
                           : '编辑'
                     }}
+                  </button>
+                  <button
+                    v-if="isLedgerPersonnelMode"
+                    type="button"
+                    class="data-list-row-action is-utility"
+                    :title="`设置${config.singular}河湖长`"
+                    @click="openPersonnel(row)"
+                  >
+                    管理人员
                   </button>
                   <Popconfirm
                     v-if="isRiverLedgerEditor || isLakeLedgerEditor"
@@ -7672,9 +7696,21 @@ watch(
             <header class="personnel-patrol-head">
               <div class="personnel-section-title">
                 <UsergroupIcon />
-                <strong>河湖长（按人员手动绑定）</strong>
+                <strong>
+                  {{
+                    isLedgerPersonnelMode
+                      ? '河湖长设置'
+                      : '河湖长（按人员手动绑定）'
+                  }}
+                </strong>
               </div>
-              <span>从右侧人员列表中手动添加或解除河湖责任人</span>
+              <span>
+                {{
+                  isLedgerPersonnelMode
+                    ? `从右侧人员列表中添加或解除本${ledgerTargetLabel}的河湖长`
+                    : '从右侧人员列表中手动添加或解除河湖责任人'
+                }}
+              </span>
             </header>
 
             <div class="personnel-patrol-grid">
@@ -7769,7 +7805,11 @@ watch(
             </div>
           </section>
 
-          <section class="personnel-patrol-section" aria-label="巡河员绑定">
+          <section
+            v-if="!isLedgerPersonnelMode"
+            class="personnel-patrol-section"
+            aria-label="巡河员绑定"
+          >
             <header class="personnel-patrol-head">
               <div class="personnel-section-title">
                 <LocationIcon />
@@ -7857,7 +7897,9 @@ watch(
         <footer class="dialog-foot personnel-foot">
           <div>
             <button type="button" class="secondary-action" @click="personnelOpen = false">取消</button>
-            <button type="submit" class="primary-action">保存绑定</button>
+            <button type="submit" class="primary-action">
+              {{ isLedgerPersonnelMode ? '保存设置' : '保存绑定' }}
+            </button>
           </div>
         </footer>
       </form>
@@ -8192,8 +8234,8 @@ watch(
 }
 
 .river-ledger-action-column {
-  width: 108px !important;
-  min-width: 108px !important;
+  width: 174px !important;
+  min-width: 174px !important;
 }
 
 .user-action-column {
@@ -8208,7 +8250,11 @@ watch(
 
 .river-ledger-row-actions {
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
+}
+
+.river-ledger-row-actions .data-list-row-action {
+  padding: 0 6px;
 }
 
 .user-row-actions {
